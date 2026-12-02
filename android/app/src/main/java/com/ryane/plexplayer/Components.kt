@@ -169,3 +169,15 @@ fun Spacer16() = Spacer(Modifier.height(16.dp))
 
 @Composable
 fun Arrange() = Arrangement.spacedBy(10.dp)
+
+/** Four different album covers in a 2x2 grid (falls back to one cover). */
+@Composable
+fun Collage(thumbs: List<String?>, size: Dp, radius: Dp = 14.dp) {
+    val t = thumbs.filterNotNull().distinct().take(4)
+    if (t.size < 4) { Art(t.firstOrNull(), size, radius); return }
+    val half = size / 2
+    Column(Modifier.size(size).clip(RoundedCornerShape(radius))) {
+        Row { Art(t[0], half, 0.dp); Art(t[1], half, 0.dp) }
+        Row { Art(t[2], half, 0.dp); Art(t[3], half, 0.dp) }
+    }
+}

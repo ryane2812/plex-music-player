@@ -17,6 +17,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -33,17 +37,19 @@ fun TrackListScreen(
     showNumbers: Boolean,
     load: suspend () -> List<Track>,
     onBack: () -> Unit,
+    reloadKey: Any = Unit,
+    extraHeader: (@Composable () -> Unit)? = null,
 ) {
     val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
         TopBar(title, onBack)
-        Loaded(load, title) { tracks ->
+        Loaded(load, listOf(title, reloadKey)) { tracks ->
             LaunchedEffect(tracks) { player.loadRanks(tracks.map { it.id }.take(500)) }
             LazyColumn {
                 item {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Art(thumb ?: tracks.firstOrNull()?.thumb, 120.dp, 14.dp)
+                        if (thumb == null) Collage(tracks.map { it.thumb }, 120.dp, 14.dp) else Art(thumb, 120.dp, 14.dp)
                         Column(Modifier.padding(start = 16.dp)) {
                             Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                             if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = cs.onSurfaceVariant)
@@ -51,6 +57,7 @@ fun TrackListScreen(
                         }
                     }
                 }
+                if (extraHeader != null) item { extraHeader() }
                 item {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillChip("▶\uFE0E  Play", true, Modifier.weight(1f)) { player.playQueue(tracks, 0, from) }
@@ -113,8 +120,41 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
 @Composable
 fun MixScreen(onBack: () -> Unit) {
     val api = LocalApi.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var style by remember { androidx.compose.runtime.mutableStateOf("balanced") }
+    var tick by remember { androidx.compose.runtime.mutableStateOf(0) }
+    var busy by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var msg by remember { androidx.compose.runtime.mutableStateOf("") }
+    LaunchedEffect(Unit) { runCatching { api.mixSettings() }.onSuccess { style = it.style } }
+    fun pick(s: String) { style = s; scope.launch { runCatching { api.putMixSettings(MixPut(style = s)) } } }
     TrackListScreen(
         title = "Daily Mix", subtitle = "Preview, then press Play", thumb = null, from = "Daily Mix", showNumbers = false,
-        load = { api.mixLatest().mix?.tracks ?: emptyList() }, onBack = onBack,
+        load = { api.mixLatest().mix?.tracks ?: emptyList() }, onBack = onBack, reloadKey = tick,
+        extraHeader = {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillChip("Mostly familiar", style == "familiar", Modifier.weight(1f)) { pick("familiar") }
+                    PillChip("Balanced", style == "balanced", Modifier.weight(1f)) { pick("balanced") }
+                    PillChip("Exploratory", style == "exploratory", Modifier.weight(1f)) { pick("exploratory") }
+                }
+                PillChip(if (busy) "Generating…" else "Generate new ${styleName(style).lowercase()} mix", !busy, Modifier.fillMaxWidth()) {
+                    busy = true; msg = ""
+                    scope.launch {
+                        runCatching { api.mixGenerate() }
+                        kotlinx.coroutines.delay(2000)
+                        while (true) {
+                            val r = runCatching { api.mixLatest() }.getOrNull()
+                            if (r == null || !r.generating) {
+                                if (r?.last_run?.ok == false) msg = "Model failed: ${r.last_run.error}"
+                                break
+                            }
+                            kotlinx.coroutines.delay(3000)
+                        }
+                        busy = false; tick++
+                    }
+                }
+                if (msg.isNotEmpty()) Text(msg, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+        },
     )
 }

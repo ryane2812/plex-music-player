@@ -59,6 +59,7 @@ fun HomeScreen(
         runCatching { albums = api.recentAlbums() }
     }
     LaunchedEffect(api, reloadTick) {
+        if (reloadTick > 0) kotlinx.coroutines.delay(1500)
         while (true) {
             val r = runCatching { api.mixLatest() }.getOrNull()
             mixResp = r
@@ -91,7 +92,10 @@ fun HomeScreen(
                 Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(184.dp)
                     .clip(RoundedCornerShape(22.dp)).background(cs.primary).clickable(enabled = mix != null, onClick = onOpenMix).padding(18.dp),
             ) {
-                Column(Modifier.align(Alignment.TopStart)) {
+                if (mix != null && mix.tracks.isNotEmpty()) {
+                    Box(Modifier.align(Alignment.CenterEnd)) { Collage(mix.tracks.map { it.thumb }, 104.dp, 12.dp) }
+                }
+                Column(Modifier.align(Alignment.TopStart).fillMaxWidth(0.62f)) {
                     Text("MADE FOR YOU", color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Text("Daily Mix", color = ink, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                     Text(subtitle, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -131,6 +135,12 @@ fun HomeScreen(
                 PillChip("Mostly familiar", mixStyle == "familiar", Modifier.weight(1f)) { onMixStyle("familiar") }
                 PillChip("Balanced", mixStyle == "balanced", Modifier.weight(1f)) { onMixStyle("balanced") }
                 PillChip("Exploratory", mixStyle == "exploratory", Modifier.weight(1f)) { onMixStyle("exploratory") }
+            }
+            PillChip(
+                if (mixResp?.generating == true) "Generating…" else "Generate new ${styleName(mixStyle).lowercase()} mix",
+                false, Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+            ) {
+                if (mixResp?.generating != true) scope.launch { runCatching { api.mixGenerate() }; reloadTick++ }
             }
         }
         if (recent.isNotEmpty()) {
