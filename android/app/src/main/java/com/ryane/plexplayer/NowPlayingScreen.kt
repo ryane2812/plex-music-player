@@ -30,9 +30,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
+    val api = LocalApi.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var confirmDelete by remember { mutableStateOf(false) }
+    var delMsg by remember { mutableStateOf("") }
     val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
     val t = player.current
@@ -83,7 +88,21 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
             PillChip("🚫 Never again", isNever) { player.setFeedback(t, false, !isNever); if (!isNever) player.next() }
         }
         Spacer(Modifier.height(10.dp))
-        PillChip("✎ Edit tags", false) { onEditTags(t) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillChip("✎ Edit tags", false) { onEditTags(t) }
+            PillChip("🗑 Delete file", false) { confirmDelete = true }
+        }
+        if (delMsg.isNotEmpty()) Text(delMsg, fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        if (confirmDelete) {
+            ConfirmDialog("Delete this file?", "${t.title} will be moved to the cleanup trash. You can restore it from Library cleanup, Trash.", "Delete", { confirmDelete = false }) {
+                confirmDelete = false
+                scope.launch {
+                    runCatching { api.deleteFiles(listOf(t.id)) }
+                        .onSuccess { if (it.moved > 0) { delMsg = "Moved to trash"; player.next() } else delMsg = "Could not delete: ${it.errors.firstOrNull()}" }
+                        .onFailure { delMsg = "Delete failed: ${it.message}" }
+                }
+            }
+        }
     }
 }
 

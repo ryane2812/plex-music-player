@@ -198,6 +198,11 @@ class Api(val base: String, val key: String) {
         json.decodeFromString(call("POST", "/tags/apply", json.encodeToString(ApplyBody.serializer(), ApplyBody(changes, backedUp))))
     suspend fun tagLog(): List<LogEntry> = json.decodeFromString(call("GET", "/tags/log"))
     suspend fun undoTags(batch: String): UndoResult = json.decodeFromString(call("POST", "/tags/undo/$batch"))
+    suspend fun deleteFiles(ids: List<String>): DeleteResult =
+        json.decodeFromString(call("POST", "/files/delete", json.encodeToString(DeleteBody.serializer(), DeleteBody(ids, true))))
+    suspend fun trash(): List<TrashItem> = json.decodeFromString(call("GET", "/files/trash"))
+    suspend fun restore(id: Int) { call("POST", "/files/restore/$id") }
+    suspend fun emptyTrash() { call("POST", "/files/trash/empty", json.encodeToString(DeleteBody.serializer(), DeleteBody(emptyList(), true))) }
     suspend fun rescan() { call("POST", "/plex/rescan") }
 
     fun artUrl(thumb: String?, size: Int = 300): String? =
@@ -254,6 +259,15 @@ data class UndoResult(val restored: Int = 0, val errors: List<JsonObject> = empt
 
 fun Map<String, JsonElement>.str(k: String): String? =
     this[k]?.let { if (it is JsonNull) null else it.jsonPrimitive.content }
+
+@Serializable
+data class DeleteBody(val track_ids: List<String>, val confirm: Boolean)
+
+@Serializable
+data class DeleteResult(val moved: Int = 0, val errors: List<JsonObject> = emptyList())
+
+@Serializable
+data class TrashItem(val id: Int, val title: String? = null, val original_path: String = "", val deleted_at: String = "")
 
 object DiskCache { var dir: java.io.File? = null }
 

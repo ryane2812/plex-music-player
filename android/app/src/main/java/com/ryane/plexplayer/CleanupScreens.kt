@@ -12,7 +12,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -40,12 +45,14 @@ fun CleanupScreen(onBack: () -> Unit, onFix: (SuspArtist) -> Unit) {
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf(0) }
     val hidden = remember { mutableStateListOf<String>() }
+    val player = LocalPlayer.current
 
     Column(Modifier.fillMaxWidth()) {
         TopBar("Library cleanup", onBack)
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PillChip("Review", tab == 0, Modifier.weight(1f)) { tab = 0 }
             PillChip("Changes", tab == 1, Modifier.weight(1f)) { tab = 1 }
+            PillChip("Trash", tab == 2, Modifier.weight(1f)) { tab = 2 }
         }
         if (tab == 0) {
             var resp by remember { mutableStateOf<Result<SuspResp>?>(null) }
@@ -75,6 +82,10 @@ fun CleanupScreen(onBack: () -> Unit, onFix: (SuspArtist) -> Unit) {
                                     Text("Folder says: ${g.suggested_artist} / ${g.suggested_album ?: "?"}", fontSize = 12.sp, color = LocalAccentText.current)
                                 }
                                 Text("${a.tracks.size}${if (a.tracks.size >= 20) "+" else ""} tracks", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                                PillChip("▶\uFE0E  Listen", false, Modifier.fillMaxWidth()) {
+                                    val q = a.tracks.map { Track(id = it.track_id, title = it.title, artist = a.name) }
+                                    player.playQueue(q, 0, "Cleanup: ${a.name}")
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     PillChip("Keep", false, Modifier.weight(1f)) {
                                         scope.launch { runCatching { api.keepArtist(a.name) }.onSuccess { hidden.add(a.artist_id) } }
@@ -87,8 +98,10 @@ fun CleanupScreen(onBack: () -> Unit, onFix: (SuspArtist) -> Unit) {
                     }
                 }
             }
-        } else {
+        } else if (tab == 1) {
             ChangesTab()
+        } else {
+            TrashTab()
         }
     }
 }
@@ -137,6 +150,7 @@ fun FixArtistScreen(artist: SuspArtist, onBack: () -> Unit) {
     val api = LocalApi.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val player = LocalPlayer.current
     Column(Modifier.fillMaxWidth()) {
         TopBar("Fix: ${artist.name}", onBack)
         Loaded({ api.artistSuggest(artist.artist_id) }, artist.artist_id) { rows ->
@@ -148,11 +162,14 @@ fun FixArtistScreen(artist: SuspArtist, onBack: () -> Unit) {
             var result by remember { mutableStateOf<String?>(null) }
             var batch by remember { mutableStateOf<String?>(null) }
             var busy by remember { mutableStateOf(false) }
-            val editable = rows.filter { it.found && it.writable }
+            val deleted = remember { mutableStateListOf<String>() }
+            var confirmDelete by remember { mutableStateOf<FileSuggest?>(null) }
+            val live = rows.filter { it.track_id !in deleted }
+            val editable = live.filter { it.found && it.writable }
 
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${rows.size} tracks. ${editable.size} can be edited.", color = cs.onSurfaceVariant, fontSize = 13.sp)
-                if (editable.size < rows.size) {
+                Text("${live.size} tracks. ${editable.size} can be edited.", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                if (editable.size < live.size) {
                     Text(
                         "Some files are not found or read-only. Check that MUSIC_HOST_PATH is set in Dockge and the music folder is mounted.",
                         color = cs.error, fontSize = 13.sp,
@@ -167,15 +184,22 @@ fun FixArtistScreen(artist: SuspArtist, onBack: () -> Unit) {
                     Text("Clean titles (remove track numbers from the name)", modifier = Modifier.weight(1f), fontSize = 14.sp)
                     Switch(clean, { clean = it })
                 }
-                Text("Preview", fontWeight = FontWeight.SemiBold)
-                rows.take(12).forEach { r ->
-                    val newTitle = if (clean) r.suggested.str("title") else null
-                    Text(
-                        "${r.current.str("title") ?: r.plex_title}  →  ${newTitle ?: r.current.str("title") ?: r.plex_title}",
-                        fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1,
-                    )
+                Text("Tracks (tap ▶ to listen, 🗑 to delete the file)", fontWeight = FontWeight.SemiBold)
+                live.forEachIndexed { i, r ->
+                    val oldTitle = r.current.str("title") ?: r.plex_title
+                    val newTitle = (if (clean) r.suggested.str("title") else null) ?: oldTitle
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).clickable {
+                            val q = live.map { Track(id = it.track_id, title = it.current.str("title") ?: it.plex_title, artist = artist.name) }
+                            player.playQueue(q, i, "Cleanup: ${artist.name}")
+                        }, contentAlignment = Alignment.Center) { Text("▶\uFE0E", fontSize = 18.sp) }
+                        Column(Modifier.weight(1f)) {
+                            Text(if (newTitle != oldTitle) "$oldTitle  →  $newTitle" else oldTitle, fontSize = 13.sp, maxLines = 1)
+                            Text(r.path.substringAfterLast('/'), fontSize = 11.sp, color = cs.onSurfaceVariant, maxLines = 1)
+                        }
+                        Box(Modifier.size(44.dp).clickable { confirmDelete = r }, contentAlignment = Alignment.Center) { Text("🗑", fontSize = 18.sp) }
+                    }
                 }
-                if (rows.size > 12) Text("…and ${rows.size - 12} more", fontSize = 12.sp, color = cs.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(backedUp, { backedUp = it })
                     Text("I have backed up my music folder", fontSize = 14.sp)
@@ -210,6 +234,74 @@ fun FixArtistScreen(artist: SuspArtist, onBack: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(24.dp))
+            }
+            confirmDelete?.let { r ->
+                ConfirmDialog(
+                    "Delete this file?",
+                    "${r.path.substringAfterLast('/')} will be moved to the cleanup trash. You can restore it from the Trash tab.",
+                    "Delete", { confirmDelete = null },
+                ) {
+                    confirmDelete = null
+                    scope.launch {
+                        runCatching { api.deleteFiles(listOf(r.track_id)) }
+                            .onSuccess { if (it.moved > 0) deleted.add(r.track_id) else result = "Could not delete: ${it.errors.firstOrNull()}" }
+                            .onFailure { result = "Delete failed: ${it.message}" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) }, text = { Text(text) },
+        confirmButton = { TextButton(onConfirm) { Text(confirm) } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Files moved to the cleanup trash: restore them, or erase them for good. */
+@Composable
+private fun TrashTab() {
+    val api = LocalApi.current
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var tick by remember { mutableStateOf(0) }
+    var msg by remember { mutableStateOf("") }
+    var confirmEmpty by remember { mutableStateOf(false) }
+    Loaded({ api.trash() }, tick) { items ->
+        LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Text("Deleted files wait here and are still on your server. Plex no longer shows them.", fontSize = 13.sp, color = cs.onSurfaceVariant)
+            }
+            if (msg.isNotEmpty()) item { Text(msg, color = LocalAccentText.current) }
+            if (items.isNotEmpty()) item { PillChip("Empty trash (erase ${items.size} files for good)", false, Modifier.fillMaxWidth()) { confirmEmpty = true } }
+            if (items.isEmpty()) item { Text("Trash is empty.", color = cs.onSurfaceVariant) }
+            items(items, key = { it.id }) { t ->
+                Row(Modifier.fillMaxWidth().background2(cs.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t.title ?: t.original_path.substringAfterLast('/'), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(t.original_path.substringBeforeLast('/').substringAfterLast('/'), fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
+                    }
+                    PillChip("Restore", false) {
+                        scope.launch {
+                            msg = runCatching { api.restore(t.id) }.map { "Restored. Plex is rescanning." }.getOrElse { "Restore failed: ${it.message}" }
+                            tick++
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (confirmEmpty) {
+        ConfirmDialog("Erase for good?", "Every file in the trash is permanently erased from your server. This cannot be undone.", "Erase", { confirmEmpty = false }) {
+            confirmEmpty = false
+            scope.launch {
+                msg = runCatching { api.emptyTrash() }.map { "Trash emptied." }.getOrElse { "Failed: ${it.message}" }
+                tick++
             }
         }
     }

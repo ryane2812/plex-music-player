@@ -52,6 +52,16 @@ CREATE TABLE IF NOT EXISTS tag_changes (
     undone_at TEXT
 );
 CREATE INDEX IF NOT EXISTS tag_changes_batch ON tag_changes(batch_id);
+CREATE TABLE IF NOT EXISTS trashed_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id TEXT NOT NULL,
+    title TEXT,
+    original_path TEXT NOT NULL,
+    trash_path TEXT NOT NULL,
+    deleted_at TEXT NOT NULL,
+    restored_at TEXT,
+    purged_at TEXT
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
