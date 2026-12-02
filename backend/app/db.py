@@ -1,0 +1,66 @@
+"""SQLite storage for play events, feedback, flags, outro points and settings."""
+import json
+import os
+import sqlite3
+
+DB_PATH = os.environ.get("DB_PATH", "/data/player.db")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS plays (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id TEXT UNIQUE,            -- lets the app retry a sync without duplicates
+    track_id TEXT NOT NULL,
+    album_id TEXT,
+    artist_id TEXT,
+    started_at TEXT NOT NULL,
+    listened_s REAL NOT NULL,
+    length_s REAL NOT NULL,
+    end_reason TEXT NOT NULL,         -- finished | skipped | error | interrupted
+    context TEXT NOT NULL,            -- user_collection | generated_mix
+    source TEXT NOT NULL,             -- phone | car
+    grade TEXT                        -- finished | neutral | mild_negative | strong_negative
+);
+CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id, started_at);
+CREATE TABLE IF NOT EXISTS feedback (
+    track_id TEXT PRIMARY KEY,
+    really_like INTEGER NOT NULL DEFAULT 0,
+    never_play INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS flags (
+    track_id TEXT PRIMARY KEY,
+    flag TEXT NOT NULL,               -- removal | explicit | broken | attention
+    source TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS outro_points (
+    track_id TEXT PRIMARY KEY,
+    outro_s REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"""
+
+
+def connect() -> sqlite3.Connection:
+    os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.executescript(SCHEMA)
+    return conn
+
+
+def get_setting(conn, key, default=None):
+    row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return json.loads(row["value"]) if row else default
+
+
+def set_setting(conn, key, value):
+    conn.execute(
+        "INSERT INTO settings(key, value) VALUES(?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (key, json.dumps(value)),
+    )
+    conn.commit()

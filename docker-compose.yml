@@ -1,0 +1,10 @@
+# For Unraid, use the same settings in the Docker template (path /data -> appdata).
+services:
+  backend:
+    build: ./backend
+    ports: ["8080:8080"]
+    environment:
+      API_KEY: ${API_KEY}
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
