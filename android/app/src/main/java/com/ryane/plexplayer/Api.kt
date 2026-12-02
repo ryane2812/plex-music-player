@@ -209,6 +209,12 @@ class Api(val base: String, val key: String) {
     suspend fun mixSettings(): MixSettings = json.decodeFromString(call("GET", "/mix/settings"))
     suspend fun putMixSettings(p: MixPut) { call("PUT", "/mix/settings", json.encodeToString(MixPut.serializer(), p)) }
     suspend fun setFlag(trackId: String, flag: String) { call("PUT", "/flags/$trackId", "{\"flag\":\"$flag\"}") }
+    /** Clears the backend's list cache and this phone's saved lists, so the next load is fresh from Plex. */
+    suspend fun refreshLibrary() {
+        call("POST", "/cache/clear")
+        mem.keys.removeAll { it.startsWith("$base|") }
+        withContext(Dispatchers.IO) { DiskCache.dir?.listFiles()?.filter { it.name.startsWith("artists-") || it.name.startsWith("albums-") }?.forEach { it.delete() } }
+    }
     suspend fun rescan() { call("POST", "/plex/rescan") }
 
     fun artUrl(thumb: String?, size: Int = 300): String? =

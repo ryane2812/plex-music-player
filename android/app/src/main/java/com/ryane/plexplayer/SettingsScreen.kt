@@ -129,6 +129,13 @@ fun SettingsScreen(
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Find artists with messy tags and fix them in the files.", fontSize = 12.sp, color = cs.onSurfaceVariant)
             PillChip("Open library cleanup", false, Modifier.fillMaxWidth()) { onCleanup() }
+            var refreshMsg by remember { mutableStateOf("") }
+            PillChip("Refresh library lists", false, Modifier.fillMaxWidth()) {
+                scope.launch {
+                    refreshMsg = runCatching { api.refreshLibrary() }.map { "Cleared. Open Library to load the latest from Plex." }.getOrElse { "Failed: ${it.message}" }
+                }
+            }
+            if (refreshMsg.isNotEmpty()) Text(refreshMsg, fontSize = 12.sp, color = cs.onSurfaceVariant)
         }
 
         SectionTitle("Ranking emojis")

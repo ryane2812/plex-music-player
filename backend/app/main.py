@@ -682,3 +682,10 @@ def clear_flag(track_id: str):
 @app.get("/flags", dependencies=[Depends(auth)])
 def list_flags():
     return [dict(r) for r in db.connect().execute("SELECT track_id, flag, updated_at FROM flags ORDER BY updated_at DESC")]
+
+
+@app.post("/cache/clear", dependencies=[Depends(auth)])
+def clear_cache():
+    """Forget cached library lists so the next load reads Plex again (use after a rescan finishes)."""
+    plex._cache.clear()
+    return {"cleared": True}
