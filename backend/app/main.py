@@ -197,12 +197,19 @@ def track_stream(track_id: str):
 
 @app.get("/cleanup/suspicious-artists", dependencies=[Depends(auth_or_query)])
 def suspicious_artists():
-    """Artists that look like messy tags, with a guess at the right artist and album."""
+    """Artists that look like messy tags, with a guess at the right artist and album.
+
+    Artists the user marked as real (see /cleanup/keep) are left out.
+    """
+    kept = {r["name"] for r in db.connect().execute("SELECT name FROM keep_artists")}
+
     def go():
         found, offset = [], 0
         while True:
             page = plex.page("artist", offset, 200)
             for a in page:
+                if a.title.strip().lower() in kept:
+                    continue
                 count = getattr(a, "leafCount", None) or 0
                 if not cleanup.name_reasons(a.title) and count != 1:
                     continue
@@ -225,3 +232,30 @@ def suspicious_artists():
         strong = [f for f in found if f["reasons"] != ["only one track"]]
         return {"suspicious": len(found), "strong": len(strong), "artists": found}
     return _plex(go)
+
+
+class KeepArtist(BaseModel):
+    name: str
+
+
+@app.post("/cleanup/keep", dependencies=[Depends(auth)])
+def keep_artist(k: KeepArtist):
+    """This artist is real (for example '65' or '50 Cent'). Stop flagging it."""
+    conn = db.connect()
+    conn.execute("INSERT OR IGNORE INTO keep_artists(name, kept_at) VALUES(?,?)",
+                 (k.name.strip().lower(), now()))
+    conn.commit()
+    return {"kept": k.name}
+
+
+@app.get("/cleanup/keep", dependencies=[Depends(auth_or_query)])
+def list_kept():
+    return [r["name"] for r in db.connect().execute("SELECT name FROM keep_artists ORDER BY name")]
+
+
+@app.delete("/cleanup/keep/{name}", dependencies=[Depends(auth)])
+def unkeep_artist(name: str):
+    conn = db.connect()
+    conn.execute("DELETE FROM keep_artists WHERE name=?", (name.strip().lower(),))
+    conn.commit()
+    return {"removed": name}

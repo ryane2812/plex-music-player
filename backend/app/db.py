@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS outro_points (
     track_id TEXT PRIMARY KEY,
     outro_s REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS keep_artists (
+    name TEXT PRIMARY KEY,            -- lowercase artist name the user says is real
+    kept_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
