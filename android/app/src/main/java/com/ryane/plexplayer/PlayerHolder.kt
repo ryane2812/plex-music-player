@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.UUID
 
@@ -105,6 +106,30 @@ class PlayerHolder(private val ctx: Context) {
                 api().postPlay(UUID.randomUUID().toString(), t, started, listenedMs / 1000.0, finished)
                 val r = api().ranks(listOf(t.id))
                 scope.launch { ranks.putAll(r) }
+            }
+        }
+    }
+
+    /** Shows new info (title, album, cover) for a song everywhere in the player, without interrupting playback. */
+    fun updateTrack(nt: Track) {
+        queue = queue.map { if (it.id == nt.id) nt else it }
+        if (previewing) return
+        val a = api()
+        for (i in 0 until exo.mediaItemCount) {
+            if (i != exo.currentMediaItemIndex && exo.getMediaItemAt(i).mediaId == nt.id) exo.replaceMediaItem(i, PlayerHub.trackItem(a, nt))
+        }
+    }
+
+    /**
+     * Asks Plex for the song again a few times (it takes a while to re-read changed files) and shows what it says.
+     * If expectAlbum is given, Plex's answer is only used once it already shows that album.
+     */
+    fun refreshSoon(id: String, expectAlbum: String?, delays: List<Long> = listOf(3000, 15000, 60000)) {
+        scope.launch {
+            for (d in delays) {
+                kotlinx.coroutines.delay(d)
+                val nt = withContext(Dispatchers.IO) { runCatching { api().trackFresh(id) }.getOrNull() } ?: continue
+                if (expectAlbum == null || nt.album.equals(expectAlbum, ignoreCase = true)) updateTrack(nt)
             }
         }
     }

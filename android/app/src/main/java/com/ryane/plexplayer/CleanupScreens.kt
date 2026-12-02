@@ -37,6 +37,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Library cleanup: suspicious artists with Keep / Fix / Skip, plus the change log with Undo. */
 @Composable
@@ -115,11 +121,32 @@ private fun ChangesTab() {
     var tick by remember { mutableStateOf(0) }
     var msg by remember { mutableStateOf("") }
     var edits by remember { mutableStateOf<List<AudioEditItem>>(emptyList()) }
-    LaunchedEffect(tick) { edits = runCatching { api.audioEdits() }.getOrDefault(emptyList()) }
+    var arts by remember { mutableStateOf<List<ArtLogItem>>(emptyList()) }
+    LaunchedEffect(tick) {
+        edits = runCatching { api.audioEdits() }.getOrDefault(emptyList())
+        arts = runCatching { api.artLog() }.getOrDefault(emptyList())
+    }
     Loaded({ api.tagLog() }, tick) { log ->
         LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (msg.isNotEmpty()) item { Text(msg, color = LocalAccentText.current) }
-            if (log.isEmpty() && edits.isEmpty()) item { Text("No changes yet.", color = cs.onSurfaceVariant) }
+            if (log.isEmpty() && edits.isEmpty() && arts.isEmpty()) item { Text("No changes yet.", color = cs.onSurfaceVariant) }
+            if (arts.isNotEmpty()) item { Text("Cover changes", fontWeight = FontWeight.SemiBold) }
+            items(arts, key = { "art" + it.batch_id }) { e ->
+                Row(Modifier.fillMaxWidth().background2(cs.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(e.title ?: "Cover", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text("${e.tracks} file(s) · " + e.at.take(16).replace('T', ' ') + if (e.undone) " · undone" else "", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                    }
+                    if (!e.undone) {
+                        PillChip("Undo", false) {
+                            scope.launch {
+                                msg = runCatching { api.artUndo(e.batch_id) }.map { "Original cover restored." }.getOrElse { "Undo failed: ${it.message}" }
+                                tick++
+                            }
+                        }
+                    }
+                }
+            }
             if (edits.isNotEmpty()) item { Text("Audio edits (trim / cut)", fontWeight = FontWeight.SemiBold) }
             items(edits, key = { "edit" + it.id }) { e ->
                 Row(Modifier.fillMaxWidth().background2(cs.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -334,6 +361,7 @@ private fun TrashTab() {
 @Composable
 fun TagEditScreen(track: Track, onBack: () -> Unit) {
     val api = LocalApi.current
+    val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth()) {
@@ -375,7 +403,18 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
                         title.ifBlank { null }, num.toIntOrNull())
                     scope.launch {
                         runCatching { api.applyTags(listOf(c), backedUp) }
-                            .onSuccess { batch = it.batch_id; result = if (it.written > 0) "Saved. Plex is rescanning." else "Nothing to change." }
+                            .onSuccess {
+                                batch = it.batch_id
+                                result = if (it.written > 0) "Saved. Plex is rescanning." else "Nothing to change."
+                                if (it.written > 0) {
+                                    // show the new info right away; Plex's own answer replaces it once it has re-read the file
+                                    player.updateTrack(track.copy(
+                                        title = title.ifBlank { track.title }, artist = artist.ifBlank { null } ?: track.artist,
+                                        album = album.ifBlank { null } ?: track.album, number = num.toIntOrNull() ?: track.number))
+                                    player.refreshSoon(track.id, album.ifBlank { null })
+                                    runCatching { api.refreshLibrary() }
+                                }
+                            }
                             .onFailure { result = "Failed: ${it.message}" }
                     }
                 }
@@ -388,7 +427,104 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
                         }
                     }
                 }
+                CoverSection(track, backedUp)
                 Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+private fun loadCover(ctx: android.content.Context, uri: android.net.Uri): ByteArray? {
+    val src = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(src, 0, src.size, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
+    val bmp = android.graphics.BitmapFactory.decodeByteArray(src, 0, src.size,
+        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+    val scale = 1200f / maxOf(bmp.width, bmp.height)
+    val out = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
+    val bos = java.io.ByteArrayOutputStream()
+    out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, bos)
+    return bos.toByteArray()
+}
+
+/** Pick a picture from the phone and write it into the song's file (or the whole album) as the cover. */
+@Composable
+private fun CoverSection(track: Track, backedUp: Boolean) {
+    val api = LocalApi.current
+    val player = LocalPlayer.current
+    val cs = MaterialTheme.colorScheme
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var bytes by remember { mutableStateOf<ByteArray?>(null) }
+    var preview by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var wholeAlbum by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
+    var batch by remember { mutableStateOf<String?>(null) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            val b = withContext(Dispatchers.IO) { runCatching { loadCover(ctx, uri) }.getOrNull() }
+            if (b == null) msg = "Could not read that image." else {
+                bytes = b
+                preview = withContext(Dispatchers.IO) { android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }
+                msg = ""
+            }
+        }
+    }
+    Text("Cover", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column {
+            Text("Now", fontSize = 11.sp, color = cs.onSurfaceVariant)
+            Art(track.thumb, 96.dp)
+        }
+        preview?.let { bm ->
+            Column {
+                Text("New", fontSize = 11.sp, color = cs.onSurfaceVariant)
+                Image(bm, null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(96.dp).background(cs.surfaceVariant, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
+            }
+        }
+        PillChip("Choose image…", false, Modifier.weight(1f)) { pick.launch("image/*") }
+    }
+    if (bytes != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillChip("Whole album", wholeAlbum, Modifier.weight(1f)) { wholeAlbum = true }
+            PillChip("This song only", !wholeAlbum, Modifier.weight(1f)) { wholeAlbum = false }
+        }
+        Text(
+            if (wholeAlbum) "Puts the cover into every song of this album and sets it in Plex."
+            else "Only this file. Plex shows the album's cover, so it may not change in the app.",
+            fontSize = 12.sp, color = cs.onSurfaceVariant,
+        )
+        PillChip(if (busy) "Saving…" else "Save cover to files", true, Modifier.fillMaxWidth(), enabled = backedUp && !busy) {
+            busy = true; msg = ""
+            scope.launch {
+                runCatching { api.uploadArt(track.id, bytes!!, if (wholeAlbum) "album" else "track", backedUp) }
+                    .onSuccess { r ->
+                        batch = r.batch_id.ifEmpty { null }
+                        msg = if (r.written > 0) "Saved to ${r.written} file(s)." + (if (r.poster) " Plex updated." else " Plex is rescanning.")
+                        else "Nothing was written. " + (r.errors.firstOrNull()?.error ?: "")
+                        if (r.written > 0) {
+                            player.refreshSoon(track.id, null, listOf(1500, 8000, 30000))
+                            runCatching { api.refreshLibrary() }
+                        }
+                    }
+                    .onFailure { msg = "Failed: ${it.message}" }
+                busy = false
+            }
+        }
+        if (!backedUp) Text("Tick \"I have backed up my music folder\" above first.", fontSize = 12.sp, color = cs.onSurfaceVariant)
+    }
+    if (msg.isNotEmpty()) Text(msg, color = LocalAccentText.current, fontSize = 13.sp)
+    batch?.let { b ->
+        PillChip("Undo cover change", false, Modifier.fillMaxWidth()) {
+            scope.launch {
+                msg = runCatching { api.artUndo(b) }.map { "Original cover restored." }.getOrElse { "Undo failed: ${it.message}" }
+                batch = null
+                player.refreshSoon(track.id, null, listOf(1500, 8000))
+                runCatching { api.refreshLibrary() }
             }
         }
     }

@@ -2,7 +2,7 @@
 import os
 from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 
@@ -836,3 +836,142 @@ def audio_undo(edit_id: int):
     conn.execute("UPDATE audio_edits SET undone_at=? WHERE id=?", (now(), edit_id))
     conn.commit()
     return {"restored": r["path"], "rescan": _rescan()}
+
+
+# ---- Fresh track info and cover art ----
+
+@app.get("/track/{track_id}", dependencies=[Depends(auth)])
+def track_fresh(track_id: str):
+    """One track straight from Plex (not cached), so the app can pick up new tags and artwork."""
+    return _plex(lambda: plex.track_dict(plex.server().fetchItem(int(track_id))))
+
+
+def _art_dir(batch: str) -> str:
+    d = os.path.join(os.path.dirname(db.DB_PATH) or ".", "art-backups", batch)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _apply_art(track_id: str, scope: str, data: bytes):
+    import tempfile
+    mime = _tags.image_mime(data)
+    t = plex.server().fetchItem(int(track_id))
+    album = None
+    try:
+        album = plex.server().fetchItem(int(t.parentRatingKey))
+    except Exception:
+        pass
+    tracks = [t] if scope == "track" or album is None else album.tracks()
+    conn = db.connect()
+    batch = _uuid.uuid4().hex[:12]
+    written, errors = 0, []
+    prev_poster = None
+    if scope != "track" and album is not None:
+        try:
+            prev_poster = next((str(p.ratingKey) for p in album.posters() if p.selected), None)
+        except Exception:
+            pass
+    for tr in tracks:
+        try:
+            plex_path = tr.media[0].parts[0].file
+        except Exception:
+            errors.append({"track_id": str(tr.ratingKey), "error": "no file"})
+            continue
+        path = _tags.resolve_path(plex_path)
+        why = _tags.check_writable(path) if path else "file not found in the music mount"
+        if why:
+            errors.append({"track_id": str(tr.ratingKey), "error": why})
+            continue
+        try:
+            old = _tags.read_cover(path)
+            backup = None
+            if old:
+                backup = f"{tr.ratingKey}.bin"
+                with open(os.path.join(_art_dir(batch), backup), "wb") as f:
+                    f.write(old[0])
+            conn.execute(
+                "INSERT INTO art_changes(batch_id, track_id, title, path, backup, mime, album_id, prev_poster, applied_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?)",
+                (batch, str(tr.ratingKey), tr.title, path, backup, old[1] if old else None,
+                 str(t.parentRatingKey), prev_poster, now()))
+            conn.commit()
+            try:
+                _tags.write_cover(path, data, mime)
+                written += 1
+            except Exception as e:
+                conn.execute("DELETE FROM art_changes WHERE batch_id=? AND track_id=?", (batch, str(tr.ratingKey)))
+                conn.commit()
+                errors.append({"track_id": str(tr.ratingKey), "error": str(e)})
+        except Exception as e:
+            errors.append({"track_id": str(tr.ratingKey), "error": str(e)})
+    poster = False
+    if written and album is not None and scope != "track":
+        try:  # shows in Plex straight away instead of waiting for a rescan
+            with tempfile.NamedTemporaryFile(suffix=".jpg" if mime == "image/jpeg" else ".png", delete=False) as f:
+                f.write(data)
+            try:
+                album.uploadPoster(filepath=f.name)
+                poster = True
+            finally:
+                os.remove(f.name)
+        except Exception:
+            pass
+    plex._cache.clear()
+    return {"batch_id": batch, "written": written, "errors": errors, "poster": poster,
+            "rescan": _rescan() if written else "skipped"}
+
+
+@app.post("/tags/art/{track_id}", dependencies=[Depends(auth)])
+async def tags_art(track_id: str, request: Request, scope: str = "album", confirm_backup: bool = False):
+    """Set the cover art of one song or the whole album. The body is the image (JPEG or PNG)."""
+    from starlette.concurrency import run_in_threadpool
+    if not confirm_backup:
+        raise HTTPException(400, "confirm that the music folder is backed up first")
+    data = await request.body()
+    if len(data) > 8_000_000:
+        raise HTTPException(400, "image is larger than 8 MB")
+    if not _tags.image_mime(data):
+        raise HTTPException(400, "the image must be a JPEG or PNG")
+    return await run_in_threadpool(lambda: _plex(lambda: _apply_art(track_id, scope if scope in ("album", "track") else "album", data)))
+
+
+@app.get("/tags/art-log", dependencies=[Depends(auth)])
+def art_log():
+    rows = db.connect().execute(
+        "SELECT batch_id, MIN(applied_at) AS at, COUNT(*) AS n, MIN(title) AS title, MAX(undone_at IS NOT NULL) AS undone "
+        "FROM art_changes GROUP BY batch_id ORDER BY at DESC LIMIT 50").fetchall()
+    return [{"batch_id": r["batch_id"], "at": r["at"], "tracks": r["n"], "title": r["title"], "undone": bool(r["undone"])} for r in rows]
+
+
+@app.post("/tags/art/undo/{batch_id}", dependencies=[Depends(auth)])
+def art_undo(batch_id: str):
+    conn = db.connect()
+    rows = conn.execute("SELECT * FROM art_changes WHERE batch_id=? AND undone_at IS NULL", (batch_id,)).fetchall()
+    if not rows:
+        raise HTTPException(404, "nothing to undo for that batch")
+    restored, errors = 0, []
+    for r in rows:
+        try:
+            old = None
+            if r["backup"]:
+                with open(os.path.join(_art_dir(batch_id), r["backup"]), "rb") as f:
+                    old = f.read()
+            _tags.write_cover(r["path"], old, r["mime"] or "image/jpeg")
+            conn.execute("UPDATE art_changes SET undone_at=? WHERE id=?", (now(), r["id"]))
+            conn.commit()
+            restored += 1
+        except Exception as e:
+            errors.append({"track_id": r["track_id"], "error": str(e)})
+    poster = False
+    first = rows[0]
+    if first["prev_poster"]:
+        try:
+            album = plex.server().fetchItem(int(first["album_id"]))
+            prev = next((p for p in album.posters() if str(p.ratingKey) == first["prev_poster"]), None)
+            if prev:
+                album.setPoster(prev)
+                poster = True
+        except Exception:
+            pass
+    plex._cache.clear()
+    return {"restored": restored, "errors": errors, "poster": poster, "rescan": _rescan()}

@@ -24,3 +24,10 @@ def test_resolve_path_drops_leading_folders(tmp_path):
     got = tags.resolve_path("/mnt/user/Music/Artist/Album/01 - Song.mp3", root=str(tmp_path))
     assert got == os.path.join(str(tmp_path), "Artist", "Album", "01 - Song.mp3")
     assert tags.resolve_path("/nope/Missing/x.mp3", root=str(tmp_path)) is None
+
+
+def test_image_mime():
+    from app import tags
+    assert tags.image_mime(b"\xff\xd8\xff\xe0abc") == "image/jpeg"
+    assert tags.image_mime(b"\x89PNG\r\n\x1a\nxxxx") == "image/png"
+    assert tags.image_mime(b"GIF89a") is None

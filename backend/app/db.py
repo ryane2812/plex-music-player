@@ -73,6 +73,19 @@ CREATE TABLE IF NOT EXISTS mixes (
     note TEXT,
     tracks TEXT NOT NULL              -- JSON list of track dicts
 );
+CREATE TABLE IF NOT EXISTS art_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id TEXT NOT NULL,
+    track_id TEXT NOT NULL,
+    title TEXT,
+    path TEXT NOT NULL,
+    backup TEXT,                      -- file holding the previous cover, NULL if there was none
+    mime TEXT,
+    album_id TEXT,
+    prev_poster TEXT,                 -- Plex poster that was selected before
+    applied_at TEXT NOT NULL,
+    undone_at TEXT
+);
 CREATE TABLE IF NOT EXISTS audio_edits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     track_id TEXT NOT NULL,

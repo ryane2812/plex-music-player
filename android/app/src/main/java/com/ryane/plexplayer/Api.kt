@@ -215,6 +215,17 @@ class Api(val base: String, val key: String) {
         mem.keys.removeAll { it.startsWith("$base|") }
         withContext(Dispatchers.IO) { DiskCache.dir?.listFiles()?.filter { it.name.startsWith("artists-") || it.name.startsWith("albums-") }?.forEach { it.delete() } }
     }
+    suspend fun trackFresh(id: String): Track = json.decodeFromString(call("GET", "/track/$id"))
+    suspend fun uploadArt(id: String, image: ByteArray, scope: String, backedUp: Boolean): ArtResult = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url("/tags/art/$id?scope=$scope&confirm_backup=$backedUp")).header("X-API-Key", key)
+            .post(image.toRequestBody("image/jpeg".toMediaType())).build()
+        client.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) error("HTTP ${r.code}")
+            json.decodeFromString<ArtResult>(r.body!!.string())
+        }
+    }
+    suspend fun artLog(): List<ArtLogItem> = json.decodeFromString(call("GET", "/tags/art-log"))
+    suspend fun artUndo(batch: String) { call("POST", "/tags/art/undo/$batch") }
     suspend fun audioAnalyze(id: String): Analysis = json.decodeFromString(call("GET", "/audio/$id/analyze"))
     suspend fun audioPeaks(id: String, start: Double, end: Double, n: Int = 700): Peaks =
         json.decodeFromString(call("GET", "/audio/$id/peaks?start=$start&end=$end&n=$n"))
@@ -330,6 +341,15 @@ data class Analysis(
     val duration_s: Double = 0.0, val writable: Boolean = false,
     val silences: List<SilenceSpan> = emptyList(), val suggestions: List<CutSuggestion> = emptyList(),
 )
+
+@Serializable
+data class ArtErr(val track_id: String = "", val error: String = "")
+
+@Serializable
+data class ArtResult(val batch_id: String = "", val written: Int = 0, val poster: Boolean = false, val errors: List<ArtErr> = emptyList())
+
+@Serializable
+data class ArtLogItem(val batch_id: String, val at: String = "", val tracks: Int = 0, val title: String? = null, val undone: Boolean = false)
 
 @Serializable
 data class Peaks(val start: Double = 0.0, val end: Double = 0.0, val points: List<Float> = emptyList())

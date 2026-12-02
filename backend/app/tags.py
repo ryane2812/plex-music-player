@@ -101,3 +101,98 @@ def write_tags(path: str, values: dict) -> None:
         else:
             f[k] = [str(v)]
     f.save()
+
+
+# ---- cover art ----
+
+def image_mime(data: bytes):
+    """'image/jpeg' or 'image/png' from the first bytes, or None if it is neither."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    return None
+
+
+def read_cover(path: str):
+    """(bytes, mime) of the embedded cover, or None."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".mp3":
+        from mutagen.id3 import ID3, ID3NoHeaderError
+        try:
+            pics = ID3(path).getall("APIC")
+        except ID3NoHeaderError:
+            return None
+        return (pics[0].data, pics[0].mime) if pics else None
+    if ext == ".flac":
+        from mutagen.flac import FLAC
+        pics = FLAC(path).pictures
+        return (pics[0].data, pics[0].mime) if pics else None
+    if ext in (".m4a", ".mp4", ".aac"):
+        from mutagen.mp4 import MP4, MP4Cover
+        covr = (MP4(path).tags or {}).get("covr")
+        if covr:
+            return bytes(covr[0]), ("image/png" if covr[0].imageformat == MP4Cover.FORMAT_PNG else "image/jpeg")
+        return None
+    if ext in (".ogg", ".opus"):
+        import base64
+        import mutagen
+        from mutagen.flac import Picture
+        f = mutagen.File(path)
+        vals = (f.tags or {}).get("metadata_block_picture") if f is not None else None
+        if vals:
+            p = Picture(base64.b64decode(vals[0]))
+            return p.data, p.mime
+        return None
+    raise ValueError(f"cover art is not supported for {ext} files")
+
+
+def write_cover(path: str, data, mime: str = "image/jpeg") -> None:
+    """Embed this image as the front cover (replacing any other). data=None removes the cover."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".mp3":
+        from mutagen.id3 import APIC, ID3, ID3NoHeaderError
+        try:
+            tags = ID3(path)
+        except ID3NoHeaderError:
+            tags = ID3()
+        tags.delall("APIC")
+        if data:
+            tags.add(APIC(encoding=3, mime=mime, type=3, desc="Cover", data=data))
+        tags.save(path, v2_version=3)
+    elif ext == ".flac":
+        from mutagen.flac import FLAC, Picture
+        f = FLAC(path)
+        f.clear_pictures()
+        if data:
+            p = Picture()
+            p.type, p.mime, p.desc, p.data = 3, mime, "Cover", data
+            f.add_picture(p)
+        f.save()
+    elif ext in (".m4a", ".mp4", ".aac"):
+        from mutagen.mp4 import MP4, MP4Cover
+        f = MP4(path)
+        if data:
+            fmt = MP4Cover.FORMAT_PNG if mime == "image/png" else MP4Cover.FORMAT_JPEG
+            f["covr"] = [MP4Cover(data, imageformat=fmt)]
+        elif "covr" in f:
+            del f["covr"]
+        f.save()
+    elif ext in (".ogg", ".opus"):
+        import base64
+        import mutagen
+        from mutagen.flac import Picture
+        f = mutagen.File(path)
+        if f is None:
+            raise ValueError("unsupported file type")
+        if f.tags is None:
+            f.add_tags()
+        if "metadata_block_picture" in f:
+            del f["metadata_block_picture"]
+        if data:
+            p = Picture()
+            p.type, p.mime, p.desc, p.data = 3, mime, "Cover", data
+            f["metadata_block_picture"] = [base64.b64encode(p.write()).decode("ascii")]
+        f.save()
+    else:
+        raise ValueError(f"cover art is not supported for {ext} files")
