@@ -5,6 +5,7 @@ services:
     # Builds straight from the public repo, so Dockge needs no copy of the code.
     build: https://github.com/ryane2812/plex-music-player.git#main:backend
     container_name: plex-music-player
+    pull_policy: build   # rebuild from GitHub on every deploy so updates are picked up
     ports: ["8020:8080"]
     environment:
       API_KEY: ${API_KEY}
