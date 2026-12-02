@@ -15,8 +15,8 @@ from .ranking import Grade, Tier, TrackHistory, rank
 STYLE_FAMILIAR_SHARE = {"familiar": 0.8, "balanced": 0.5, "exploratory": 0.2}
 DEFAULT_STYLE = "balanced"
 DEFAULT_LENGTH = 50
-POOL_FACTOR = 4          # candidates sent to the model per track wanted
-POOL_MAX = 300
+POOL_FACTOR = 3          # candidates sent to the model per track wanted
+POOL_MAX = 150           # keeps the prompt inside a small (4096 token) context window
 MIN_VALID_FRACTION = 0.7  # fewer valid ids than this share of the length = generation failed
 EXPLORE_MAX_PLAYS = 2     # "rarely or never played"
 
@@ -76,16 +76,25 @@ def build_pool(tracks, stats, style, length, rng=None):
     return out
 
 
-def build_messages(pool, length, style):
+def _clip(s, n):
+    s = (s or "?").strip()
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def build_messages(pool, length, style, model=""):
+    """Short numbered lines (1, 2, 3 ...) so the prompt stays small and the model cannot invent ids."""
     share = round(STYLE_FAMILIAR_SHARE.get(style, 0.5) * 100)
-    lines = "\n".join(f'{t["id"]} | {t.get("artist") or "?"} - {t["title"]} [{t["bucket"]}]' for t in pool)
+    lines = "\n".join(
+        f'{i}|{_clip(t.get("artist"), 24)} - {_clip(t["title"], 36)} [{"f" if t["bucket"] == "familiar" else "n"}]'
+        for i, t in enumerate(pool, 1))
     system = (
-        "You build a daily music mix. From the candidate list, choose exactly "
-        f"{length} tracks and put them in a good listening order: vary the artists, avoid the same "
-        f"artist back to back, and shape the energy so it flows. About {share}% of the tracks should be "
-        "tagged [familiar] and the rest [new]. Use only ids from the list. "
-        'Reply with ONLY JSON like {"ids":["123","456"]} and nothing else.'
+        f"You build a daily music mix. Each line is: number|artist - title [f or n]. f = familiar, n = new. "
+        f"Choose exactly {length} tracks and order them for a good listening flow: vary the artists, never put "
+        f"the same artist back to back, shape the energy. About {share}% should be f and the rest n. "
+        'Use only the numbers shown. Reply with ONLY JSON like {"ids":[12,5,88]} and nothing else.'
     )
+    if "qwen3" in (model or "").lower():
+        system += " /no_think"
     return [{"role": "system", "content": system}, {"role": "user", "content": lines}]
 
 

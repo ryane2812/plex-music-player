@@ -35,7 +35,7 @@ def test_style_changes_familiar_share():
 
 def test_cold_start_still_fills_pool():
     pool = mix.build_pool(tracks(120), {}, "balanced", 20, random.Random(3))
-    assert len(pool) == 80
+    assert len(pool) == 60
 
 
 def test_parse_ids_handles_think_and_fences():

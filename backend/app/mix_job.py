@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import threading
+import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -98,25 +99,42 @@ def generate(note_prefix="", allow_fallback=True):
         pool = mix.build_pool(tracks, load_stats(conn), cfg["style"], cfg["length"])
         if not pool:
             raise RuntimeError("no candidate tracks found")
+        run = {"at": now_local().isoformat(timespec="seconds"), "pool": len(pool), "model": model}
+        t0 = time.time()
         try:
             if not base:
                 raise RuntimeError("LLM_BASE_URL is not set")
-            reply = mix.call_model(base, key, model, mix.build_messages(pool, cfg["length"], cfg["style"]))
-            ids = mix.validate(mix.parse_ids(reply), pool, cfg["length"])
-            if ids is None:
-                raise RuntimeError("the model returned too few valid tracks")
-            save_mix(conn, day, cfg, "llm", f"{base} {model}", note_prefix, [by_id[i] for i in ids])
+            reply = mix.call_model(base, key, model, mix.build_messages(pool, cfg["length"], cfg["style"], model))
+            run["reply"] = (reply or "")[:400]
+            picked = mix.validate(mix.parse_ids(reply), [{"id": str(i + 1)} for i in range(len(pool))], cfg["length"])
+            run["valid"] = len(picked) if picked else 0
+            if picked is None:
+                raise RuntimeError("the model returned too few valid tracks (see Last run details)")
+            chosen = [by_id[pool[int(i) - 1]["id"]] for i in picked]
+            save_mix(conn, day, cfg, "llm", f"{base} {model}", note_prefix, chosen)
+            run["ok"], run["error"] = True, None
         except Exception as e:
             if not allow_fallback:
+                run.update(ok=False, error=str(e))
                 raise  # the nightly job retries first and only reuses yesterday's mix on its last try
             fb = fallback_tracks(conn, cfg["length"])
             if fb is None:
-                raise RuntimeError(f"model failed ({e}) and there is no earlier mix to reuse")
+                # First ever mix and the model failed: use the pool's best songs so there is something to play.
+                fb = [by_id[p["id"]] for p in sorted(pool, key=lambda p: p["tier"] != "loved")[: cfg["length"]]]
+                save_mix(conn, day, cfg, "fallback", None, f"model failed, ranked picks used: {e}", fb)
+            else:
+                save_mix(conn, day, cfg, "fallback", None, f"model failed: {e}", fb)
             state["last_error"] = str(e)
-            save_mix(conn, day, cfg, "fallback", None, f"model failed: {e}", fb)
+            run.update(ok=False, error=str(e))
+        run["seconds"] = round(time.time() - t0)
+        db.set_setting(conn, "mix_last_run", run)
         return latest(conn)
     except Exception as e:
         state["last_error"] = str(e)
+        try:
+            db.set_setting(conn, "mix_last_run", {"at": now_local().isoformat(timespec="seconds"), "ok": False, "error": str(e)})
+        except Exception:
+            pass
         raise
     finally:
         state["generating"] = False

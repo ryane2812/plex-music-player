@@ -286,7 +286,13 @@ data class MixInfo(
 )
 
 @Serializable
-data class MixResp(val generating: Boolean = false, val error: String? = null, val mix: MixInfo? = null)
+data class LastRun(
+    val at: String = "", val ok: Boolean = false, val error: String? = null, val reply: String? = null,
+    val valid: Int = 0, val pool: Int = 0, val seconds: Int = 0, val model: String? = null,
+)
+
+@Serializable
+data class MixResp(val generating: Boolean = false, val error: String? = null, val mix: MixInfo? = null, val last_run: LastRun? = null)
 
 @Serializable
 data class MixSettings(

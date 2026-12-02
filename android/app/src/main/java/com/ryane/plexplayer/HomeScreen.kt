@@ -117,6 +117,15 @@ fun HomeScreen(
             }
         }
         item {
+            val lr = mixResp?.last_run
+            if (lr != null && !lr.ok && mixResp?.generating != true) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text("Last Daily Mix run failed: ${lr.error ?: "unknown error"}", color = cs.error, fontSize = 12.sp)
+                    if (!lr.reply.isNullOrBlank()) {
+                        Text("Model replied: ${lr.reply.take(160)}", color = cs.onSurfaceVariant, fontSize = 11.sp)
+                    }
+                }
+            }
             Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillChip("Mostly familiar", mixStyle == "familiar", Modifier.weight(1f)) { onMixStyle("familiar") }
                 PillChip("Balanced", mixStyle == "balanced", Modifier.weight(1f)) { onMixStyle("balanced") }

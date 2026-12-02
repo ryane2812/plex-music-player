@@ -641,7 +641,9 @@ def put_mix_settings(s: MixSettings):
 @app.get("/mix/latest", dependencies=[Depends(auth_or_query)])
 def mix_latest():
     m = mix_job.latest(db.connect())
-    return {"generating": mix_job.state["generating"], "error": mix_job.state["last_error"], "mix": m}
+    conn = db.connect()
+    return {"generating": mix_job.state["generating"], "error": mix_job.state["last_error"], "mix": m,
+            "last_run": db.get_setting(conn, "mix_last_run")}
 
 
 @app.post("/mix/generate", dependencies=[Depends(auth)])
