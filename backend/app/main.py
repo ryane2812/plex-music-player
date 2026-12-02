@@ -587,3 +587,14 @@ def files_empty_trash(b: DeleteBody):
             pass
     conn.commit()
     return {"erased": n}
+
+
+@app.get("/waveform/{track_id}", dependencies=[Depends(auth)])
+def waveform(track_id: str):
+    """Waveform points (0..1) for the seek bar. Empty list if Plex has not analysed the track."""
+    def go():
+        try:
+            return {"points": plex.waveform(track_id)}
+        except Exception:
+            return {"points": []}
+    return _plex(go)

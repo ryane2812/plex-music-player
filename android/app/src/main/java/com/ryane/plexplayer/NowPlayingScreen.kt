@@ -63,11 +63,18 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
         Text(listOfNotNull(t.artist, t.album).joinToString(" · "), color = cs.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
         Spacer(Modifier.height(12.dp))
         val dur = player.durationMs.coerceAtLeast(1L).toFloat()
-        Slider(
-            value = dragging ?: (player.positionMs / dur).coerceIn(0f, 1f),
-            onValueChange = { dragging = it },
-            onValueChangeFinished = { dragging?.let { player.seekTo((it * dur).toLong()) }; dragging = null },
-        )
+        var wave by remember(t.id) { mutableStateOf<List<Float>>(emptyList()) }
+        LaunchedEffect(t.id) { wave = runCatching { api.waveform(t.id) }.getOrDefault(emptyList()) }
+        val shown = dragging ?: (player.positionMs / dur).coerceIn(0f, 1f)
+        if (wave.size > 8) {
+            WaveformSeek(wave, shown, { dragging = it }, { dragging?.let { player.seekTo((it * dur).toLong()) }; dragging = null })
+        } else {
+            Slider(
+                value = shown,
+                onValueChange = { dragging = it },
+                onValueChangeFinished = { dragging?.let { player.seekTo((it * dur).toLong()) }; dragging = null },
+            )
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(fmt(player.positionMs / 1000.0), fontSize = 12.sp, color = cs.onSurfaceVariant)
             Text(fmt(player.durationMs / 1000.0), fontSize = 12.sp, color = cs.onSurfaceVariant)

@@ -203,6 +203,7 @@ class Api(val base: String, val key: String) {
     suspend fun trash(): List<TrashItem> = json.decodeFromString(call("GET", "/files/trash"))
     suspend fun restore(id: Int) { call("POST", "/files/restore/$id") }
     suspend fun emptyTrash() { call("POST", "/files/trash/empty", json.encodeToString(DeleteBody.serializer(), DeleteBody(emptyList(), true))) }
+    suspend fun waveform(id: String): List<Float> = json.decodeFromString<WaveResp>(call("GET", "/waveform/$id")).points
     suspend fun rescan() { call("POST", "/plex/rescan") }
 
     fun artUrl(thumb: String?, size: Int = 300): String? =
@@ -268,6 +269,9 @@ data class DeleteResult(val moved: Int = 0, val errors: List<JsonObject> = empty
 
 @Serializable
 data class TrashItem(val id: Int, val title: String? = null, val original_path: String = "", val deleted_at: String = "")
+
+@Serializable
+data class WaveResp(val points: List<Float> = emptyList())
 
 object DiskCache { var dir: java.io.File? = null }
 

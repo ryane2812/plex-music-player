@@ -127,3 +127,34 @@ def _art_fetch(path, size):
            f"&url={urllib.parse.quote(path, safe='')}&X-Plex-Token={PLEX_TOKEN}")
     with urllib.request.urlopen(url, timeout=20) as r:
         return r.read(), r.headers.get("Content-Type", "image/jpeg")
+
+
+def waveform(track_id, points=120):
+    """Loudness shape of a track (0..1 per point) from Plex's own audio analysis, like Plexamp's seek bar."""
+    return cached(("wave", track_id, points), lambda: _waveform_fetch(track_id, points), ttl=86400)
+
+
+def _waveform_fetch(track_id, points):
+    import json
+    import urllib.request
+    t = server().fetchItem(int(track_id))
+    stream = next((s for s in t.media[0].parts[0].streams if s.streamType == 2), None)
+    if stream is None:
+        return []
+    url = f"{PLEX_URL.rstrip('/')}/library/streams/{stream.id}/levels?subSample={points}&X-Plex-Token={PLEX_TOKEN}"
+    req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        body = r.read().decode("utf-8", "replace")
+    vals = []
+    try:
+        data = json.loads(body)
+        levels = data.get("MediaContainer", {}).get("Level", [])
+        vals = [float(l.get("v", 0)) for l in levels]
+    except Exception:
+        import re
+        vals = [float(x) for x in re.findall(r'<Level[^>]*\bv="(-?[\d.]+)"', body)]
+    if not vals:
+        return []
+    lo, hi = min(vals), max(vals)
+    span = (hi - lo) or 1.0
+    return [round((v - lo) / span, 3) for v in vals]
