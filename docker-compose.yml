@@ -10,8 +10,9 @@ services:
       API_KEY: ${API_KEY}
       PLEX_URL: ${PLEX_URL}
       PLEX_TOKEN: ${PLEX_TOKEN}
-      OLLAMA_URL: ${OLLAMA_URL}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+      LLM_BASE_URL: ${LLM_BASE_URL}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
     volumes:
       - /mnt/user/appdata/plex-music-player:/data
     restart: unless-stopped
