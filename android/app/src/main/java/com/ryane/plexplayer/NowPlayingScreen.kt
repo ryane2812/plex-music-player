@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,7 +51,9 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
         val rank = player.ranks[t.id]
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
-            if (rank != null && (rank.plays > 0 || rank.tier == "avoid")) Text("  " + rank.emoji, fontSize = 22.sp)
+            if (rank != null && (rank.plays > 0 || rank.manual != null)) {
+                Text("  " + rank.emoji, fontSize = 22.sp, modifier = Modifier.alpha(if (rank.manual != null) 1f else 0.45f))
+            }
         }
         Text(listOfNotNull(t.artist, t.album).joinToString(" · "), color = cs.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
         Spacer(Modifier.height(12.dp))
@@ -74,8 +77,10 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
         }
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillChip("♥ Really like", player.liked[t.id] == true) { player.setFeedback(t, player.liked[t.id] != true, false) }
-            PillChip("🚫 Never again", false) { player.setFeedback(t, false, true); player.next() }
+            val isLike = rank?.manual == "like"
+            val isNever = rank?.manual == "never"
+            PillChip("♥ Really like", isLike) { player.setFeedback(t, !isLike, false) }
+            PillChip("🚫 Never again", isNever) { player.setFeedback(t, false, !isNever); if (!isNever) player.next() }
         }
         Spacer(Modifier.height(10.dp))
         PillChip("✎ Edit tags", false) { onEditTags(t) }

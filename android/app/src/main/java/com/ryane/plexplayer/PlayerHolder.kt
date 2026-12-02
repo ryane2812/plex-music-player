@@ -120,6 +120,8 @@ class PlayerHolder(
 
     fun setFeedback(t: Track, like: Boolean, never: Boolean) {
         liked[t.id] = like
+        val manual = if (never) "never" else if (like) "like" else null
+        ranks[t.id]?.let { ranks[t.id] = it.copy(manual = manual) }
         scope.launch(Dispatchers.IO) {
             runCatching {
                 api().feedback(t.id, like, never)

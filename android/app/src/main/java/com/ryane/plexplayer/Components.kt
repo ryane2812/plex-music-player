@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -126,7 +127,8 @@ fun TrackRow(t: Track, showNumber: Boolean, showArt: Boolean, onClick: () -> Uni
             )
         }
         if (rank != null && (rank.plays > 0 || rank.tier == "avoid")) {
-            Text(rank.emoji, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 8.dp))
+            // Full strength = you set it with the buttons; faded = the automatic suggestion.
+            Text(rank.emoji, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 8.dp).alpha(if (rank.manual != null) 1f else 0.45f))
         }
         Text(fmt(t.duration_s), color = cs.onSurfaceVariant, fontSize = 13.sp)
     }

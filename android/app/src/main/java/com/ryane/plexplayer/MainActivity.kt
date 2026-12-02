@@ -150,7 +150,7 @@ private fun MiniPlayer(onOpen: () -> Unit) {
         Art(t.thumb ?: player.queue.firstOrNull()?.thumb, 44.dp, 8.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
-                (if (rank != null && rank.plays > 0) rank.emoji + " " else "") + t.title,
+                (if (rank != null && (rank.plays > 0 || rank.manual != null)) rank.emoji + " " else "") + t.title,
                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(t.artist ?: "", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)

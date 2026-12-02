@@ -313,7 +313,8 @@ def rank_batch(b: RankBatch):
             "SELECT grade FROM plays WHERE track_id=? AND grade IS NOT NULL", (tid,))]
         fb = conn.execute("SELECT * FROM feedback WHERE track_id=?", (tid,)).fetchone()
         tier = rank(TrackHistory(grades, bool(fb and fb["really_like"]), bool(fb and fb["never_play"])))
-        out[tid] = {"tier": tier.value, "emoji": emojis[tier.value], "plays": len(grades)}
+        manual = "never" if (fb and fb["never_play"]) else ("like" if (fb and fb["really_like"]) else None)
+        out[tid] = {"tier": tier.value, "emoji": emojis[tier.value], "plays": len(grades), "manual": manual}
     return out
 
 

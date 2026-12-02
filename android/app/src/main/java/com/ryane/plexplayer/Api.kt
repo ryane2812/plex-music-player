@@ -55,7 +55,7 @@ data class SearchResult(
 )
 
 @Serializable
-data class RankInfo(val tier: String, val emoji: String, val plays: Int)
+data class RankInfo(val tier: String, val emoji: String, val plays: Int, val manual: String? = null)
 
 @Serializable
 data class PlexStatus(
