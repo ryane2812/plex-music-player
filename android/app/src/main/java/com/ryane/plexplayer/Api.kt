@@ -224,6 +224,12 @@ class Api(val base: String, val key: String) {
     suspend fun checkIgnore(kind: String, key: String) {
         call("POST", "/checks/ignore", json.encodeToString(IgnoreBody.serializer(), IgnoreBody(kind, key)))
     }
+    suspend fun renamePreview(scope: String, id: String): RenamePreview =
+        json.decodeFromString(call("POST", "/rename/preview", json.encodeToString(RenameBody.serializer(), RenameBody(scope, id, false))))
+    suspend fun renameApply(scope: String, id: String, backedUp: Boolean): RenameResult =
+        json.decodeFromString(call("POST", "/rename/apply", json.encodeToString(RenameBody.serializer(), RenameBody(scope, id, backedUp))))
+    suspend fun renameLog(): List<RenameLogItem> = json.decodeFromString(call("GET", "/rename/log"))
+    suspend fun renameUndo(batch: String) { call("POST", "/rename/undo/$batch") }
     suspend fun trackFresh(id: String): Track = json.decodeFromString(call("GET", "/track/$id"))
     suspend fun uploadArt(id: String, image: ByteArray, scope: String, backedUp: Boolean): ArtResult = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url("/tags/art/$id?scope=$scope&confirm_backup=$backedUp")).header("X-API-Key", key)
@@ -373,6 +379,21 @@ data class DupGroup(val key: String, val items: List<CheckItem>)
 
 @Serializable
 data class IgnoreBody(val kind: String, val key: String)
+
+@Serializable
+data class RenameRow(val track_id: String = "", val title: String = "", val old: String? = null, val new: String? = null, val status: String = "")
+
+@Serializable
+data class RenamePreview(val name: String = "", val rows: List<RenameRow> = emptyList(), val sidecars: Int = 0, val will_move: Int = 0)
+
+@Serializable
+data class RenameBody(val scope: String, val id: String, val confirm_backup: Boolean)
+
+@Serializable
+data class RenameResult(val batch_id: String? = null, val moved: Int = 0, val errors: List<ArtErr> = emptyList(), val message: String? = null)
+
+@Serializable
+data class RenameLogItem(val batch_id: String, val name: String? = null, val scope: String = "", val at: String = "", val files: Int = 0, val undone: Boolean = false)
 
 @Serializable
 data class ArtErr(val track_id: String = "", val error: String = "")

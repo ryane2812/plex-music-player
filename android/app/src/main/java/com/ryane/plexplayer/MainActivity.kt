@@ -48,6 +48,7 @@ sealed interface Dest {
     data class ArtistD(val a: Artist) : Dest
     data object Cleanup : Dest
     data object ChecksD : Dest
+    data class RenameD(val scope: String = "album", val id: String? = null, val name: String? = null) : Dest
     data class CheckListD(val kind: String) : Dest
     data object MixD : Dest
     data class FixD(val a: SuspArtist) : Dest
@@ -122,6 +123,7 @@ fun Root(prefs: Prefs) {
                             if (stack.size > 1) ({ stack = stack.dropLast(1) }) else null,
                             { push(Dest.Cleanup) },
                             { push(Dest.ChecksD) },
+                            { push(Dest.RenameD()) },
                         )
                         Dest.NowPlaying -> NowPlayingScreen({ stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) }, { push(Dest.AudioEditD(it)) },
                             { t -> if (t.artist_id != null) push(Dest.ArtistD(Artist(t.artist_id, t.artist ?: "", null))) },
@@ -129,6 +131,7 @@ fun Root(prefs: Prefs) {
                         is Dest.AlbumD -> AlbumScreen(d.a) { stack = stack.dropLast(1) }
                         is Dest.PlaylistD -> PlaylistScreen(d.p) { stack = stack.dropLast(1) }
                         Dest.MixD -> MixScreen { stack = stack.dropLast(1) }
+                        is Dest.RenameD -> RenameScreen(d.scope, d.id, d.name) { stack = stack.dropLast(1) }
                         Dest.ChecksD -> ChecksScreen({ stack = stack.dropLast(1) }, { push(Dest.CheckListD(it)) })
                         is Dest.CheckListD -> CheckListScreen(d.kind, { stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) })
                         Dest.Cleanup -> CleanupScreen({ stack = stack.dropLast(1) }, { push(Dest.FixD(it)) })

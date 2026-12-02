@@ -51,6 +51,7 @@ fun SettingsScreen(
     onBack: (() -> Unit)?,
     onCleanup: () -> Unit,
     onChecks: () -> Unit,
+    onRename: () -> Unit,
 ) {
     val api = LocalApi.current
     val cs = MaterialTheme.colorScheme
@@ -132,6 +133,8 @@ fun SettingsScreen(
             PillChip("Open library cleanup", false, Modifier.fillMaxWidth()) { onCleanup() }
             Text("Find duplicates, songs that won't play and songs with missing tags.", fontSize = 12.sp, color = cs.onSurfaceVariant)
             PillChip("Cleanup checks", false, Modifier.fillMaxWidth()) { onChecks() }
+            Text("Rename files and folders to Artist/Album/01 - Title from the tags. Do this last.", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            PillChip("Rename files", false, Modifier.fillMaxWidth()) { onRename() }
             var refreshMsg by remember { mutableStateOf("") }
             PillChip("Refresh library lists", false, Modifier.fillMaxWidth()) {
                 scope.launch {

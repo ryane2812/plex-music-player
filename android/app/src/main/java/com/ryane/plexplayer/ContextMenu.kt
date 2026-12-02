@@ -93,6 +93,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             acts += Act("Add to queue") { withTracks({ api.albumTracks(a.id) }) { player.addToQueue(it) } }
             if (a.artist_id != null && a.artist != null) acts += Act("Go to artist") { push(Dest.ArtistD(Artist(a.artist_id, a.artist, null))); onDismiss() }
             acts += Act("Open album") { push(Dest.AlbumD(a)); onDismiss() }
+            acts += Act("Rename files…") { push(Dest.RenameD("album", a.id, a.title)); onDismiss() }
         }
         is MenuTarget.PlaylistT -> {
             val p = target.p

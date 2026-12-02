@@ -73,6 +73,21 @@ CREATE TABLE IF NOT EXISTS mixes (
     note TEXT,
     tracks TEXT NOT NULL              -- JSON list of track dicts
 );
+CREATE TABLE IF NOT EXISTS rename_batches (
+    id TEXT PRIMARY KEY, scope TEXT, name TEXT, created_at TEXT NOT NULL, undone_at TEXT
+);
+CREATE TABLE IF NOT EXISTS rename_moves (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id TEXT NOT NULL,
+    kind TEXT NOT NULL,               -- track or sidecar
+    track_id TEXT,                    -- the Plex id before the rename
+    cur_id TEXT,                      -- the Plex id the play history is attached to now
+    title TEXT,
+    old_path TEXT NOT NULL, new_path TEXT NOT NULL,
+    old_plex_path TEXT, new_plex_path TEXT,
+    album_title TEXT,
+    undone_at TEXT
+);
 CREATE TABLE IF NOT EXISTS check_tracks (
     track_id TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, number INTEGER, duration_ms INTEGER,
     bitrate INTEGER, codec TEXT, path TEXT, size INTEGER, artist_id TEXT, album_id TEXT, thumb TEXT
