@@ -18,6 +18,12 @@ def auth(x_api_key: str = Header(default="")):
         raise HTTPException(status_code=401, detail="bad api key")
 
 
+def auth_or_query(x_api_key: str = Header(default=""), key: str = ""):
+    """For browser checks only: accepts the key as ?key=... as well as the header."""
+    if API_KEY and x_api_key != API_KEY and key != API_KEY:
+        raise HTTPException(status_code=401, detail="bad api key")
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -146,7 +152,7 @@ def _plex(fn):
         raise HTTPException(status_code=502, detail=f"Plex error: {type(ex).__name__}")
 
 
-@app.get("/plex/status", dependencies=[Depends(auth)])
+@app.get("/plex/status", dependencies=[Depends(auth_or_query)])
 def plex_status():
     def go():
         sec = plex.music()
