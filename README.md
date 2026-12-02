@@ -10,7 +10,11 @@ an Ollama Daily Mix, and automatic song/album/artist ranking shown as emoji.
 
     cd backend && python3 -m unittest discover -s tests
 
-## Run
+## Run on Unraid with Dockge
 
-    cp .env.example .env   # set API_KEY
-    docker compose up --build
+1. In Dockge, create a stack named `plex-music-player` and paste in `docker-compose.yml`.
+2. In the stack's `.env` box, copy the names from `.env.example` and fill in your real values.
+3. Deploy.
+
+The repo is public and holds no secrets. The Plex token, API key and addresses live only in
+Dockge's `.env` on your server. Reach the backend over Tailscale only.

@@ -1,10 +1,17 @@
-# For Unraid, use the same settings in the Docker template (path /data -> appdata).
+# Paste this into a Dockge stack. Put the values from .env.example into the
+# stack's .env box in Dockge. Never commit real values to this repo.
 services:
   backend:
-    build: ./backend
+    # Builds straight from the public repo, so Dockge needs no copy of the code.
+    build: https://github.com/ryane2812/plex-music-player.git#main:backend
+    container_name: plex-music-player
     ports: ["8080:8080"]
     environment:
       API_KEY: ${API_KEY}
+      PLEX_URL: ${PLEX_URL}
+      PLEX_TOKEN: ${PLEX_TOKEN}
+      OLLAMA_URL: ${OLLAMA_URL}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
     volumes:
-      - ./data:/data
+      - /mnt/user/appdata/plex-music-player:/data
     restart: unless-stopped
