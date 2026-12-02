@@ -204,7 +204,7 @@ fun FixArtistScreen(artist: SuspArtist, onBack: () -> Unit) {
                     Checkbox(backedUp, { backedUp = it })
                     Text("I have backed up my music folder", fontSize = 14.sp)
                 }
-                PillChip(if (busy) "Writing…" else "Apply to ${editable.size} files", backedUp && !busy && artistName.isNotBlank() && editable.isNotEmpty(), Modifier.fillMaxWidth()) {
+                PillChip(if (busy) "Writing…" else "Apply to ${editable.size} files", true, Modifier.fillMaxWidth(), enabled = backedUp && !busy && artistName.isNotBlank() && editable.isNotEmpty()) {
                     busy = true
                     val changes = editable.map { r ->
                         Change(
@@ -347,7 +347,7 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
                     Checkbox(backedUp, { backedUp = it })
                     Text("I have backed up my music folder", fontSize = 14.sp)
                 }
-                PillChip("Save to file", backedUp && t.found && t.writable, Modifier.fillMaxWidth()) {
+                PillChip("Save to file", true, Modifier.fillMaxWidth(), enabled = backedUp && t.found && t.writable) {
                     val c = Change(track.id, artist.ifBlank { null }, albumArtist.ifBlank { null }, album.ifBlank { null },
                         title.ifBlank { null }, num.toIntOrNull())
                     scope.launch {

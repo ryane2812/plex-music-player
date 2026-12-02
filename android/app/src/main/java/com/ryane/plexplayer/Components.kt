@@ -65,14 +65,14 @@ fun Art(thumb: String?, size: Dp, radius: Dp = 12.dp, modifier: Modifier = Modif
 }
 
 @Composable
-fun PillChip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PillChip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(22.dp)
     Box(
-        modifier.height(44.dp).clip(shape)
+        modifier.height(44.dp).alpha(if (enabled) 1f else 0.4f).clip(shape)
             .background(if (selected) cs.primary else Color.Transparent)
             .border(1.dp, if (selected) cs.primary else cs.outline, shape)
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
