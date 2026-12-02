@@ -975,3 +975,105 @@ def art_undo(batch_id: str):
             pass
     plex._cache.clear()
     return {"restored": restored, "errors": errors, "poster": poster, "rescan": _rescan()}
+
+
+# ---- Cleanup checks: duplicates, songs that won't play, missing tags ----
+
+from . import checks as _checks
+
+
+@app.on_event("startup")
+def _resume_checks():
+    """If the container restarted in the middle of a scan, carry on (finished files are skipped)."""
+    try:
+        if db.get_setting(db.connect(), "check_running") == "1":
+            _checks.start()
+    except Exception:
+        pass
+
+
+def _ignored(kind: str) -> set:
+    return {r["key"] for r in db.connect().execute("SELECT key FROM check_ignore WHERE kind=?", (kind,)).fetchall()}
+
+
+def _item(r, **extra):
+    return {"id": r["track_id"], "title": r["title"] or "", "artist": r["artist"], "artist_id": r["artist_id"],
+            "album": r["album"], "album_id": r["album_id"], "number": r["number"],
+            "duration_s": (r["duration_ms"] or 0) / 1000.0, "thumb": r["thumb"],
+            "codec": r["codec"], "bitrate": r["bitrate"], "size": r["size"], **extra}
+
+
+@app.get("/checks/status", dependencies=[Depends(auth)])
+def checks_status():
+    conn = db.connect()
+    s = _checks.status()
+    have = conn.execute("SELECT COUNT(*) AS n FROM check_tracks").fetchone()["n"]
+    s["have_results"] = have > 0
+    if have:
+        ign_bad = _ignored("unplayable")
+        bad = [r["track_id"] for r in conn.execute("SELECT track_id FROM check_files WHERE ok=0").fetchall()]
+        s["unplayable"] = len([b for b in bad if b not in ign_bad])
+        ign_m = _ignored("missing")
+        rows = [dict(r) for r in conn.execute("SELECT * FROM check_tracks").fetchall()]
+        s["missing_tags"] = len([r for r in rows if _checks.missing_reasons(r) and r["track_id"] not in ign_m])
+        plays = {r["track_id"]: r["n"] for r in conn.execute("SELECT track_id, COUNT(*) AS n FROM plays GROUP BY track_id").fetchall()}
+        ign_d = _ignored("duplicate")
+        s["duplicates"] = len([g for g in _checks.find_duplicates(rows, plays) if g["key"] not in ign_d])
+    return s
+
+
+@app.post("/checks/start", dependencies=[Depends(auth)])
+def checks_start():
+    return {"started": _checks.start()}
+
+
+@app.post("/checks/cancel", dependencies=[Depends(auth)])
+def checks_cancel():
+    _checks.cancel()
+    return {"ok": True}
+
+
+@app.get("/checks/unplayable", dependencies=[Depends(auth)])
+def checks_unplayable():
+    ign = _ignored("unplayable")
+    rows = db.connect().execute(
+        "SELECT t.*, f.error AS err FROM check_files f JOIN check_tracks t ON t.track_id=f.track_id "
+        "WHERE f.ok=0 ORDER BY t.artist, t.album, t.number").fetchall()
+    return [_item(r, detail=r["err"]) for r in rows if r["track_id"] not in ign]
+
+
+@app.get("/checks/missing-tags", dependencies=[Depends(auth)])
+def checks_missing():
+    ign = _ignored("missing")
+    rows = [dict(r) for r in db.connect().execute("SELECT * FROM check_tracks ORDER BY artist, album, number").fetchall()]
+    return [_item(r, detail=", ".join(_checks.missing_reasons(r))) for r in rows
+            if _checks.missing_reasons(r) and r["track_id"] not in ign][:1000]
+
+
+@app.get("/checks/duplicates", dependencies=[Depends(auth)])
+def checks_duplicates():
+    conn = db.connect()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM check_tracks").fetchall()]
+    plays = {r["track_id"]: r["n"] for r in conn.execute("SELECT track_id, COUNT(*) AS n FROM plays GROUP BY track_id").fetchall()}
+    ign = _ignored("duplicate")
+    out = []
+    for g in _checks.find_duplicates(rows, plays):
+        if g["key"] in ign:
+            continue
+        out.append({"key": g["key"], "items": [_item(r, plays=r["plays"], keep=r["keep"]) for r in g["items"]]})
+    return out[:300]
+
+
+class IgnoreBody(BaseModel):
+    kind: str
+    key: str
+
+
+@app.post("/checks/ignore", dependencies=[Depends(auth)])
+def checks_ignore(b: IgnoreBody):
+    if b.kind not in ("unplayable", "missing", "duplicate"):
+        raise HTTPException(400, "unknown kind")
+    conn = db.connect()
+    conn.execute("INSERT OR IGNORE INTO check_ignore(kind, key) VALUES(?,?)", (b.kind, b.key))
+    conn.commit()
+    return {"ok": True}

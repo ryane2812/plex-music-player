@@ -50,6 +50,7 @@ fun SettingsScreen(
     onConnect: (String, String) -> Unit,
     onBack: (() -> Unit)?,
     onCleanup: () -> Unit,
+    onChecks: () -> Unit,
 ) {
     val api = LocalApi.current
     val cs = MaterialTheme.colorScheme
@@ -129,6 +130,8 @@ fun SettingsScreen(
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Find artists with messy tags and fix them in the files.", fontSize = 12.sp, color = cs.onSurfaceVariant)
             PillChip("Open library cleanup", false, Modifier.fillMaxWidth()) { onCleanup() }
+            Text("Find duplicates, songs that won't play and songs with missing tags.", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            PillChip("Cleanup checks", false, Modifier.fillMaxWidth()) { onChecks() }
             var refreshMsg by remember { mutableStateOf("") }
             PillChip("Refresh library lists", false, Modifier.fillMaxWidth()) {
                 scope.launch {

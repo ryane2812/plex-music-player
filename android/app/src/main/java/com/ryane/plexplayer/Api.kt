@@ -215,6 +215,15 @@ class Api(val base: String, val key: String) {
         mem.keys.removeAll { it.startsWith("$base|") }
         withContext(Dispatchers.IO) { DiskCache.dir?.listFiles()?.filter { it.name.startsWith("artists-") || it.name.startsWith("albums-") }?.forEach { it.delete() } }
     }
+    suspend fun checkStatus(): CheckStatus = json.decodeFromString(call("GET", "/checks/status"))
+    suspend fun checkStart() { call("POST", "/checks/start") }
+    suspend fun checkCancel() { call("POST", "/checks/cancel") }
+    suspend fun checkUnplayable(): List<CheckItem> = json.decodeFromString(call("GET", "/checks/unplayable"))
+    suspend fun checkMissing(): List<CheckItem> = json.decodeFromString(call("GET", "/checks/missing-tags"))
+    suspend fun checkDuplicates(): List<DupGroup> = json.decodeFromString(call("GET", "/checks/duplicates"))
+    suspend fun checkIgnore(kind: String, key: String) {
+        call("POST", "/checks/ignore", json.encodeToString(IgnoreBody.serializer(), IgnoreBody(kind, key)))
+    }
     suspend fun trackFresh(id: String): Track = json.decodeFromString(call("GET", "/track/$id"))
     suspend fun uploadArt(id: String, image: ByteArray, scope: String, backedUp: Boolean): ArtResult = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url("/tags/art/$id?scope=$scope&confirm_backup=$backedUp")).header("X-API-Key", key)
@@ -341,6 +350,29 @@ data class Analysis(
     val duration_s: Double = 0.0, val writable: Boolean = false,
     val silences: List<SilenceSpan> = emptyList(), val suggestions: List<CutSuggestion> = emptyList(),
 )
+
+@Serializable
+data class CheckStatus(
+    val running: Boolean = false, val phase: String = "", val done: Int = 0, val total: Int = 0, val error: String = "",
+    val started_at: String = "", val finished_at: String = "", val have_results: Boolean = false,
+    val unplayable: Int = 0, val missing_tags: Int = 0, val duplicates: Int = 0,
+)
+
+@Serializable
+data class CheckItem(
+    val id: String, val title: String = "", val artist: String? = null, val artist_id: String? = null,
+    val album: String? = null, val album_id: String? = null, val number: Int? = null, val duration_s: Double = 0.0,
+    val thumb: String? = null, val codec: String? = null, val bitrate: Int? = null, val size: Long? = null,
+    val detail: String? = null, val plays: Int = 0, val keep: Boolean = false,
+) {
+    fun toTrack() = Track(id, title, artist, artist_id, album, album_id, number, duration_s, thumb)
+}
+
+@Serializable
+data class DupGroup(val key: String, val items: List<CheckItem>)
+
+@Serializable
+data class IgnoreBody(val kind: String, val key: String)
 
 @Serializable
 data class ArtErr(val track_id: String = "", val error: String = "")
