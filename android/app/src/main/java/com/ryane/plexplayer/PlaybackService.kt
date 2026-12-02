@@ -1,0 +1,175 @@
+package com.ryane.plexplayer
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Bundle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.session.CommandButton
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * Keeps music playing in the background (notification, lock screen, Bluetooth buttons)
+ * and gives Android Auto a browse tree: Recently added, Playlists, Artists.
+ */
+class PlaybackService : MediaLibraryService() {
+    private var session: MediaLibrarySession? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val likeCmd = SessionCommand("pmp.like", Bundle.EMPTY)
+    private val neverCmd = SessionCommand("pmp.never", Bundle.EMPTY)
+
+    override fun onCreate() {
+        super.onCreate()
+        PlayerHub.holder(this) // makes sure play logging is running
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        session = MediaLibrarySession.Builder(this, PlayerHub.player(this), Callback())
+            .setSessionActivity(open).build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+
+    override fun onDestroy() {
+        session?.release()
+        session = null
+        super.onDestroy()
+    }
+
+    private fun api() = ApiProvider.get(this)
+
+    private fun folder(id: String, title: String, subtitle: String? = null, art: android.net.Uri? = null): MediaItem =
+        MediaItem.Builder().setMediaId(id).setMediaMetadata(
+            MediaMetadata.Builder().setTitle(title).setSubtitle(subtitle).setArtworkUri(art)
+                .setIsBrowsable(true).setIsPlayable(false).setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build(),
+        ).build()
+
+    /** Songs for a playlist or album, with the ranking emoji in front of the title (Android Auto only shows text). */
+    private suspend fun trackItems(parent: String, tracks: List<Track>): List<MediaItem> {
+        val a = api()
+        val ranks = runCatching { a.ranks(tracks.map { it.id }.take(500)) }.getOrDefault(emptyMap())
+        return tracks.map { t ->
+            val r = ranks[t.id]
+            val shown = if (r != null && (r.plays > 0 || r.manual != null)) "${r.emoji} ${t.title}" else t.title
+            PlayerHub.trackItem(a, t, parent, shown)
+        }
+    }
+
+    private suspend fun children(parentId: String): List<MediaItem> {
+        val a = api()
+        return when {
+            parentId == "root" -> listOf(
+                folder("recent", "Recently added"),
+                folder("playlists", "Playlists"),
+                folder("artists", "Artists"),
+            )
+            parentId == "recent" -> a.recentAlbums().map { folder("album:${it.id}", it.title, it.artist, PlayerHub.artUrlWithKey(a, it.thumb, 300)) }
+            parentId == "playlists" -> a.playlists().map { folder("playlist:${it.id}", it.title, "${it.count} songs", PlayerHub.artUrlWithKey(a, it.thumb, 300)) }
+            parentId == "artists" -> a.artists().sortedBy { it.name.lowercase() }.map { folder("artist:${it.id}", it.name, null, PlayerHub.artUrlWithKey(a, it.thumb, 300)) }
+            parentId.startsWith("artist:") -> a.artistAlbums(parentId.removePrefix("artist:")).map { folder("album:${it.id}", it.title, it.year?.toString(), PlayerHub.artUrlWithKey(a, it.thumb, 300)) }
+            parentId.startsWith("album:") -> trackItems(parentId, a.albumTracks(parentId.removePrefix("album:")))
+            parentId.startsWith("playlist:") -> trackItems(parentId, a.playlistTracks(parentId.removePrefix("playlist:")))
+            else -> emptyList()
+        }
+    }
+
+    private inner class Callback : MediaLibrarySession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(likeCmd).add(neverCmd).build()
+            val layout = ImmutableList.of(
+                CommandButton.Builder().setDisplayName("Really like").setIconResId(R.drawable.ic_heart).setSessionCommand(likeCmd).build(),
+                CommandButton.Builder().setDisplayName("Never again").setIconResId(R.drawable.ic_block).setSessionCommand(neverCmd).build(),
+            )
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands).setCustomLayout(layout).build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            val id = session.player.currentMediaItem?.mediaId
+            if (id != null) {
+                val never = customCommand.customAction == "pmp.never"
+                scope.launch { runCatching { api().feedback(id, !never, never) } }
+                if (never) session.player.seekToNextMediaItem()
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(folder("root", "Plex Player"), params))
+
+        override fun onGetChildren(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String,
+            page: Int, pageSize: Int, params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val f = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
+            scope.launch {
+                try {
+                    val all = children(parentId)
+                    val from = (page * pageSize).coerceAtMost(all.size)
+                    val to = (from + pageSize).coerceAtMost(all.size)
+                    f.set(LibraryResult.ofItemList(ImmutableList.copyOf(all.subList(from, to)), params))
+                } catch (e: Exception) {
+                    f.set(LibraryResult.ofError(LibraryResult.RESULT_ERROR_UNKNOWN))
+                }
+            }
+            return f
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(folder(mediaId, mediaId), null))
+
+        /** The controller sends only ids. Playable songs get their stream address here. */
+        override fun onAddMediaItems(
+            mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> {
+            val a = api()
+            val out = mediaItems.map { mi ->
+                if (mi.localConfiguration == null && !mi.mediaId.contains(':')) {
+                    mi.buildUpon().setUri(a.streamUrl(mi.mediaId)).build()
+                } else mi
+            }.toMutableList()
+            return Futures.immediateFuture(out)
+        }
+
+        /** Tapping one song in a list queues the whole album or playlist, starting at that song. */
+        override fun onSetMediaItems(
+            mediaSession: MediaSession, controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val one = mediaItems.singleOrNull()
+            val parent = one?.mediaMetadata?.extras?.getString("parent")
+            if (one == null || parent == null) return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+            val f = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+            scope.launch {
+                try {
+                    val list = children(parent).filter { it.mediaMetadata.isPlayable == true }
+                    val idx = list.indexOfFirst { it.mediaId == one.mediaId }.coerceAtLeast(0)
+                    f.set(MediaSession.MediaItemsWithStartPosition(list, idx, startPositionMs))
+                } catch (e: Exception) {
+                    f.setException(e)
+                }
+            }
+            return f
+        }
+    }
+}

@@ -1,0 +1,92 @@
+package com.ryane.plexplayer
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+
+/** One ExoPlayer and one PlayerHolder for the whole app, shared by the screens and the playback service. */
+object PlayerHub {
+    private var exo: ExoPlayer? = null
+    private var holderInst: PlayerHolder? = null
+    private var controller: Any? = null
+
+    fun player(ctx: Context): ExoPlayer = exo ?: synchronized(this) {
+        exo ?: ExoPlayer.Builder(ctx.applicationContext)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .build().also { exo = it }
+    }
+
+    fun holder(ctx: Context): PlayerHolder = holderInst ?: synchronized(this) {
+        holderInst ?: PlayerHolder(ctx.applicationContext).also { holderInst = it }
+    }
+
+    /** Connects to the playback service so it stays alive and shows the notification while music plays. */
+    fun bindService(ctx: Context) {
+        if (controller != null) return
+        val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
+        controller = MediaController.Builder(ctx.applicationContext, token).buildAsync()
+    }
+
+    fun artUrlWithKey(api: Api, thumb: String?, size: Int = 500): Uri? {
+        val u = api.artUrl(thumb, size) ?: return null
+        return Uri.parse(u + "&key=" + java.net.URLEncoder.encode(api.key, "UTF-8"))
+    }
+
+    /** A playable item. mediaId is the Plex track id so play logging and feedback keep working everywhere. */
+    fun trackItem(api: Api, t: Track, parent: String? = null, titleShown: String? = null): MediaItem {
+        val extras = Bundle().apply {
+            putString("raw_title", t.title)
+            putString("thumb", t.thumb)
+            putString("album_id", t.album_id)
+            putString("artist_id", t.artist_id)
+            putString("album", t.album)
+            putDouble("duration_s", t.duration_s)
+            putInt("number", t.number ?: 0)
+            if (parent != null) putString("parent", parent)
+        }
+        val meta = MediaMetadata.Builder()
+            .setTitle(titleShown ?: t.title).setArtist(t.artist).setAlbumTitle(t.album)
+            .setArtworkUri(artUrlWithKey(api, t.thumb))
+            .setIsBrowsable(false).setIsPlayable(true)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setExtras(extras).build()
+        return MediaItem.Builder().setMediaId(t.id).setUri(api.streamUrl(t.id)).setMediaMetadata(meta).build()
+    }
+
+    fun trackOf(mi: MediaItem): Track {
+        val e = mi.mediaMetadata.extras
+        return Track(
+            id = mi.mediaId,
+            title = e?.getString("raw_title") ?: mi.mediaMetadata.title?.toString() ?: "",
+            artist = mi.mediaMetadata.artist?.toString(),
+            artist_id = e?.getString("artist_id"),
+            album = mi.mediaMetadata.albumTitle?.toString(),
+            album_id = e?.getString("album_id"),
+            number = e?.getInt("number")?.takeIf { it > 0 },
+            duration_s = e?.getDouble("duration_s") ?: 0.0,
+            thumb = e?.getString("thumb"),
+        )
+    }
+}
+
+/** Gives the same Api object to everyone as long as the saved address and key do not change. */
+object ApiProvider {
+    private var cached: Api? = null
+    fun get(ctx: Context): Api {
+        val p = Prefs(ctx)
+        val c = cached
+        if (c != null && c.base == p.baseUrl && c.key == p.apiKey) return c
+        return Api(p.baseUrl, p.apiKey).also { cached = it }
+    }
+}

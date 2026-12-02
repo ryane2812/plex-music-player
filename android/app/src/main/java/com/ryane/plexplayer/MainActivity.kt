@@ -55,6 +55,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val prefs = Prefs(this)
         DiskCache.dir = cacheDir
+        PlayerHub.bindService(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+                .launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
         setContent { Root(prefs) }
     }
 }
@@ -66,18 +71,11 @@ fun Root(prefs: Prefs) {
     var light by remember { mutableStateOf(prefs.light) }
     var accent by remember { mutableIntStateOf(prefs.accentIndex.coerceIn(0, AccentOptions.size - 1)) }
     var mix by remember { mutableStateOf(prefs.mixStyle) }
-    var recent by remember { mutableStateOf(prefs.recent) }
     var api by remember { mutableStateOf(Api(prefs.baseUrl, prefs.apiKey)) }
     var libTab by remember { mutableIntStateOf(0) }
     var stack by remember { mutableStateOf(listOf<Dest>(if (prefs.baseUrl.isBlank()) Dest.Settings else Dest.Home)) }
 
-    val player = remember {
-        PlayerHolder(ctx, { api }, scope) { t ->
-            recent = (listOf(t) + recent.filter { it.id != t.id }).take(20)
-            prefs.recent = recent
-        }
-    }
-    DisposableEffect(Unit) { onDispose { player.release() } }
+    val player = remember { PlayerHub.holder(ctx) }
 
     val loader = remember(api) {
         val client = api.client.newBuilder().addInterceptor { chain ->
@@ -103,7 +101,7 @@ fun Root(prefs: Prefs) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (val d = dest) {
                         Dest.Home -> HomeScreen(
-                            recent, mix, { mix = it; prefs.mixStyle = it }, { push(Dest.Settings) },
+                            player.recent, mix, { mix = it; prefs.mixStyle = it }, { push(Dest.Settings) },
                             { push(Dest.AlbumD(it)) }, { push(Dest.PlaylistD(it)) },
                             { l, i -> playFrom(l, i, "Recently played") },
                         )

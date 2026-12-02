@@ -4,34 +4,36 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.UUID
 
-/** Owns the ExoPlayer, the queue, play/skip logging and the ranking cache. */
-class PlayerHolder(
-    ctx: Context,
-    private val api: () -> Api,
-    private val scope: CoroutineScope,
-    private val onStarted: (Track) -> Unit,
-) {
-    val exo: ExoPlayer = ExoPlayer.Builder(ctx).build()
+/**
+ * App-wide player state, queue, play/skip logging and the ranking cache.
+ * It lives for the whole process (not the screen), so plays are still logged with the screen off.
+ */
+class PlayerHolder(private val ctx: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prefs = Prefs(ctx)
+    val exo: ExoPlayer = PlayerHub.player(ctx)
+
     var queue by mutableStateOf<List<Track>>(emptyList())
     var index by mutableIntStateOf(0)
     var isPlaying by mutableStateOf(false)
     var positionMs by mutableLongStateOf(0L)
     var durationMs by mutableLongStateOf(0L)
     var source by mutableStateOf("")
+    var recent by mutableStateOf(prefs.recent)
     val ranks: SnapshotStateMap<String, RankInfo> = mutableStateMapOf()
     val liked: SnapshotStateMap<String, Boolean> = mutableStateMapOf()
 
@@ -39,15 +41,32 @@ class PlayerHolder(
 
     private var startedAt: String = Instant.now().toString()
 
+    private fun api() = ApiProvider.get(ctx)
+
+    private fun syncQueue() {
+        val n = exo.mediaItemCount
+        val items = (0 until n).map { exo.getMediaItemAt(it) }
+        if (items.map { it.mediaId } != queue.map { it.id }) queue = items.map { PlayerHub.trackOf(it) }
+        index = exo.currentMediaItemIndex
+    }
+
     init {
+        syncQueue()
+        isPlaying = exo.isPlaying
         exo.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { this@PlayerHolder.isPlaying = isPlaying }
 
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { syncQueue() }
+
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
-                index = exo.currentMediaItemIndex
+                syncQueue()
                 durationMs = exo.duration.coerceAtLeast(0)
                 startedAt = Instant.now().toString()
-                current?.let { onStarted(it); loadRanks(listOf(it.id)) }
+                current?.let { t ->
+                    recent = (listOf(t) + recent.filter { it.id != t.id }).take(20)
+                    prefs.recent = recent
+                    loadRanks(listOf(t.id))
+                }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -87,16 +106,11 @@ class PlayerHolder(
     fun playQueue(tracks: List<Track>, start: Int, from: String) {
         if (tracks.isEmpty()) return
         val a = api()
-        queue = tracks
         source = from
-        val items = tracks.map {
-            MediaItem.Builder().setMediaId(it.id).setUri(a.streamUrl(it.id))
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(it.title).setArtist(it.artist).build())
-                .build()
-        }
-        exo.setMediaItems(items, start, 0)
+        exo.setMediaItems(tracks.map { PlayerHub.trackItem(a, it) }, start, 0)
         exo.prepare()
         exo.play()
+        queue = tracks
         index = start
         loadRanks(tracks.map { it.id }.take(100))
     }
@@ -130,6 +144,4 @@ class PlayerHolder(
             }
         }
     }
-
-    fun release() = exo.release()
 }
