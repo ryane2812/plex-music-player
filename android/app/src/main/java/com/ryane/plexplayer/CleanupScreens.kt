@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -175,11 +176,10 @@ fun FixArtistScreen(artist: SuspArtist, onBack: () -> Unit) {
                         color = cs.error, fontSize = 13.sp,
                     )
                 }
-                OutlinedTextField(artistName, { artistName = it }, label = { Text("Artist (also set as album artist)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
-                    album, { album = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (albums.size > 1) "Album (blank = use each file's folder)" else "Album") },
-                )
+                SuggestField(artistName, { artistName = it }, "Artist (also set as album artist)", "artist")
+                SuggestField(
+                    album, { album = it }, if (albums.size > 1) "Album (blank = use each file's folder)" else "Album", "album",
+                ) { picked, by -> album = picked; if (by != null) artistName = by }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Clean titles (remove track numbers from the name)", modifier = Modifier.weight(1f), fontSize = 14.sp)
                     Switch(clean, { clean = it })
@@ -330,9 +330,9 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
                 if (!t.found) Text("This file is not visible to the backend. Mount the music folder and set MUSIC_HOST_PATH.", color = cs.error, fontSize = 13.sp)
                 else if (!t.writable) Text("This file is read-only for the backend.", color = cs.error, fontSize = 13.sp)
                 OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(artist, { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(albumArtist, { albumArtist = it }, label = { Text("Album artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(album, { album = it }, label = { Text("Album") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                SuggestField(artist, { artist = it }, "Artist", "artist")
+                SuggestField(albumArtist, { albumArtist = it }, "Album artist", "artist")
+                SuggestField(album, { album = it }, "Album", "album") { picked, by -> album = picked; if (by != null) { artist = by; albumArtist = by } }
                 OutlinedTextField(num, { num = it.filter(Char::isDigit) }, label = { Text("Track number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (t.suggested.isNotEmpty()) {
                     PillChip("Use folder / file name suggestion", false, Modifier.fillMaxWidth()) {
@@ -366,6 +366,58 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+/**
+ * A text field that matches what you type against artists or albums already in your library.
+ * Tap a suggestion to use it. Picking an album also fills in its artist.
+ */
+@Composable
+fun SuggestField(
+    value: String, onValue: (String) -> Unit, label: String, kind: String,
+    onPick: (String, String?) -> Unit = { _, _ -> },
+) {
+    val api = LocalApi.current
+    val cs = MaterialTheme.colorScheme
+    var sugg by remember { mutableStateOf<List<Pair<String, String?>>>(emptyList()) }
+    var focused by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(value) {
+        val q = value.trim()
+        if (q.length < 2 || q == picked) { sugg = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(250)
+        sugg = runCatching {
+            val r = api.search(q)
+            if (kind == "artist") r.artists.map { it.name to null }.distinct().take(6)
+            else r.albums.map { it.title to it.artist }.distinct().take(6)
+        }.getOrDefault(emptyList())
+    }
+    val exact = sugg.any { it.first.equals(value.trim(), ignoreCase = true) } || (picked != null && picked == value.trim())
+    Column {
+        OutlinedTextField(
+            value, onValue, label = { Text(label) }, singleLine = true,
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        )
+        if (exact) Text("✓ already in your library", fontSize = 11.sp, color = LocalAccentText.current, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+        else if (value.trim().length >= 2 && sugg.isEmpty() && picked != value.trim()) {
+            Text("New ${if (kind == "artist") "artist" else "album"}: not in your library yet", fontSize = 11.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+        }
+        if (focused && sugg.isNotEmpty() && !exact) {
+            Column(Modifier.fillMaxWidth().background2(cs.surfaceVariant)) {
+                sugg.forEach { (name, by) ->
+                    Row(
+                        Modifier.fillMaxWidth().height(44.dp).clickable {
+                            picked = name; onValue(name); onPick(name, by); sugg = emptyList()
+                        }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(name, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                        if (by != null) Text("  ·  $by", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
+                    }
+                }
             }
         }
     }
