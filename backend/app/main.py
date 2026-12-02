@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
-from . import db
+from . import db, plex
 from .ranking import (DEFAULT_EMOJIS, Grade, Tier, TrackHistory, grade_play,
                       learn_outro, rank)
 
@@ -131,3 +131,57 @@ def reset_emojis():
     conn = db.connect()
     db.set_setting(conn, "emojis", {})
     return _emojis(conn)
+
+
+# ---- Plex library (read-only) ----
+
+def _plex(fn):
+    try:
+        return fn()
+    except plex.PlexNotConfigured as ex:
+        raise HTTPException(status_code=503, detail=str(ex))
+    except HTTPException:
+        raise
+    except Exception as ex:  # unreachable server, bad token, etc.
+        raise HTTPException(status_code=502, detail=f"Plex error: {type(ex).__name__}")
+
+
+@app.get("/plex/status", dependencies=[Depends(auth)])
+def plex_status():
+    def go():
+        sec = plex.music()
+        return {"connected": True, "server": plex.server().friendlyName,
+                "library": sec.title, "artists": sec.totalViewSize(libtype="artist"),
+                "albums": sec.totalViewSize(libtype="album"),
+                "tracks": sec.totalViewSize(libtype="track")}
+    return _plex(go)
+
+
+@app.get("/library/artists", dependencies=[Depends(auth)])
+def list_artists(offset: int = 0, limit: int = 200):
+    return _plex(lambda: [plex.artist_dict(a) for a in plex.page("artist", offset, limit)])
+
+
+@app.get("/library/albums", dependencies=[Depends(auth)])
+def list_albums(offset: int = 0, limit: int = 200):
+    return _plex(lambda: [plex.album_dict(a) for a in plex.page("album", offset, limit)])
+
+
+@app.get("/library/tracks", dependencies=[Depends(auth)])
+def list_tracks(offset: int = 0, limit: int = 200):
+    return _plex(lambda: [plex.track_dict(t) for t in plex.page("track", offset, limit)])
+
+
+@app.get("/library/artists/{artist_id}/albums", dependencies=[Depends(auth)])
+def artist_albums(artist_id: str):
+    return _plex(lambda: [plex.album_dict(a) for a in plex.server().fetchItem(int(artist_id)).albums()])
+
+
+@app.get("/library/albums/{album_id}/tracks", dependencies=[Depends(auth)])
+def album_tracks(album_id: str):
+    return _plex(lambda: [plex.track_dict(t) for t in plex.server().fetchItem(int(album_id)).tracks()])
+
+
+@app.get("/library/tracks/{track_id}/stream", dependencies=[Depends(auth)])
+def track_stream(track_id: str):
+    return _plex(lambda: {"url": plex.stream_url(track_id)})
