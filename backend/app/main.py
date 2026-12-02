@@ -689,3 +689,28 @@ def clear_cache():
     """Forget cached library lists so the next load reads Plex again (use after a rescan finishes)."""
     plex._cache.clear()
     return {"cleared": True}
+
+
+# ---- Daily library refresh ----
+
+async def _daily_refresh():
+    """Every day at 5:15 AM local time (after the Daily Mix window): ask Plex to rescan, then drop cached lists."""
+    import asyncio
+    last_day = None
+    while True:
+        try:
+            n = mix_job.now_local()
+            if n.hour == 5 and n.minute >= 15 and last_day != n.date():
+                last_day = n.date()
+                await asyncio.to_thread(_rescan)
+                await asyncio.sleep(600)       # give Plex time to finish scanning
+                plex._cache.clear()
+        except Exception:
+            pass
+        await asyncio.sleep(60)
+
+
+@app.on_event("startup")
+async def _start_daily_refresh():
+    import asyncio
+    asyncio.create_task(_daily_refresh())
