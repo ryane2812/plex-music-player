@@ -216,6 +216,10 @@ class Api(val base: String, val key: String) {
         withContext(Dispatchers.IO) { DiskCache.dir?.listFiles()?.filter { it.name.startsWith("artists-") || it.name.startsWith("albums-") }?.forEach { it.delete() } }
     }
     suspend fun audioAnalyze(id: String): Analysis = json.decodeFromString(call("GET", "/audio/$id/analyze"))
+    suspend fun audioPeaks(id: String, start: Double, end: Double, n: Int = 700): Peaks =
+        json.decodeFromString(call("GET", "/audio/$id/peaks?start=$start&end=$end&n=$n"))
+    suspend fun audioSnap(id: String, t: Double, window: Double): Double =
+        json.decodeFromString<SnapResult>(call("GET", "/audio/$id/snap?t=$t&window=$window")).t
     suspend fun audioEdit(id: String, keep: List<Pair<Double, Double>>, backedUp: Boolean): EditResult =
         json.decodeFromString(call("POST", "/audio/$id/edit",
             json.encodeToString(EditBody.serializer(), EditBody(keep.map { listOf(it.first, it.second) }, backedUp))))
@@ -326,6 +330,12 @@ data class Analysis(
     val duration_s: Double = 0.0, val writable: Boolean = false,
     val silences: List<SilenceSpan> = emptyList(), val suggestions: List<CutSuggestion> = emptyList(),
 )
+
+@Serializable
+data class Peaks(val start: Double = 0.0, val end: Double = 0.0, val points: List<Float> = emptyList())
+
+@Serializable
+data class SnapResult(val t: Double)
 
 @Serializable
 data class EditBody(val keep: List<List<Double>>, val confirm_backup: Boolean)

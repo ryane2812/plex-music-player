@@ -193,3 +193,50 @@ def new_tmpdir(root: str) -> str:
     base = os.path.join(root, ".pmp-tmp")
     os.makedirs(base, exist_ok=True)
     return tempfile.mkdtemp(dir=base)
+
+
+# ---- zoomable waveform and exact-cut helper ----
+
+def _pcm(path: str, start: float, end: float):
+    from array import array
+    r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, start):.3f}", "-t", f"{max(0.05, end - start):.3f}",
+                        "-i", path, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], capture_output=True, timeout=120)
+    a = array("h")
+    a.frombytes(r.stdout[: len(r.stdout) // 2 * 2])
+    return a
+
+
+def peaks(path: str, start: float, end: float, n: int):
+    """n loudness values (0..1) for the part of the song between start and end, for drawing a zoomed waveform."""
+    a = _pcm(path, start, end)
+    n = max(10, min(int(n), 1500))
+    per = max(1, len(a) // n)
+    out = []
+    for i in range(n):
+        seg = a[i * per:(i + 1) * per]
+        v = max(max(seg), -min(seg)) / 32768.0 if len(seg) else 0.0
+        out.append(round(min(1.0, v) ** 0.6, 3))
+    return out
+
+
+def quietest(path: str, t: float, window: float, duration: float) -> float:
+    """The quietest spot within +-window seconds of t (nearest zero crossing), so a cut lands where nothing is playing."""
+    lo = max(0.0, t - window)
+    hi = min(duration, t + window)
+    a = _pcm(path, lo, hi)
+    if len(a) < 200:
+        return t
+    bucket = 40  # 5 ms at 8 kHz
+    nb = len(a) // bucket
+    en = [sum(abs(x) for x in a[i * bucket:(i + 1) * bucket]) / bucket for i in range(nb)]
+    sm = [(en[max(0, i - 1)] + en[i] + en[min(nb - 1, i + 1)]) / 3 for i in range(nb)]
+    centre = (t - lo) * 8000 / bucket
+    span = max(1.0, window * 8000 / bucket)
+    best = min(range(nb), key=lambda i: sm[i] * (1 + 0.3 * abs(i - centre) / span))
+    s0, s1 = best * bucket, min(len(a) - 1, (best + 1) * bucket)
+    zc = min(range(s0, max(s0 + 1, s1)), key=lambda j: abs(a[j]))
+    for j in range(s0 + 1, s1):
+        if (a[j - 1] <= 0 < a[j]) or (a[j - 1] >= 0 > a[j]):
+            zc = j
+            break
+    return round(lo + zc / 8000.0, 3)

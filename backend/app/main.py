@@ -740,6 +740,32 @@ def audio_analyze(track_id: str):
     return _plex(go)
 
 
+@app.get("/audio/{track_id}/peaks", dependencies=[Depends(auth)])
+def audio_peaks(track_id: str, start: float = 0.0, end: float = 0.0, n: int = 700):
+    """Waveform of just the visible part, computed from the file, so zooming in shows real detail."""
+    def go():
+        t, plex_path, path = _track_file(track_id)
+        if not path:
+            raise HTTPException(404, "file not found in the music mount")
+        dur = _audio.duration_of(path)
+        s = min(max(0.0, start), dur)
+        e = dur if end <= s else min(end, dur)
+        return {"start": s, "end": e, "points": _audio.peaks(path, s, e, n)}
+    return _plex(go)
+
+
+@app.get("/audio/{track_id}/snap", dependencies=[Depends(auth)])
+def audio_snap(track_id: str, t: float, window: float = 0.5):
+    """The quietest nearby moment to cut at."""
+    def go():
+        tr, plex_path, path = _track_file(track_id)
+        if not path:
+            raise HTTPException(404, "file not found in the music mount")
+        dur = _audio.duration_of(path)
+        return {"t": _audio.quietest(path, t, min(max(window, 0.05), 3.0), dur)}
+    return _plex(go)
+
+
 class EditBody(BaseModel):
     keep: list[list[float]]
     confirm_backup: bool = False
