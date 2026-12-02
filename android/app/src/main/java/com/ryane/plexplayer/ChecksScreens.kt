@@ -3,6 +3,7 @@ package com.ryane.plexplayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -120,6 +121,7 @@ fun CheckListScreen(kind: String, onBack: () -> Unit, onEditTags: (Track) -> Uni
     var filter by remember { mutableStateOf("All") }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val keepPick = remember { mutableStateMapOf<String, String>() }
+    val waves = remember { mutableStateMapOf<String, List<Float>>() }
     val ignoreKind = when (kind) { "duplicates" -> "duplicate"; "missing" -> "missing"; else -> "unplayable" }
 
     LaunchedEffect(kind, tick) {
@@ -161,6 +163,13 @@ fun CheckListScreen(kind: String, onBack: () -> Unit, onEditTags: (Track) -> Uni
                         g.items.forEach { it ->
                             val keepThis = it.id == keepId
                             Column(Modifier.fillMaxWidth().background(if (keepThis) cs.primary.copy(alpha = 0.12f) else cs.background, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val keepItem = g.items.firstOrNull { x -> x.id == keepId }
+                                val delta = if (keepItem != null && !keepThis) it.duration_s - keepItem.duration_s else 0.0
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(dupTime(it.duration_s), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                    if (kotlin.math.abs(delta) >= 0.5) Text("  " + (if (delta > 0) "+" else "−") + "%.1fs vs the kept one".format(kotlin.math.abs(delta)), fontSize = 12.sp, color = cs.error)
+                                }
+                                DupWave(it, g.items.maxOf { x -> x.duration_s }, waves, keepThis)
                                 Text(listOfNotNull(it.album, (it.codec ?: "").uppercase().ifEmpty { null }, it.bitrate?.let { b -> "$b kbps" }, mb(it.size).ifEmpty { null }, "${it.plays} plays").joinToString(" · "), fontSize = 13.sp)
                                 if (it.keep) Text("Suggested to keep (best quality, tags, plays)", fontSize = 11.sp, color = cs.primary)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -211,5 +220,39 @@ fun CheckListScreen(kind: String, onBack: () -> Unit, onEditTags: (Track) -> Uni
     }
     confirm?.let { (text, action) ->
         ConfirmDialog("Move to trash", text, "Move to trash", { confirm = null }) { confirm = null; action() }
+    }
+}
+
+
+private fun dupTime(s: Double): String {
+    val t = s.toInt()
+    return "%d:%02d".format(t / 60, t % 60)
+}
+
+/** The song's waveform drawn as wide as its length compared with the longest copy, so differences are easy to see. */
+@Composable
+private fun DupWave(item: CheckItem, maxDur: Double, cache: androidx.compose.runtime.snapshots.SnapshotStateMap<String, List<Float>>, highlight: Boolean) {
+    val api = LocalApi.current
+    val cs = MaterialTheme.colorScheme
+    LaunchedEffect(item.id) {
+        if (cache[item.id] == null) cache[item.id] = runCatching { api.audioPeaks(item.id, 0.0, 0.0, 120).points }.getOrDefault(emptyList())
+    }
+    val pts = cache[item.id]
+    val frac = if (maxDur > 0) (item.duration_s / maxDur).toFloat().coerceIn(0.05f, 1f) else 1f
+    val color = if (highlight) cs.primary else cs.onSurfaceVariant
+    Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
+        when {
+            pts == null -> Text("Loading waveform…", fontSize = 11.sp, color = cs.onSurfaceVariant)
+            pts.isEmpty() -> Text("Waveform not available for this file", fontSize = 11.sp, color = cs.onSurfaceVariant)
+            else -> androidx.compose.foundation.Canvas(Modifier.fillMaxWidth(frac).height(48.dp)) {
+                val w = size.width / pts.size
+                val mid = size.height / 2
+                pts.forEachIndexed { i, p ->
+                    val h = (p.coerceIn(0f, 1f) * mid).coerceAtLeast(1f)
+                    val x = i * w + w / 2
+                    drawLine(color, androidx.compose.ui.geometry.Offset(x, mid - h), androidx.compose.ui.geometry.Offset(x, mid + h), strokeWidth = (w * 0.75f).coerceAtLeast(1f))
+                }
+            }
+        }
     }
 }
