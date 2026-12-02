@@ -40,6 +40,7 @@ fun HomeScreen(
     mixStyle: String,
     onMixStyle: (String) -> Unit,
     onSettings: () -> Unit,
+    onOpenMix: () -> Unit,
     onAlbum: (Album) -> Unit,
     onPlaylist: (Playlist) -> Unit,
     onPlayTracks: (List<Track>, Int) -> Unit,
@@ -88,7 +89,7 @@ fun HomeScreen(
             }
             Box(
                 Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(184.dp)
-                    .clip(RoundedCornerShape(22.dp)).background(cs.primary).padding(18.dp),
+                    .clip(RoundedCornerShape(22.dp)).background(cs.primary).clickable(enabled = mix != null, onClick = onOpenMix).padding(18.dp),
             ) {
                 Column(Modifier.align(Alignment.TopStart)) {
                     Text("MADE FOR YOU", color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)

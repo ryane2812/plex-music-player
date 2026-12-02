@@ -43,7 +43,7 @@ fun TrackListScreen(
             LazyColumn {
                 item {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Art(thumb, 120.dp, 14.dp)
+                        Art(thumb ?: tracks.firstOrNull()?.thumb, 120.dp, 14.dp)
                         Column(Modifier.padding(start = 16.dp)) {
                             Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                             if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = cs.onSurfaceVariant)
@@ -108,4 +108,13 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
             }
         }
     }
+}
+
+@Composable
+fun MixScreen(onBack: () -> Unit) {
+    val api = LocalApi.current
+    TrackListScreen(
+        title = "Daily Mix", subtitle = "Preview, then press Play", thumb = null, from = "Daily Mix", showNumbers = false,
+        load = { api.mixLatest().mix?.tracks ?: emptyList() }, onBack = onBack,
+    )
 }

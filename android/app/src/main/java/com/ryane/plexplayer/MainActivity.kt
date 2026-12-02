@@ -47,6 +47,7 @@ sealed interface Dest {
     data class PlaylistD(val p: Playlist) : Dest
     data class ArtistD(val a: Artist) : Dest
     data object Cleanup : Dest
+    data object MixD : Dest
     data class FixD(val a: SuspArtist) : Dest
     data class TagEditD(val t: Track) : Dest
 }
@@ -103,7 +104,7 @@ fun Root(prefs: Prefs) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (val d = dest) {
                         Dest.Home -> HomeScreen(
-                            player.recent, mix, { mix = it; prefs.mixStyle = it; scope.launch { runCatching { api.putMixSettings(MixPut(style = it)) } } }, { push(Dest.Settings) },
+                            player.recent, mix, { mix = it; prefs.mixStyle = it; scope.launch { runCatching { api.putMixSettings(MixPut(style = it)) } } }, { push(Dest.Settings) }, { push(Dest.MixD) },
                             { push(Dest.AlbumD(it)) }, { push(Dest.PlaylistD(it)) },
                             { l, i -> playFrom(l, i, "Recently played") },
                         )
@@ -121,6 +122,7 @@ fun Root(prefs: Prefs) {
                         Dest.NowPlaying -> NowPlayingScreen({ stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) })
                         is Dest.AlbumD -> AlbumScreen(d.a) { stack = stack.dropLast(1) }
                         is Dest.PlaylistD -> PlaylistScreen(d.p) { stack = stack.dropLast(1) }
+                        Dest.MixD -> MixScreen { stack = stack.dropLast(1) }
                         Dest.Cleanup -> CleanupScreen({ stack = stack.dropLast(1) }, { push(Dest.FixD(it)) })
                         is Dest.FixD -> FixArtistScreen(d.a) { stack = stack.dropLast(1) }
                         is Dest.TagEditD -> TagEditScreen(d.t) { stack = stack.dropLast(1) }
