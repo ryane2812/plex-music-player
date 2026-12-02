@@ -49,11 +49,29 @@ def track_dict(t):
             "duration_s": (t.duration or 0) / 1000.0, "thumb": t.thumb or t.parentThumb}
 
 
+_cache = {}
+CACHE_TTL = 600  # seconds; library lists are re-read from Plex at most every 10 minutes
+
+
+def cached(key, fn, ttl=CACHE_TTL):
+    """Tiny in-memory cache so repeat loads don't hit Plex again."""
+    import time
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    val = fn()
+    _cache[key] = (time.time(), val)
+    return val
+
+
 def page(libtype, offset, limit):
-    """One page of artists, albums or tracks, sorted by title."""
-    items = music().search(libtype=libtype, sort="titleSort",
-                           container_start=offset, container_size=limit, maxresults=limit)
-    return items
+    """One page of artists, albums or tracks, sorted by title (as plain dicts, cached)."""
+    def load():
+        items = music().search(libtype=libtype, sort="titleSort",
+                               container_start=offset, container_size=limit, maxresults=limit)
+        conv = {"artist": artist_dict, "album": album_dict, "track": track_dict}[libtype]
+        return [conv(i) for i in items]
+    return cached(("page", libtype, offset, limit), load)
 
 
 def stream_url(track_id):
@@ -92,7 +110,11 @@ def search(q, n=15):
 
 
 def art_bytes(path, size=300):
-    """Fetch artwork through Plex's photo transcoder so the phone gets small images."""
+    """Fetch artwork through Plex's photo transcoder (cached) so the phone gets small images."""
+    return cached(("art", path, size), lambda: _art_fetch(path, size), ttl=86400)
+
+
+def _art_fetch(path, size):
     import urllib.parse
     import urllib.request
     url = (f"{PLEX_URL.rstrip('/')}/photo/:/transcode?width={size}&height={size}&minSize=1"

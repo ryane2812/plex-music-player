@@ -1,6 +1,7 @@
 package com.ryane.plexplayer
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -90,9 +91,38 @@ class Api(val base: String, val key: String) {
 
     suspend fun status(): PlexStatus = json.decodeFromString(call("GET", "/plex/status"))
 
-    suspend fun artists(): List<Artist> = pagedAll("/library/artists") { json.decodeFromString(it) }
+    /** Big lists are kept in memory and on disk, so they show instantly and refresh quietly behind. */
+    suspend fun artists(): List<Artist> = cachedList("artists", ListSerializer(Artist.serializer())) {
+        pagedAll("/library/artists") { json.decodeFromString(it) }
+    }
 
-    suspend fun albums(): List<Album> = pagedAll("/library/albums") { json.decodeFromString(it) }
+    suspend fun albums(): List<Album> = cachedList("albums", ListSerializer(Album.serializer())) {
+        pagedAll("/library/albums") { json.decodeFromString(it) }
+    }
+
+    private suspend fun <T> cachedList(
+        name: String, ser: kotlinx.serialization.KSerializer<List<T>>, fetch: suspend () -> List<T>,
+    ): List<T> {
+        val memKey = "$base|$name"
+        @Suppress("UNCHECKED_CAST")
+        (mem[memKey] as? List<T>)?.let { return it }
+        val file = DiskCache.dir?.let { java.io.File(it, "$name-${base.hashCode()}.json") }
+        val fromDisk = withContext(Dispatchers.IO) {
+            runCatching { file?.takeIf { it.exists() }?.let { json.decodeFromString(ser, it.readText()) } }.getOrNull()
+        }
+        suspend fun refresh(): List<T> {
+            val fresh = fetch()
+            mem[memKey] = fresh
+            withContext(Dispatchers.IO) { runCatching { file?.writeText(json.encodeToString(ser, fresh)) } }
+            return fresh
+        }
+        if (fromDisk != null) {
+            mem[memKey] = fromDisk
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { runCatching { refresh() } }
+            return fromDisk
+        }
+        return refresh()
+    }
 
     suspend fun tracksPage(offset: Int, limit: Int = 200): List<Track> =
         json.decodeFromString(call("GET", "/library/tracks?offset=$offset&limit=$limit"))
@@ -101,10 +131,10 @@ class Api(val base: String, val key: String) {
         val all = mutableListOf<T>()
         var offset = 0
         while (true) {
-            val page = parse(call("GET", "$path?offset=$offset&limit=200"))
+            val page = parse(call("GET", "$path?offset=$offset&limit=500"))
             all += page
-            if (page.size < 200) break
-            offset += 200
+            if (page.size < 500) break
+            offset += 500
         }
         return all
     }
@@ -157,3 +187,7 @@ class Api(val base: String, val key: String) {
 
     fun streamUrl(trackId: String) = url("/stream/$trackId?key=${enc(key)}")
 }
+
+object DiskCache { var dir: java.io.File? = null }
+
+private val mem = java.util.concurrent.ConcurrentHashMap<String, Any>()

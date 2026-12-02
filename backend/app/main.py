@@ -11,7 +11,9 @@ from .ranking import (DEFAULT_EMOJIS, Grade, Tier, TrackHistory, grade_play,
                       learn_outro, rank)
 
 API_KEY = os.environ.get("API_KEY", "")
+from fastapi.middleware.gzip import GZipMiddleware
 app = FastAPI(title="Plex Music Player backend")
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 def auth(x_api_key: str = Header(default="")):
@@ -166,17 +168,17 @@ def plex_status():
 
 @app.get("/library/artists", dependencies=[Depends(auth)])
 def list_artists(offset: int = 0, limit: int = 200):
-    return _plex(lambda: [plex.artist_dict(a) for a in plex.page("artist", offset, limit)])
+    return _plex(lambda: plex.page("artist", offset, limit))
 
 
 @app.get("/library/albums", dependencies=[Depends(auth)])
 def list_albums(offset: int = 0, limit: int = 200):
-    return _plex(lambda: [plex.album_dict(a) for a in plex.page("album", offset, limit)])
+    return _plex(lambda: plex.page("album", offset, limit))
 
 
 @app.get("/library/tracks", dependencies=[Depends(auth)])
 def list_tracks(offset: int = 0, limit: int = 200):
-    return _plex(lambda: [plex.track_dict(t) for t in plex.page("track", offset, limit)])
+    return _plex(lambda: plex.page("track", offset, limit))
 
 
 @app.get("/library/artists/{artist_id}/albums", dependencies=[Depends(auth)])
