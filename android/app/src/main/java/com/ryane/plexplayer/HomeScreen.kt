@@ -76,7 +76,7 @@ fun HomeScreen(
                 }
                 Row(Modifier.align(Alignment.BottomStart).alpha(0.45f), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(56.dp).clip(RoundedCornerShape(28.dp)).background(ink), contentAlignment = Alignment.Center) {
-                        Text("▶", color = cs.primary, fontSize = 22.sp)
+                        Text("▶\uFE0E", color = cs.primary, fontSize = 22.sp)
                     }
                     Spacer(Modifier.width(10.dp))
                     Box(

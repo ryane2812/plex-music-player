@@ -53,7 +53,7 @@ fun TrackListScreen(
                 }
                 item {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PillChip("▶  Play", true, Modifier.weight(1f)) { player.playQueue(tracks, 0, from) }
+                        PillChip("▶\uFE0E  Play", true, Modifier.weight(1f)) { player.playQueue(tracks, 0, from) }
                         PillChip("Shuffle", false, Modifier.weight(1f)) { player.playQueue(tracks.shuffled(), 0, from) }
                     }
                 }

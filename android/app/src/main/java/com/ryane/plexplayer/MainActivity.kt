@@ -91,7 +91,11 @@ fun Root(prefs: Prefs) {
 
     AppTheme(light, AccentOptions[accent].second) {
         CompositionLocalProvider(LocalApi provides api, LocalLoader provides loader, LocalPlayer provides player) {
-            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+            androidx.compose.material3.Surface(
+                Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+            ) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (val d = dest) {
                         Dest.Home -> HomeScreen(
@@ -120,6 +124,7 @@ fun Root(prefs: Prefs) {
                     BottomNav(dest) { top(it) }
                 }
             }
+            }
         }
     }
 }
@@ -143,10 +148,10 @@ private fun MiniPlayer(onOpen: () -> Unit) {
             Text(t.artist ?: "", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
         }
         Box(Modifier.width(44.dp).height(44.dp).clickable { player.toggle() }, contentAlignment = Alignment.Center) {
-            Text(if (player.isPlaying) "⏸" else "▶", fontSize = 22.sp)
+            Text(if (player.isPlaying) "⏸\uFE0E" else "▶\uFE0E", fontSize = 22.sp)
         }
         Box(Modifier.width(44.dp).height(44.dp).clickable { player.next() }, contentAlignment = Alignment.Center) {
-            Text("⏭", fontSize = 22.sp)
+            Text("⏭\uFE0E", fontSize = 22.sp)
         }
     }
 }

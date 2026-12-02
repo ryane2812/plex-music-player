@@ -66,11 +66,11 @@ fun NowPlayingScreen(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph("⏮", 56) { player.previous() }
+            Glyph("⏮\uFE0E", 56) { player.previous() }
             Box(Modifier.size(72.dp).clip(RoundedCornerShape(36.dp)).background(cs.primary).clickable { player.toggle() }, contentAlignment = Alignment.Center) {
-                Text(if (player.isPlaying) "⏸" else "▶", color = DarkInk, fontSize = 28.sp)
+                Text(if (player.isPlaying) "⏸\uFE0E" else "▶\uFE0E", color = DarkInk, fontSize = 28.sp)
             }
-            Glyph("⏭", 56) { player.next() }
+            Glyph("⏭\uFE0E", 56) { player.next() }
         }
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
