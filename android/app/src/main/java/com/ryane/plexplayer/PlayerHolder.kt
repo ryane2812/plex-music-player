@@ -54,12 +54,16 @@ class PlayerHolder(private val ctx: Context) {
         syncQueue()
         isPlaying = exo.isPlaying
         exo.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { this@PlayerHolder.isPlaying = isPlaying }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                this@PlayerHolder.isPlaying = isPlaying
+                PlayerWidget.update(ctx)
+            }
 
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { syncQueue() }
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 syncQueue()
+                PlayerWidget.update(ctx)
                 durationMs = exo.duration.coerceAtLeast(0)
                 startedAt = Instant.now().toString()
                 current?.let { t ->
