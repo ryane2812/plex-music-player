@@ -34,7 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (Track) -> Unit) {
+fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (Track) -> Unit, onArtist: (Track) -> Unit, onAlbum: (Track) -> Unit) {
     val api = LocalApi.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
@@ -61,7 +61,13 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
                 Text("  " + rank.emoji, fontSize = 22.sp, modifier = Modifier.alpha(if (rank.manual != null) 1f else 0.45f))
             }
         }
-        Text(listOfNotNull(t.artist, t.album).joinToString(" · "), color = cs.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (t.artist != null) Text(t.artist, color = cs.primary, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false)
+                .clickable(enabled = t.artist_id != null) { onArtist(t) }.padding(vertical = 8.dp, horizontal = 4.dp))
+            if (t.artist != null && t.album != null) Text("·", color = cs.onSurfaceVariant, fontSize = 14.sp)
+            if (t.album != null) Text(t.album, color = cs.primary, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false)
+                .clickable(enabled = t.album_id != null) { onAlbum(t) }.padding(vertical = 8.dp, horizontal = 4.dp))
+        }
         Spacer(Modifier.height(12.dp))
         val dur = player.durationMs.coerceAtLeast(1L).toFloat()
         var wave by remember(t.id) { mutableStateOf<List<Float>>(emptyList()) }

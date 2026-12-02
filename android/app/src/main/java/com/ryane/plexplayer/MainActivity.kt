@@ -120,7 +120,9 @@ fun Root(prefs: Prefs) {
                             if (stack.size > 1) ({ stack = stack.dropLast(1) }) else null,
                             { push(Dest.Cleanup) },
                         )
-                        Dest.NowPlaying -> NowPlayingScreen({ stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) }, { push(Dest.AudioEditD(it)) })
+                        Dest.NowPlaying -> NowPlayingScreen({ stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) }, { push(Dest.AudioEditD(it)) },
+                            { t -> if (t.artist_id != null) push(Dest.ArtistD(Artist(t.artist_id, t.artist ?: "", null))) },
+                            { t -> if (t.album_id != null) push(Dest.AlbumD(Album(t.album_id, t.album ?: "", t.artist, t.artist_id, null, t.thumb))) })
                         is Dest.AlbumD -> AlbumScreen(d.a) { stack = stack.dropLast(1) }
                         is Dest.PlaylistD -> PlaylistScreen(d.p) { stack = stack.dropLast(1) }
                         Dest.MixD -> MixScreen { stack = stack.dropLast(1) }
