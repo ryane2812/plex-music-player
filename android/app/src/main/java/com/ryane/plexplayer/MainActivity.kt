@@ -87,13 +87,14 @@ fun Root(prefs: Prefs) {
 
     fun push(d: Dest) { stack = stack + d }
     fun top(d: Dest) { stack = listOf(d) }
+    var menuTarget by remember { mutableStateOf<MenuTarget?>(null) }
     val dest = stack.last()
     BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
 
     val playFrom: (List<Track>, Int, String) -> Unit = { l, i, s -> player.playQueue(l, i, s) }
 
     AppTheme(light, AccentOptions[accent].second) {
-        CompositionLocalProvider(LocalApi provides api, LocalLoader provides loader, LocalPlayer provides player) {
+        CompositionLocalProvider(LocalApi provides api, LocalLoader provides loader, LocalPlayer provides player, LocalMenu provides { menuTarget = it }) {
             androidx.compose.material3.Surface(
                 Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
@@ -126,6 +127,7 @@ fun Root(prefs: Prefs) {
                         is Dest.ArtistD -> ArtistScreen(d.a, { stack = stack.dropLast(1) }, { push(Dest.AlbumD(it)) })
                     }
                 }
+                ContextMenuHost(menuTarget, { menuTarget = null }) { push(it) }
                 if (dest != Dest.NowPlaying) {
                     MiniPlayer { push(Dest.NowPlaying) }
                     BottomNav(dest) { top(it) }

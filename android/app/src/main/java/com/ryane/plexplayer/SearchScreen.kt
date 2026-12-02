@@ -32,6 +32,7 @@ fun SearchScreen(
 ) {
     val api = LocalApi.current
     val player = LocalPlayer.current
+    val menu = LocalMenu.current
     var q by remember { mutableStateOf("") }
     var res by remember { mutableStateOf(SearchResult()) }
     var err by remember { mutableStateOf<String?>(null) }
@@ -53,14 +54,14 @@ fun SearchScreen(
         LazyColumn {
             if (res.artists.isNotEmpty()) item { SectionTitle("Artists") }
             items(res.artists, key = { "ar" + it.id }) { a ->
-                Row(Modifier.fillMaxWidth().height(60.dp).clickable { onArtist(a) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(60.dp).tapOrHold({ onArtist(a) }) { menu(MenuTarget.ArtistT(a)) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Art(a.thumb, 44.dp, 22.dp)
                     Text(a.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp), maxLines = 1)
                 }
             }
             if (res.albums.isNotEmpty()) item { SectionTitle("Albums") }
             items(res.albums, key = { "al" + it.id }) { a ->
-                Row(Modifier.fillMaxWidth().height(64.dp).clickable { onAlbum(a) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(64.dp).tapOrHold({ onAlbum(a) }) { menu(MenuTarget.AlbumT(a)) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Art(a.thumb, 48.dp, 8.dp)
                     Column(Modifier.padding(start = 12.dp)) {
                         Text(a.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

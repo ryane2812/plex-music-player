@@ -648,3 +648,35 @@ def mix_latest():
 def mix_generate():
     """Make a mix now (the nightly job does this by itself). Runs in the background."""
     return {"started": mix_job.start_background()}
+
+
+# ---- Flags: mark songs for removal / needs explicit version / broken file ----
+
+class FlagBody(BaseModel):
+    flag: str
+
+
+@app.put("/flags/{track_id}", dependencies=[Depends(auth)])
+def set_flag(track_id: str, f: FlagBody):
+    if f.flag not in ("removal", "explicit", "broken", "attention"):
+        raise HTTPException(400, "flag must be removal, explicit, broken or attention")
+    conn = db.connect()
+    conn.execute(
+        "INSERT INTO flags(track_id, flag, source, updated_at) VALUES(?,?,?,?) "
+        "ON CONFLICT(track_id) DO UPDATE SET flag=excluded.flag, source=excluded.source, updated_at=excluded.updated_at",
+        (track_id, f.flag, "phone", now()))
+    conn.commit()
+    return {"track_id": track_id, "flag": f.flag}
+
+
+@app.delete("/flags/{track_id}", dependencies=[Depends(auth)])
+def clear_flag(track_id: str):
+    conn = db.connect()
+    conn.execute("DELETE FROM flags WHERE track_id=?", (track_id,))
+    conn.commit()
+    return {"cleared": track_id}
+
+
+@app.get("/flags", dependencies=[Depends(auth)])
+def list_flags():
+    return [dict(r) for r in db.connect().execute("SELECT track_id, flag, updated_at FROM flags ORDER BY updated_at DESC")]

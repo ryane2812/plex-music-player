@@ -38,6 +38,7 @@ fun LibraryScreen(
     onPlayTracks: (List<Track>, Int, String) -> Unit,
 ) {
     val api = LocalApi.current
+    val menu = LocalMenu.current
     Column(Modifier.fillMaxWidth()) {
         TopBar("Library")
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -59,7 +60,7 @@ fun LibraryScreen(
                                 }
                             }
                             item(key = a.id) {
-                                Row(Modifier.fillMaxWidth().height(60.dp).clickable { onArtist(a) }.padding(horizontal = 16.dp),
+                                Row(Modifier.fillMaxWidth().height(60.dp).tapOrHold({ onArtist(a) }) { menu(MenuTarget.ArtistT(a)) }.padding(horizontal = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Art(a.thumb, 44.dp, 22.dp)
                                     Text(a.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -73,7 +74,7 @@ fun LibraryScreen(
                     val sorted = list.sortedBy { it.title.lowercase() }
                     LazyColumn {
                         items(sorted, key = { it.id }) { a ->
-                            Row(Modifier.fillMaxWidth().height(68.dp).clickable { onAlbum(a) }.padding(horizontal = 16.dp),
+                            Row(Modifier.fillMaxWidth().height(68.dp).tapOrHold({ onAlbum(a) }) { menu(MenuTarget.AlbumT(a)) }.padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Art(a.thumb, 52.dp, 8.dp)
                                 Column(Modifier.padding(start = 12.dp)) {
@@ -88,7 +89,7 @@ fun LibraryScreen(
                 else -> Loaded({ api.playlists() }, "playlists") { list ->
                     LazyColumn {
                         items(list, key = { it.id }) { p ->
-                            Row(Modifier.fillMaxWidth().height(68.dp).clickable { onPlaylist(p) }.padding(horizontal = 16.dp),
+                            Row(Modifier.fillMaxWidth().height(68.dp).tapOrHold({ onPlaylist(p) }) { menu(MenuTarget.PlaylistT(p)) }.padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Art(p.thumb, 52.dp, 8.dp)
                                 Column(Modifier.padding(start = 12.dp)) {

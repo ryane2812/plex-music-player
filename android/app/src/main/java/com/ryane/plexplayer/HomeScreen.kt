@@ -49,6 +49,7 @@ fun HomeScreen(
     var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
     val player = LocalPlayer.current
+    val menu = LocalMenu.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var mixResp by remember { mutableStateOf<MixResp?>(null) }
     var reloadTick by remember { mutableStateOf(0) }
@@ -128,7 +129,7 @@ fun HomeScreen(
                 LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(recent.size) { i ->
                         val t = recent[i]
-                        Tile(t.thumb, t.title, t.artist) { onPlayTracks(recent, i) }
+                        Tile(t.thumb, t.title, t.artist, { menu(MenuTarget.TrackT(t)) }) { onPlayTracks(recent, i) }
                     }
                 }
             }
@@ -138,7 +139,7 @@ fun HomeScreen(
             item {
                 LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(playlists, key = { it.id }) { p ->
-                        Tile(p.thumb, p.title, "${p.count} songs") { onPlaylist(p) }
+                        Tile(p.thumb, p.title, "${p.count} songs", { menu(MenuTarget.PlaylistT(p)) }) { onPlaylist(p) }
                     }
                 }
             }
@@ -148,7 +149,7 @@ fun HomeScreen(
             item {
                 LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(albums, key = { it.id }) { a ->
-                        Tile(a.thumb, a.title, a.artist) { onAlbum(a) }
+                        Tile(a.thumb, a.title, a.artist, { menu(MenuTarget.AlbumT(a)) }) { onAlbum(a) }
                     }
                 }
             }

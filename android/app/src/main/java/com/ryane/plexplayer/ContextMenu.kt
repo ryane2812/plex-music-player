@@ -1,0 +1,141 @@
+package com.ryane.plexplayer
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.launch
+
+/** What was long-pressed. */
+sealed interface MenuTarget {
+    data class TrackT(val t: Track) : MenuTarget
+    data class AlbumT(val a: Album) : MenuTarget
+    data class ArtistT(val a: Artist) : MenuTarget
+    data class PlaylistT(val p: Playlist) : MenuTarget
+}
+
+val LocalMenu = compositionLocalOf<(MenuTarget) -> Unit> { {} }
+
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.tapOrHold(onClick: () -> Unit, onHold: () -> Unit): Modifier =
+    this.combinedClickable(onClick = onClick, onLongClick = onHold)
+
+private class Act(val label: String, val danger: Boolean = false, val run: () -> Unit)
+
+/** The full-controls menu shown when you hold a song, album, artist or playlist. */
+@Composable
+fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> Unit) {
+    if (target == null) return
+    val api = LocalApi.current
+    val player = LocalPlayer.current
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var confirmDelete by remember { mutableStateOf<Track?>(null) }
+    var note by remember { mutableStateOf("") }
+
+    fun withTracks(load: suspend () -> List<Track>, then: (List<Track>) -> Unit) {
+        scope.launch {
+            runCatching { load() }.onSuccess { then(it); onDismiss() }.onFailure { note = "Failed: ${it.message}" }
+        }
+    }
+
+    val title: String
+    val acts = mutableListOf<Act>()
+    when (target) {
+        is MenuTarget.TrackT -> {
+            val t = target.t
+            title = t.title
+            val m = player.ranks[t.id]?.manual
+            acts += Act("▶  Play now") { player.playQueue(listOf(t), 0, "Song"); onDismiss() }
+            acts += Act("Play next") { player.playNext(listOf(t)); onDismiss() }
+            acts += Act("Add to queue") { player.addToQueue(listOf(t)); onDismiss() }
+            acts += Act(if (m == "like") "♥  Remove Really like" else "♥  Really like") { player.setFeedback(t, m != "like", false); onDismiss() }
+            acts += Act(if (m == "never") "🚫  Remove Never again" else "🚫  Never again") { player.setFeedback(t, false, m != "never"); onDismiss() }
+            if (t.artist_id != null && t.artist != null) acts += Act("Go to artist") { push(Dest.ArtistD(Artist(t.artist_id, t.artist, null))); onDismiss() }
+            if (t.album_id != null && t.album != null) acts += Act("Go to album") { push(Dest.AlbumD(Album(t.album_id, t.album, t.artist, t.artist_id, null, t.thumb))); onDismiss() }
+            acts += Act("Edit tags") { push(Dest.TagEditD(t)); onDismiss() }
+            acts += Act("Mark for removal") { scope.launch { runCatching { api.setFlag(t.id, "removal") } }; onDismiss() }
+            acts += Act("Needs explicit version") { scope.launch { runCatching { api.setFlag(t.id, "explicit") } }; onDismiss() }
+            acts += Act("File is broken") { scope.launch { runCatching { api.setFlag(t.id, "broken") } }; onDismiss() }
+            acts += Act("🗑  Delete file", danger = true) { confirmDelete = t }
+        }
+        is MenuTarget.AlbumT -> {
+            val a = target.a
+            title = a.title
+            acts += Act("▶  Play") { withTracks({ api.albumTracks(a.id) }) { player.playQueue(it, 0, a.title) } }
+            acts += Act("Shuffle") { withTracks({ api.albumTracks(a.id) }) { player.playQueue(it.shuffled(), 0, a.title) } }
+            acts += Act("Play next") { withTracks({ api.albumTracks(a.id) }) { player.playNext(it) } }
+            acts += Act("Add to queue") { withTracks({ api.albumTracks(a.id) }) { player.addToQueue(it) } }
+            if (a.artist_id != null && a.artist != null) acts += Act("Go to artist") { push(Dest.ArtistD(Artist(a.artist_id, a.artist, null))); onDismiss() }
+            acts += Act("Open album") { push(Dest.AlbumD(a)); onDismiss() }
+        }
+        is MenuTarget.PlaylistT -> {
+            val p = target.p
+            title = p.title
+            acts += Act("▶  Play") { withTracks({ api.playlistTracks(p.id) }) { player.playQueue(it, 0, p.title) } }
+            acts += Act("Shuffle") { withTracks({ api.playlistTracks(p.id) }) { player.playQueue(it.shuffled(), 0, p.title) } }
+            acts += Act("Play next") { withTracks({ api.playlistTracks(p.id) }) { player.playNext(it) } }
+            acts += Act("Add to queue") { withTracks({ api.playlistTracks(p.id) }) { player.addToQueue(it) } }
+            acts += Act("Open playlist") { push(Dest.PlaylistD(p)); onDismiss() }
+        }
+        is MenuTarget.ArtistT -> {
+            val a = target.a
+            title = a.name
+            val all: suspend () -> List<Track> = { api.artistAlbums(a.id).flatMap { api.albumTracks(it.id) } }
+            acts += Act("Shuffle all songs") { withTracks(all) { player.playQueue(it.shuffled(), 0, a.name) } }
+            acts += Act("Add all to queue") { withTracks(all) { player.addToQueue(it) } }
+            acts += Act("Open artist") { push(Dest.ArtistD(a)); onDismiss() }
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(20.dp), color = cs.surface, contentColor = cs.onSurface) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                acts.forEach { a ->
+                    Text(
+                        a.label, fontSize = 15.sp, color = if (a.danger) cs.error else cs.onSurface,
+                        modifier = Modifier.fillMaxWidth().height(48.dp).clickable(onClick = a.run).padding(horizontal = 20.dp)
+                            .wrapContentHeightCenter(),
+                    )
+                }
+                if (note.isNotEmpty()) Text(note, color = cs.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
+            }
+        }
+    }
+    confirmDelete?.let { t ->
+        ConfirmDialog("Delete this file?", "${t.title} will be moved to the cleanup trash. You can restore it from Library cleanup, Trash.", "Delete",
+            { confirmDelete = null }) {
+            confirmDelete = null
+            scope.launch { runCatching { api.deleteFiles(listOf(t.id)) } }
+            onDismiss()
+        }
+    }
+}
+
+private fun Modifier.wrapContentHeightCenter(): Modifier = this.then(Modifier.padding(top = 13.dp))

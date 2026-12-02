@@ -44,7 +44,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
     LaunchedEffect(Unit) { while (true) { player.tick(); delay(500) } }
     var dragging by remember { mutableStateOf<Float?>(null) }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         TopBar("Now Playing", onBack)
         if (t == null) {
             Text("Nothing playing", color = cs.onSurfaceVariant, modifier = Modifier.padding(32.dp))
@@ -100,6 +100,25 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
             PillChip("🗑 Delete file", false) { confirmDelete = true }
         }
         if (delMsg.isNotEmpty()) Text(delMsg, fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(20.dp))
+        Text("Up next", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
+        val upcoming = player.queue.withIndex().drop(player.index + 1).take(80)
+        if (upcoming.isEmpty()) Text("Nothing queued", fontSize = 13.sp, color = cs.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        upcoming.forEach { (i, q) ->
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).clickable { player.jumpTo(i) }, verticalAlignment = Alignment.CenterVertically) {
+                    Art(q.thumb, 40.dp, 8.dp)
+                    Column(Modifier.padding(start = 10.dp)) {
+                        Text(q.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(q.artist ?: "", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+                if (i > player.index + 1) Box(Modifier.size(36.dp).clickable { player.moveItem(i, i - 1) }, contentAlignment = Alignment.Center) { Text("▲", fontSize = 13.sp) }
+                if (i < player.queue.size - 1) Box(Modifier.size(36.dp).clickable { player.moveItem(i, i + 1) }, contentAlignment = Alignment.Center) { Text("▼", fontSize = 13.sp) }
+                Box(Modifier.size(36.dp).clickable { player.removeAt(i) }, contentAlignment = Alignment.Center) { Text("✕", fontSize = 15.sp) }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
         if (confirmDelete) {
             ConfirmDialog("Delete this file?", "${t.title} will be moved to the cleanup trash. You can restore it from Library cleanup, Trash.", "Delete", { confirmDelete = false }) {
                 confirmDelete = false

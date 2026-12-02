@@ -88,13 +88,14 @@ fun PlaylistScreen(p: Playlist, onBack: () -> Unit) {
 @Composable
 fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
     val api = LocalApi.current
+    val menu = LocalMenu.current
     Column(Modifier.fillMaxWidth()) {
         TopBar(artist.name, onBack)
         Loaded({ api.artistAlbums(artist.id) }, artist.id) { albums ->
             LazyColumn {
                 items(albums, key = { it.id }) { a ->
                     Row(
-                        Modifier.fillMaxWidth().height(72.dp).clickable { onAlbum(a) }.padding(horizontal = 16.dp),
+                        Modifier.fillMaxWidth().height(72.dp).tapOrHold({ onAlbum(a) }) { menu(MenuTarget.AlbumT(a)) }.padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Art(a.thumb, 56.dp, 8.dp)

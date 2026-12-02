@@ -208,6 +208,7 @@ class Api(val base: String, val key: String) {
     suspend fun mixGenerate() { call("POST", "/mix/generate") }
     suspend fun mixSettings(): MixSettings = json.decodeFromString(call("GET", "/mix/settings"))
     suspend fun putMixSettings(p: MixPut) { call("PUT", "/mix/settings", json.encodeToString(MixPut.serializer(), p)) }
+    suspend fun setFlag(trackId: String, flag: String) { call("PUT", "/flags/$trackId", "{\"flag\":\"$flag\"}") }
     suspend fun rescan() { call("POST", "/plex/rescan") }
 
     fun artUrl(thumb: String?, size: Int = 300): String? =

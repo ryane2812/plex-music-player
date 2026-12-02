@@ -89,8 +89,8 @@ fun SectionTitle(text: String) {
 }
 
 @Composable
-fun Tile(thumb: String?, title: String, sub: String?, onClick: () -> Unit) {
-    Column(Modifier.width(100.dp).clickable(onClick = onClick)) {
+fun Tile(thumb: String?, title: String, sub: String?, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+    Column(Modifier.width(100.dp).tapOrHold(onClick) { onHold?.invoke() }) {
         Art(thumb, 100.dp, 12.dp)
         Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         if (sub != null) {
@@ -103,10 +103,11 @@ fun Tile(thumb: String?, title: String, sub: String?, onClick: () -> Unit) {
 fun TrackRow(t: Track, showNumber: Boolean, showArt: Boolean, onClick: () -> Unit) {
     val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
+    val menu = LocalMenu.current
     val rank = player.ranks[t.id]
     val isCurrent = player.current?.id == t.id
     Row(
-        Modifier.fillMaxWidth().height(60.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().height(60.dp).tapOrHold(onClick) { menu(MenuTarget.TrackT(t)) }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showNumber) {

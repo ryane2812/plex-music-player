@@ -119,6 +119,27 @@ class PlayerHolder(private val ctx: Context) {
         loadRanks(tracks.map { it.id }.take(100))
     }
 
+    /** Queue controls. The queue list updates itself when the player's playlist changes. */
+    fun playNext(ts: List<Track>) {
+        if (ts.isEmpty()) return
+        if (exo.mediaItemCount == 0) { playQueue(ts, 0, "Queue"); return }
+        val a = api()
+        exo.addMediaItems(exo.currentMediaItemIndex + 1, ts.map { PlayerHub.trackItem(a, it) })
+        loadRanks(ts.map { it.id })
+    }
+
+    fun addToQueue(ts: List<Track>) {
+        if (ts.isEmpty()) return
+        if (exo.mediaItemCount == 0) { playQueue(ts, 0, "Queue"); return }
+        val a = api()
+        exo.addMediaItems(ts.map { PlayerHub.trackItem(a, it) })
+        loadRanks(ts.map { it.id })
+    }
+
+    fun removeAt(i: Int) { if (i in 0 until exo.mediaItemCount) exo.removeMediaItem(i) }
+    fun moveItem(from: Int, to: Int) { if (from in 0 until exo.mediaItemCount && to in 0 until exo.mediaItemCount) exo.moveMediaItem(from, to) }
+    fun jumpTo(i: Int) { if (i in 0 until exo.mediaItemCount) { exo.seekTo(i, 0); exo.play() } }
+
     fun toggle() { if (exo.isPlaying) exo.pause() else exo.play() }
     fun next() { exo.seekToNextMediaItem() }
     fun previous() { exo.seekToPreviousMediaItem() }
