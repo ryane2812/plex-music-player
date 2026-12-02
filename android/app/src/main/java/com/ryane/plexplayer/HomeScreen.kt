@@ -60,7 +60,7 @@ fun HomeScreen(
         while (true) {
             val r = runCatching { api.mixLatest() }.getOrNull()
             mixResp = r
-            if (r?.generating != true && reloadTick >= 0 && r != null) { if (!(r.generating)) break }
+            if (r == null || !r.generating) break
             kotlinx.coroutines.delay(4000)
         }
     }
