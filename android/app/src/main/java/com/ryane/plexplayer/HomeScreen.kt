@@ -85,7 +85,7 @@ fun HomeScreen(
                 busy -> "Generating your mix…"
                 mix == null -> "Not generated yet"
                 else -> "${mix.tracks.size} tracks · ${styleName(mix.style)}" +
-                    (if (mix.source == "fallback") " · reused from yesterday" else "") + " · ${mix.day}"
+                    (if (mix.source == "fallback") (if (mix.note?.contains("ranked picks") == true) " · best-ranked songs (model failed)" else " · reused from yesterday") else "") + " · ${mix.day}"
             }
             Box(
                 Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(184.dp)

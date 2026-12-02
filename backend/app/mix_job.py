@@ -104,7 +104,12 @@ def generate(note_prefix="", allow_fallback=True):
         try:
             if not base:
                 raise RuntimeError("LLM_BASE_URL is not set")
-            reply = mix.call_model(base, key, model, mix.build_messages(pool, cfg["length"], cfg["style"], model))
+            msgs = mix.build_messages(pool, cfg["length"], cfg["style"], model)
+            try:
+                reply = mix.call_model(base, key, model, msgs)
+            except Exception:
+                time.sleep(15)  # the model may have been loading or Ollama restarting; try once more
+                reply = mix.call_model(base, key, model, msgs)
             run["reply"] = (reply or "")[:400]
             picked = mix.validate(mix.parse_ids(reply), [{"id": str(i + 1)} for i in range(len(pool))], cfg["length"])
             run["valid"] = len(picked) if picked else 0
