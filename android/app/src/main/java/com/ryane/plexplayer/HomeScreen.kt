@@ -1,0 +1,135 @@
+package com.ryane.plexplayer
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun HomeScreen(
+    recent: List<Track>,
+    mixStyle: String,
+    onMixStyle: (String) -> Unit,
+    onSettings: () -> Unit,
+    onAlbum: (Album) -> Unit,
+    onPlaylist: (Playlist) -> Unit,
+    onPlayTracks: (List<Track>, Int) -> Unit,
+) {
+    val api = LocalApi.current
+    val cs = MaterialTheme.colorScheme
+    var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
+    var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
+    LaunchedEffect(api) {
+        runCatching { playlists = api.playlists() }
+        runCatching { albums = api.recentAlbums() }
+    }
+    val ink = DarkInk
+
+    LazyColumn(Modifier.fillMaxWidth()) {
+        item {
+            TopBar("Home", trailing = {
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, cs.outlineVariant, RoundedCornerShape(22.dp))
+                        .background(cs.surface).clickable(onClick = onSettings),
+                    contentAlignment = Alignment.Center,
+                ) { Text("⚙", fontSize = 20.sp) }
+            })
+        }
+        item {
+            // Daily Mix hero card. The mix itself is built in a later step, so Play is off for now.
+            Box(
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(184.dp)
+                    .clip(RoundedCornerShape(22.dp)).background(cs.primary).padding(18.dp),
+            ) {
+                Column(Modifier.align(Alignment.TopStart)) {
+                    Text("MADE FOR YOU", color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Daily Mix", color = ink, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                    Text("Ready after the first overnight run · ${styleName(mixStyle)}", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+                Row(Modifier.align(Alignment.BottomStart).alpha(0.45f), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(56.dp).clip(RoundedCornerShape(28.dp)).background(ink), contentAlignment = Alignment.Center) {
+                        Text("▶", color = cs.primary, fontSize = 22.sp)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).border(2.dp, ink, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Shuffle", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        }
+        item {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillChip("Mostly familiar", mixStyle == "familiar", Modifier.weight(1f)) { onMixStyle("familiar") }
+                PillChip("Balanced", mixStyle == "balanced", Modifier.weight(1f)) { onMixStyle("balanced") }
+                PillChip("Exploratory", mixStyle == "exploratory", Modifier.weight(1f)) { onMixStyle("exploratory") }
+            }
+        }
+        if (recent.isNotEmpty()) {
+            item { SectionTitle("Recently played") }
+            item {
+                LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(recent.size) { i ->
+                        val t = recent[i]
+                        Tile(t.thumb, t.title, t.artist) { onPlayTracks(recent, i) }
+                    }
+                }
+            }
+        }
+        if (playlists.isNotEmpty()) {
+            item { SectionTitle("Your playlists") }
+            item {
+                LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(playlists, key = { it.id }) { p ->
+                        Tile(p.thumb, p.title, "${p.count} songs") { onPlaylist(p) }
+                    }
+                }
+            }
+        }
+        if (albums.isNotEmpty()) {
+            item { SectionTitle("Recently added") }
+            item {
+                LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(albums, key = { it.id }) { a ->
+                        Tile(a.thumb, a.title, a.artist) { onAlbum(a) }
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+fun styleName(s: String) = when (s) {
+    "familiar" -> "Mostly familiar"
+    "exploratory" -> "Exploratory"
+    else -> "Balanced"
+}

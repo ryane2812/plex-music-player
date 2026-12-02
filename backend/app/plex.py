@@ -64,3 +64,38 @@ def stream_url(track_id):
 
 def art_url(path):
     return f"{PLEX_URL.rstrip('/')}{path}?X-Plex-Token={PLEX_TOKEN}" if path else None
+
+
+def playlist_dict(p):
+    return {"id": str(p.ratingKey), "title": p.title, "count": p.leafCount or 0, "thumb": p.composite}
+
+
+def playlists():
+    return [playlist_dict(p) for p in server().playlists(playlistType="audio")]
+
+
+def playlist_tracks(playlist_id):
+    return [track_dict(t) for t in server().fetchItem(int(playlist_id)).items()]
+
+
+def recent_albums(n=20):
+    return [album_dict(a) for a in music().search(libtype="album", sort="addedAt:desc", maxresults=n)]
+
+
+def search(q, n=15):
+    sec = music()
+    return {
+        "artists": [artist_dict(a) for a in sec.searchArtists(title=q, maxresults=n)],
+        "albums": [album_dict(a) for a in sec.searchAlbums(title=q, maxresults=n)],
+        "tracks": [track_dict(t) for t in sec.searchTracks(title=q, maxresults=n)],
+    }
+
+
+def art_bytes(path, size=300):
+    """Fetch artwork through Plex's photo transcoder so the phone gets small images."""
+    import urllib.parse
+    import urllib.request
+    url = (f"{PLEX_URL.rstrip('/')}/photo/:/transcode?width={size}&height={size}&minSize=1"
+           f"&url={urllib.parse.quote(path, safe='')}&X-Plex-Token={PLEX_TOKEN}")
+    with urllib.request.urlopen(url, timeout=20) as r:
+        return r.read(), r.headers.get("Content-Type", "image/jpeg")

@@ -3,6 +3,7 @@ import os
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 
 from . import cleanup, db, plex
@@ -259,3 +260,56 @@ def unkeep_artist(name: str):
     conn.execute("DELETE FROM keep_artists WHERE name=?", (name.strip().lower(),))
     conn.commit()
     return {"removed": name}
+
+
+# ---- More library endpoints for the app ----
+
+@app.get("/library/playlists", dependencies=[Depends(auth)])
+def list_playlists():
+    return _plex(plex.playlists)
+
+
+@app.get("/library/playlists/{playlist_id}/tracks", dependencies=[Depends(auth)])
+def playlist_tracks(playlist_id: str):
+    return _plex(lambda: plex.playlist_tracks(playlist_id))
+
+
+@app.get("/library/recent-albums", dependencies=[Depends(auth)])
+def recent_albums():
+    return _plex(plex.recent_albums)
+
+
+@app.get("/library/search", dependencies=[Depends(auth)])
+def library_search(q: str):
+    return _plex(lambda: plex.search(q))
+
+
+@app.get("/stream/{track_id}", dependencies=[Depends(auth_or_query)])
+def stream(track_id: str):
+    """Redirect to the Plex stream. Lets the player use a plain address with ?key=."""
+    url = _plex(lambda: plex.stream_url(track_id))
+    return RedirectResponse(url, status_code=307)
+
+
+@app.get("/art", dependencies=[Depends(auth_or_query)])
+def art(path: str, size: int = 300):
+    data, media_type = _plex(lambda: plex.art_bytes(path, min(max(size, 32), 1200)))
+    return Response(content=data, media_type=media_type, headers={"Cache-Control": "max-age=86400"})
+
+
+class RankBatch(BaseModel):
+    ids: list[str]
+
+
+@app.post("/rank/batch", dependencies=[Depends(auth)])
+def rank_batch(b: RankBatch):
+    conn = db.connect()
+    emojis = _emojis(conn)
+    out = {}
+    for tid in b.ids[:500]:
+        grades = [Grade(r["grade"]) for r in conn.execute(
+            "SELECT grade FROM plays WHERE track_id=? AND grade IS NOT NULL", (tid,))]
+        fb = conn.execute("SELECT * FROM feedback WHERE track_id=?", (tid,)).fetchone()
+        tier = rank(TrackHistory(grades, bool(fb and fb["really_like"]), bool(fb and fb["never_play"])))
+        out[tid] = {"tier": tier.value, "emoji": emojis[tier.value], "plays": len(grades)}
+    return out

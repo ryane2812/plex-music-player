@@ -4,240 +4,168 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
-import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.sp
+import coil.ImageLoader
+
+sealed interface Dest {
+    data object Home : Dest
+    data object Search : Dest
+    data object Library : Dest
+    data object Settings : Dest
+    data object NowPlaying : Dest
+    data class AlbumD(val a: Album) : Dest
+    data class PlaylistD(val p: Playlist) : Dest
+    data class ArtistD(val a: Artist) : Dest
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { App() }
+        val prefs = Prefs(this)
+        setContent { Root(prefs) }
     }
 }
-
-sealed interface Screen {
-    data object Artists : Screen
-    data class Albums(val artist: Artist) : Screen
-    data class Tracks(val album: Album) : Screen
-    data object Settings : Screen
-}
-
-private val Accent = Color(0xFF3DD6C6)
 
 @Composable
-fun App() {
-    val ctx = LocalContext.current
-    val prefs = remember { Prefs(ctx) }
-    var light by remember { mutableStateOf(prefs.light) }
-    var url by remember { mutableStateOf(prefs.baseUrl) }
-    var key by remember { mutableStateOf(prefs.apiKey) }
-    var screen by remember { mutableStateOf<Screen>(if (url.isBlank()) Screen.Settings else Screen.Artists) }
-
-    val scheme = if (light) {
-        lightColorScheme(primary = Color(0xFF1B7A70), background = Color(0xFFF6F7F9), surface = Color(0xFFFFFFFF))
-    } else {
-        darkColorScheme(primary = Accent, background = Color(0xFF0E0F12), surface = Color(0xFF181A1F))
-    }
-
-    val api = remember(url, key) { Api(url, key) }
+fun Root(prefs: Prefs) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    val player = remember { ExoPlayer.Builder(ctx).build() }
-    var nowTitle by remember { mutableStateOf("") }
-    var playing by remember { mutableStateOf(false) }
+    var light by remember { mutableStateOf(prefs.light) }
+    var accent by remember { mutableIntStateOf(prefs.accentIndex.coerceIn(0, AccentOptions.size - 1)) }
+    var mix by remember { mutableStateOf(prefs.mixStyle) }
+    var recent by remember { mutableStateOf(prefs.recent) }
+    var api by remember { mutableStateOf(Api(prefs.baseUrl, prefs.apiKey)) }
+    var libTab by remember { mutableIntStateOf(0) }
+    var stack by remember { mutableStateOf(listOf<Dest>(if (prefs.baseUrl.isBlank()) Dest.Settings else Dest.Home)) }
 
-    DisposableEffect(player) {
-        val l = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-            override fun onMediaMetadataChanged(m: MediaMetadata) { nowTitle = m.title?.toString() ?: "" }
-        }
-        player.addListener(l)
-        onDispose { player.removeListener(l); player.release() }
-    }
-
-    fun play(t: Track) {
-        scope.launch {
-            runCatching {
-                val u = api.streamUrl(t.id)
-                player.setMediaItem(
-                    MediaItem.Builder().setUri(u)
-                        .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).build())
-                        .build()
-                )
-                player.prepare()
-                player.play()
-            }
+    val player = remember {
+        PlayerHolder(ctx, { api }, scope) { t ->
+            recent = (listOf(t) + recent.filter { it.id != t.id }).take(20)
+            prefs.recent = recent
         }
     }
+    DisposableEffect(Unit) { onDispose { player.release() } }
 
-    MaterialTheme(colorScheme = scheme) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            BackHandler(enabled = screen !is Screen.Artists) {
-                screen = when (val s = screen) {
-                    is Screen.Tracks -> Screen.Albums(Artist(s.album.artist_id ?: "", s.album.artist ?: ""))
-                    else -> Screen.Artists
-                }
-            }
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
-                    when (val s = screen) {
-                        Screen.Settings -> SettingsScreen(url, key, light) { u, k, l ->
-                            prefs.baseUrl = u; prefs.apiKey = k; prefs.light = l
-                            url = u; key = k; light = l
-                            screen = Screen.Artists
-                        }
-                        Screen.Artists -> Page("Artists", onSettings = { screen = Screen.Settings }) {
-                            Loaded(load = { api.artists() }, key = api) { list ->
-                                LazyColumn {
-                                    items(list, key = { it.id }) { a ->
-                                        ListItem(headlineContent = { Text(a.name) },
-                                            modifier = Modifier.clickable { screen = Screen.Albums(a) })
-                                        HorizontalDivider()
-                                    }
-                                }
-                            }
-                        }
-                        is Screen.Albums -> Page(s.artist.name, onBack = { screen = Screen.Artists }) {
-                            Loaded(load = { api.albums(s.artist.id) }, key = s.artist.id) { list ->
-                                LazyColumn {
-                                    items(list, key = { it.id }) { a ->
-                                        ListItem(
-                                            headlineContent = { Text(a.title) },
-                                            supportingContent = { a.year?.let { Text(it.toString()) } },
-                                            modifier = Modifier.clickable { screen = Screen.Tracks(a) },
-                                        )
-                                        HorizontalDivider()
-                                    }
-                                }
-                            }
-                        }
-                        is Screen.Tracks -> Page(
-                            s.album.title,
-                            onBack = { screen = Screen.Albums(Artist(s.album.artist_id ?: "", s.album.artist ?: "")) },
-                        ) {
-                            Loaded(load = { api.tracks(s.album.id) }, key = s.album.id) { list ->
-                                LazyColumn {
-                                    items(list, key = { it.id }) { t ->
-                                        ListItem(
-                                            headlineContent = { Text(t.title) },
-                                            leadingContent = { Text((t.number ?: 0).toString()) },
-                                            trailingContent = { Text(fmt(t.duration_s)) },
-                                            modifier = Modifier.clickable { play(t) },
-                                        )
-                                        HorizontalDivider()
-                                    }
-                                }
-                            }
-                        }
+    val loader = remember(api) {
+        val client = api.client.newBuilder().addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().header("X-API-Key", api.key).build())
+        }.build()
+        ImageLoader.Builder(ctx).okHttpClient(client).crossfade(true).build()
+    }
+
+    fun push(d: Dest) { stack = stack + d }
+    fun top(d: Dest) { stack = listOf(d) }
+    val dest = stack.last()
+    BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
+
+    val playFrom: (List<Track>, Int, String) -> Unit = { l, i, s -> player.playQueue(l, i, s) }
+
+    AppTheme(light, AccentOptions[accent].second) {
+        CompositionLocalProvider(LocalApi provides api, LocalLoader provides loader, LocalPlayer provides player) {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (val d = dest) {
+                        Dest.Home -> HomeScreen(
+                            recent, mix, { mix = it; prefs.mixStyle = it }, { push(Dest.Settings) },
+                            { push(Dest.AlbumD(it)) }, { push(Dest.PlaylistD(it)) },
+                            { l, i -> playFrom(l, i, "Recently played") },
+                        )
+                        Dest.Search -> SearchScreen({ push(Dest.ArtistD(it)) }, { push(Dest.AlbumD(it)) }, playFrom)
+                        Dest.Library -> LibraryScreen(libTab, { libTab = it }, { push(Dest.ArtistD(it)) },
+                            { push(Dest.AlbumD(it)) }, { push(Dest.PlaylistD(it)) }, playFrom)
+                        Dest.Settings -> SettingsScreen(
+                            prefs, light, accent,
+                            { light = it; prefs.light = it },
+                            { accent = it; prefs.accentIndex = it },
+                            { u, k -> api = Api(u, k) },
+                            if (stack.size > 1) ({ stack = stack.dropLast(1) }) else null,
+                        )
+                        Dest.NowPlaying -> NowPlayingScreen { stack = stack.dropLast(1) }
+                        is Dest.AlbumD -> AlbumScreen(d.a) { stack = stack.dropLast(1) }
+                        is Dest.PlaylistD -> PlaylistScreen(d.p) { stack = stack.dropLast(1) }
+                        is Dest.ArtistD -> ArtistScreen(d.a, { stack = stack.dropLast(1) }, { push(Dest.AlbumD(it)) })
                     }
                 }
-                if (nowTitle.isNotBlank()) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(nowTitle, Modifier.weight(1f), maxLines = 1)
-                        TextButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
-                            Text(if (playing) "Pause" else "Play")
-                        }
-                    }
+                if (dest != Dest.NowPlaying) {
+                    MiniPlayer { push(Dest.NowPlaying) }
+                    BottomNav(dest) { top(it) }
                 }
             }
         }
     }
 }
 
-private fun fmt(s: Double): String {
-    val t = s.toInt()
-    return "%d:%02d".format(t / 60, t % 60)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Page(title: String, onBack: (() -> Unit)? = null, onSettings: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(title, maxLines = 1) },
-            navigationIcon = { if (onBack != null) TextButton(onClick = onBack) { Text("Back") } },
-            actions = { if (onSettings != null) TextButton(onClick = onSettings) { Text("Settings") } },
-        )
-        Box(Modifier.weight(1f)) { content() }
-    }
-}
-
-@Composable
-private fun <T> Loaded(load: suspend () -> List<T>, key: Any, content: @Composable (List<T>) -> Unit) {
-    var state by remember(key) { mutableStateOf<Result<List<T>>?>(null) }
-    LaunchedEffect(key) { state = runCatching { load() } }
-    val s = state
-    when {
-        s == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        s.isFailure -> Text("Could not load: ${s.exceptionOrNull()?.message}. Check Settings.", Modifier.padding(16.dp))
-        else -> content(s.getOrThrow())
-    }
-}
-
-@Composable
-private fun SettingsScreen(url: String, key: String, light: Boolean, onSave: (String, String, Boolean) -> Unit) {
-    var u by remember { mutableStateOf(url) }
-    var k by remember { mutableStateOf(key) }
-    var l by remember { mutableStateOf(light) }
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
-        OutlinedTextField(
-            u, { u = it }, label = { Text("Backend address, e.g. http://192.168.1.10:8020") },
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp), singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        )
-        OutlinedTextField(
-            k, { k = it }, label = { Text("API key") },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-        )
-        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Light background", Modifier.weight(1f))
-            Switch(checked = l, onCheckedChange = { l = it })
+private fun MiniPlayer(onOpen: () -> Unit) {
+    val player = LocalPlayer.current
+    val cs = MaterialTheme.colorScheme
+    val t = player.current ?: return
+    val rank = player.ranks[t.id]
+    Row(
+        Modifier.fillMaxWidth().height(64.dp).background(cs.surface).clickable(onClick = onOpen).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Art(t.thumb ?: player.queue.firstOrNull()?.thumb, 44.dp, 8.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                (if (rank != null && rank.plays > 0) rank.emoji + " " else "") + t.title,
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(t.artist ?: "", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
         }
-        Button(onClick = { onSave(u.trim(), k.trim(), l) }, Modifier.padding(top = 16.dp)) { Text("Save") }
+        Box(Modifier.width(44.dp).height(44.dp).clickable { player.toggle() }, contentAlignment = Alignment.Center) {
+            Text(if (player.isPlaying) "⏸" else "▶", fontSize = 22.sp)
+        }
+        Box(Modifier.width(44.dp).height(44.dp).clickable { player.next() }, contentAlignment = Alignment.Center) {
+            Text("⏭", fontSize = 22.sp)
+        }
+    }
+}
+
+@Composable
+private fun BottomNav(current: Dest, onSelect: (Dest) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val items = listOf(Triple("Home", "⌂", Dest.Home), Triple("Search", "⌕", Dest.Search), Triple("Library", "♫", Dest.Library))
+    Row(Modifier.fillMaxWidth().background(cs.surface).navigationBarsPadding().height(60.dp)) {
+        items.forEach { (name, glyph, d) ->
+            val sel = current == d
+            Column(
+                Modifier.weight(1f).fillMaxSize().clickable { onSelect(d) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            ) {
+                Text(glyph, fontSize = 20.sp, color = if (sel) LocalAccentText.current else cs.onSurfaceVariant)
+                Text(name, fontSize = 11.sp, color = if (sel) LocalAccentText.current else cs.onSurfaceVariant,
+                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
     }
 }

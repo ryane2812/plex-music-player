@@ -1,0 +1,133 @@
+package com.ryane.plexplayer
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+
+private val tiers = listOf(
+    "loved" to "Loved", "liked" to "Liked", "neutral" to "Neutral", "skipped" to "Skipped", "avoid" to "Avoid",
+)
+
+@Composable
+fun SettingsScreen(
+    prefs: Prefs,
+    light: Boolean,
+    accentIndex: Int,
+    onLight: (Boolean) -> Unit,
+    onAccent: (Int) -> Unit,
+    onConnect: (String, String) -> Unit,
+    onBack: (() -> Unit)?,
+) {
+    val api = LocalApi.current
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var url by remember { mutableStateOf(prefs.baseUrl) }
+    var key by remember { mutableStateOf(prefs.apiKey) }
+    var status by remember { mutableStateOf("") }
+    val emojis = remember { mutableStateMapOf<String, String>() }
+    var emojiMsg by remember { mutableStateOf("") }
+
+    fun loadEmojis() {
+        scope.launch { runCatching { api.emojis() }.onSuccess { emojis.clear(); emojis.putAll(it) } }
+    }
+    LaunchedEffect(api) { loadEmojis() }
+
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        TopBar("Settings", onBack)
+
+        SectionTitle("Appearance")
+        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Light background", modifier = Modifier.weight(1f))
+            Switch(checked = light, onCheckedChange = onLight)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            AccentOptions.forEachIndexed { i, (_, c) ->
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(c)
+                        .border(if (i == accentIndex) 3.dp else 0.dp, cs.onSurface, CircleShape)
+                        .clickable { onAccent(i) },
+                )
+            }
+        }
+
+        SectionTitle("Backend")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(url, { url = it }, label = { Text("Address, e.g. http://192.168.1.90:8020") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(key, { key = it }, label = { Text("API key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            PillChip("Save and test", true, Modifier.fillMaxWidth()) {
+                val u = url.trim(); val k = key.trim()
+                prefs.baseUrl = u; prefs.apiKey = k
+                onConnect(u, k)
+                status = "Testing…"
+                scope.launch {
+                    val test = Api(u, k)
+                    status = runCatching { test.status() }
+                        .map { "Connected: ${it.library} · ${it.artists} artists, ${it.albums} albums, ${it.tracks} songs" }
+                        .getOrElse { "Could not connect (${it.message}). Check the address and key." }
+                }
+            }
+            if (status.isNotEmpty()) Text(status, fontSize = 13.sp, color = cs.onSurfaceVariant)
+        }
+
+        SectionTitle("Ranking emojis")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Shown next to songs, albums and artists, and in Android Auto.", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            tiers.forEach { (k, label) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, fontWeight = FontWeight.Medium, modifier = Modifier.width(90.dp))
+                    OutlinedTextField(
+                        emojis[k] ?: "", { emojis[k] = it.take(4) }, singleLine = true, modifier = Modifier.width(110.dp),
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillChip("Save", true, Modifier.weight(1f)) {
+                    scope.launch {
+                        emojiMsg = runCatching { api.saveEmojis(emojis.toMap()) }.map { "Saved" }.getOrElse { "Failed: ${it.message}" }
+                    }
+                }
+                PillChip("Reset", false, Modifier.weight(1f)) {
+                    scope.launch {
+                        runCatching { api.resetEmojis() }
+                        loadEmojis(); emojiMsg = "Reset to defaults"
+                    }
+                }
+            }
+            if (emojiMsg.isNotEmpty()) Text(emojiMsg, fontSize = 13.sp, color = cs.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(32.dp))
+    }
+}
