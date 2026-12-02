@@ -1,0 +1,158 @@
+"""Runs the Daily Mix: nightly schedule, manual run, fallback. Uses mix.py for the logic."""
+import asyncio
+import json
+import os
+import threading
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from . import db, mix, plex
+from .ranking import Grade
+
+TZ = ZoneInfo(os.environ.get("TZ", "America/Chicago"))
+WINDOW_START_H, WINDOW_END_H = 3, 5
+RETRY_EVERY_S = 15 * 60
+
+_lock = threading.Lock()
+state = {"generating": False, "last_error": None}
+
+
+def now_local():
+    return datetime.now(TZ)
+
+
+def settings(conn):
+    return {
+        "style": db.get_setting(conn, "mix_style", mix.DEFAULT_STYLE),
+        "length": int(db.get_setting(conn, "mix_length", str(mix.DEFAULT_LENGTH))),
+        "model": db.get_setting(conn, "llm_model", os.environ.get("LLM_MODEL", "qwen3:8b")),
+    }
+
+
+def llm_config(conn):
+    return os.environ.get("LLM_BASE_URL", ""), os.environ.get("LLM_API_KEY", ""), settings(conn)["model"]
+
+
+def all_tracks():
+    out, offset = [], 0
+    while True:
+        page = plex.page("track", offset, 500)
+        out += page
+        if len(page) < 500:
+            return out
+        offset += 500
+
+
+def load_stats(conn):
+    stats = {}
+    for r in conn.execute("SELECT track_id, grade FROM plays WHERE grade IS NOT NULL"):
+        stats.setdefault(r["track_id"], {"grades": []})["grades"].append(Grade(r["grade"]))
+    for r in conn.execute("SELECT * FROM feedback"):
+        s = stats.setdefault(r["track_id"], {"grades": []})
+        s["like"], s["never"] = bool(r["really_like"]), bool(r["never_play"])
+    for r in conn.execute("SELECT track_id, flag FROM flags"):
+        stats.setdefault(r["track_id"], {"grades": []})["flag"] = r["flag"]
+    return stats
+
+
+def save_mix(conn, day, cfg, source, model, note, tracks):
+    conn.execute(
+        "INSERT INTO mixes(created_at, day, style, length, source, model, note, tracks) VALUES(?,?,?,?,?,?,?,?)",
+        (now_local().isoformat(timespec="seconds"), day, cfg["style"], cfg["length"], source, model, note,
+         json.dumps(tracks)))
+    conn.commit()
+
+
+def latest(conn):
+    r = conn.execute("SELECT * FROM mixes ORDER BY id DESC LIMIT 1").fetchone()
+    if not r:
+        return None
+    return {"id": r["id"], "created_at": r["created_at"], "day": r["day"], "style": r["style"], "length": r["length"],
+            "source": r["source"], "model": r["model"], "note": r["note"], "tracks": json.loads(r["tracks"])}
+
+
+def fallback_tracks(conn, length):
+    """Yesterday's mix without the songs that were played to the end yesterday."""
+    r = conn.execute("SELECT tracks FROM mixes ORDER BY id DESC LIMIT 1").fetchone()
+    if not r:
+        return None
+    since = (now_local() - timedelta(days=1)).replace(hour=0, minute=0, second=0).isoformat()
+    done = {x["track_id"] for x in conn.execute(
+        "SELECT track_id FROM plays WHERE end_reason='finished' AND started_at>=?", (since,))}
+    left = [t for t in json.loads(r["tracks"]) if t["id"] not in done]
+    return left[:length] or None
+
+
+def generate(note_prefix="", allow_fallback=True):
+    """Make today's mix. Returns the saved mix. Raises if there is neither a model result nor a fallback."""
+    if not _lock.acquire(blocking=False):
+        raise RuntimeError("a mix is already being generated")
+    state["generating"], state["last_error"] = True, None
+    conn = db.connect()
+    try:
+        cfg = settings(conn)
+        base, key, model = llm_config(conn)
+        day = now_local().date().isoformat()
+        tracks = all_tracks()
+        by_id = {t["id"]: t for t in tracks}
+        pool = mix.build_pool(tracks, load_stats(conn), cfg["style"], cfg["length"])
+        if not pool:
+            raise RuntimeError("no candidate tracks found")
+        try:
+            if not base:
+                raise RuntimeError("LLM_BASE_URL is not set")
+            reply = mix.call_model(base, key, model, mix.build_messages(pool, cfg["length"], cfg["style"]))
+            ids = mix.validate(mix.parse_ids(reply), pool, cfg["length"])
+            if ids is None:
+                raise RuntimeError("the model returned too few valid tracks")
+            save_mix(conn, day, cfg, "llm", f"{base} {model}", note_prefix, [by_id[i] for i in ids])
+        except Exception as e:
+            if not allow_fallback:
+                raise  # the nightly job retries first and only reuses yesterday's mix on its last try
+            fb = fallback_tracks(conn, cfg["length"])
+            if fb is None:
+                raise RuntimeError(f"model failed ({e}) and there is no earlier mix to reuse")
+            state["last_error"] = str(e)
+            save_mix(conn, day, cfg, "fallback", None, f"model failed: {e}", fb)
+        return latest(conn)
+    except Exception as e:
+        state["last_error"] = str(e)
+        raise
+    finally:
+        state["generating"] = False
+        _lock.release()
+
+
+def start_background():
+    """Run generate() in a thread (used by the Generate now button)."""
+    if state["generating"]:
+        return False
+    threading.Thread(target=lambda: _quiet(generate, "manual"), daemon=True).start()
+    return True
+
+
+def _quiet(fn, *a):
+    try:
+        fn(*a)
+    except Exception:
+        pass
+
+
+def has_mix_today(conn):
+    return conn.execute("SELECT 1 FROM mixes WHERE day=? LIMIT 1", (now_local().date().isoformat(),)).fetchone() is not None
+
+
+async def scheduler():
+    """Between 3 and 5 AM local time, make today's mix if it does not exist yet, retrying every 15 minutes."""
+    while True:
+        try:
+            n = now_local()
+            if WINDOW_START_H <= n.hour < WINDOW_END_H and not state["generating"] \
+                    and not has_mix_today(db.connect()):
+                last_try = n.hour == WINDOW_END_H - 1 and n.minute >= 60 - RETRY_EVERY_S // 60
+                await asyncio.to_thread(_quiet, generate, "nightly", last_try)
+                await asyncio.sleep(RETRY_EVERY_S)
+                continue
+        except Exception:
+            pass
+        await asyncio.sleep(60)

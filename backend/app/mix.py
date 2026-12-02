@@ -1,0 +1,139 @@
+"""Daily Mix: build a candidate pool from the library and listening history, ask the model to
+pick and order the tracks, validate the reply, and fall back to yesterday's mix if it fails.
+
+Pure functions (build_pool, parse_ids, validate) are unit tested. Network and database code
+is at the bottom. See spec 5.4, 7.4 and 7.6 and the LLM addendum.
+"""
+import json
+import os
+import random
+import re
+import urllib.request
+
+from .ranking import Grade, Tier, TrackHistory, rank
+
+STYLE_FAMILIAR_SHARE = {"familiar": 0.8, "balanced": 0.5, "exploratory": 0.2}
+DEFAULT_STYLE = "balanced"
+DEFAULT_LENGTH = 50
+POOL_FACTOR = 4          # candidates sent to the model per track wanted
+POOL_MAX = 300
+MIN_VALID_FRACTION = 0.7  # fewer valid ids than this share of the length = generation failed
+EXPLORE_MAX_PLAYS = 2     # "rarely or never played"
+
+
+def build_pool(tracks, stats, style, length, rng=None):
+    """Pick the candidates sent to the model.
+
+    tracks: list of dicts with id, title, artist, album.
+    stats: {track_id: {"grades": [Grade...], "like": bool, "never": bool, "flag": str|None}}
+    Returns a list of dicts: the track plus "bucket" (familiar | new) and "tier".
+    """
+    rng = rng or random.Random()
+    share = STYLE_FAMILIAR_SHARE.get(style, STYLE_FAMILIAR_SHARE[DEFAULT_STYLE])
+    total = min(max(length * POOL_FACTOR, length), POOL_MAX)
+    want_fam = round(total * share)
+    want_new = total - want_fam
+
+    loved, liked, fresh, filler = [], [], [], []
+    for t in tracks:
+        s = stats.get(t["id"], {})
+        if s.get("never") or s.get("flag") in ("removal", "broken"):
+            continue
+        grades = s.get("grades", [])
+        tier = rank(TrackHistory(grades, bool(s.get("like")), False))
+        if tier == Tier.AVOID:
+            continue
+        item = dict(t, tier=tier.value)
+        if tier == Tier.LOVED:
+            loved.append(item)
+        elif tier == Tier.LIKED:
+            liked.append(item)
+        elif tier == Tier.SKIPPED:
+            filler.append(item)           # down-weighted: only used if nothing else is left
+        elif len(grades) <= EXPLORE_MAX_PLAYS:
+            fresh.append(item)
+        else:
+            filler.append(item)
+    for lst in (loved, liked, fresh, filler):
+        rng.shuffle(lst)
+
+    # loved songs are favoured: take them first, then liked ones
+    fam_pick = (loved + liked)[:want_fam]
+    new_pick = fresh[:want_new]
+    # fill any shortfall from the other buckets so a cold start still gets a full pool
+    chosen = {t["id"] for t in fam_pick + new_pick}
+    for source in (fresh, loved + liked, filler):
+        if len(chosen) >= total:
+            break
+        for t in source:
+            if t["id"] not in chosen:
+                chosen.add(t["id"])
+                (fam_pick if t["tier"] in ("loved", "liked") else new_pick).append(t)
+                if len(chosen) >= total:
+                    break
+    out = [dict(t, bucket="familiar") for t in fam_pick] + [dict(t, bucket="new") for t in new_pick]
+    rng.shuffle(out)
+    return out
+
+
+def build_messages(pool, length, style):
+    share = round(STYLE_FAMILIAR_SHARE.get(style, 0.5) * 100)
+    lines = "\n".join(f'{t["id"]} | {t.get("artist") or "?"} - {t["title"]} [{t["bucket"]}]' for t in pool)
+    system = (
+        "You build a daily music mix. From the candidate list, choose exactly "
+        f"{length} tracks and put them in a good listening order: vary the artists, avoid the same "
+        f"artist back to back, and shape the energy so it flows. About {share}% of the tracks should be "
+        "tagged [familiar] and the rest [new]. Use only ids from the list. "
+        'Reply with ONLY JSON like {"ids":["123","456"]} and nothing else.'
+    )
+    return [{"role": "system", "content": system}, {"role": "user", "content": lines}]
+
+
+def parse_ids(text):
+    """Pull the id list out of the model's reply (tolerates think tags and code fences)."""
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S)
+    m = re.search(r"\{.*\}", text, flags=re.S)
+    if not m:
+        return []
+    try:
+        data = json.loads(m.group(0))
+    except Exception:
+        return []
+    ids = data.get("ids") if isinstance(data, dict) else None
+    return [str(i) for i in ids] if isinstance(ids, list) else []
+
+
+def validate(ids, pool, length):
+    """Keep only ids from the pool, no repeats, in order. Returns None if too few are valid."""
+    valid_ids = {t["id"] for t in pool}
+    seen, kept = set(), []
+    for i in ids:
+        if i in valid_ids and i not in seen:
+            seen.add(i)
+            kept.append(i)
+    kept = kept[:length]
+    need = max(1, int(length * MIN_VALID_FRACTION))
+    return kept if len(kept) >= min(need, len(pool)) else None
+
+
+def call_model(base_url, api_key, model, messages, timeout=600):
+    """One chat completion on any OpenAI-compatible endpoint (Ollama, Hermes Agent, ...)."""
+    body = json.dumps({"model": model, "messages": messages, "temperature": 0.7, "stream": False}).encode()
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    req = urllib.request.Request(base_url.rstrip("/") + "/chat/completions", data=body, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read().decode("utf-8", "replace"))
+    return data["choices"][0]["message"]["content"]
+
+
+def llm_reachable(base_url, api_key, timeout=8):
+    if not base_url:
+        return False
+    try:
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        urllib.request.urlopen(urllib.request.Request(base_url.rstrip("/") + "/models", headers=headers), timeout=timeout)
+        return True
+    except Exception:
+        return False

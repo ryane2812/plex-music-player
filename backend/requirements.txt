@@ -3,3 +3,4 @@ uvicorn[standard]>=0.29
 pydantic>=2.6
 plexapi>=4.15
 mutagen>=1.47
+tzdata

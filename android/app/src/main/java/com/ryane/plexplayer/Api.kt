@@ -204,6 +204,10 @@ class Api(val base: String, val key: String) {
     suspend fun restore(id: Int) { call("POST", "/files/restore/$id") }
     suspend fun emptyTrash() { call("POST", "/files/trash/empty", json.encodeToString(DeleteBody.serializer(), DeleteBody(emptyList(), true))) }
     suspend fun waveform(id: String): List<Float> = json.decodeFromString<WaveResp>(call("GET", "/waveform/$id")).points
+    suspend fun mixLatest(): MixResp = json.decodeFromString(call("GET", "/mix/latest"))
+    suspend fun mixGenerate() { call("POST", "/mix/generate") }
+    suspend fun mixSettings(): MixSettings = json.decodeFromString(call("GET", "/mix/settings"))
+    suspend fun putMixSettings(p: MixPut) { call("PUT", "/mix/settings", json.encodeToString(MixPut.serializer(), p)) }
     suspend fun rescan() { call("POST", "/plex/rescan") }
 
     fun artUrl(thumb: String?, size: Int = 300): String? =
@@ -272,6 +276,25 @@ data class TrashItem(val id: Int, val title: String? = null, val original_path: 
 
 @Serializable
 data class WaveResp(val points: List<Float> = emptyList())
+
+@Serializable
+data class MixInfo(
+    val id: Int = 0, val created_at: String = "", val day: String = "", val style: String = "balanced",
+    val length: Int = 50, val source: String = "llm", val model: String? = null, val note: String? = null,
+    val tracks: List<Track> = emptyList(),
+)
+
+@Serializable
+data class MixResp(val generating: Boolean = false, val error: String? = null, val mix: MixInfo? = null)
+
+@Serializable
+data class MixSettings(
+    val style: String = "balanced", val length: Int = 50, val model: String = "",
+    val endpoint: String = "", val endpoint_reachable: Boolean = false,
+)
+
+@Serializable
+data class MixPut(val style: String? = null, val length: Int? = null, val model: String? = null)
 
 object DiskCache { var dir: java.io.File? = null }
 

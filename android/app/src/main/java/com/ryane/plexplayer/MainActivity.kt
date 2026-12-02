@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.ImageLoader
+import kotlinx.coroutines.launch
 
 sealed interface Dest {
     data object Home : Dest
@@ -101,7 +102,7 @@ fun Root(prefs: Prefs) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (val d = dest) {
                         Dest.Home -> HomeScreen(
-                            player.recent, mix, { mix = it; prefs.mixStyle = it }, { push(Dest.Settings) },
+                            player.recent, mix, { mix = it; prefs.mixStyle = it; scope.launch { runCatching { api.putMixSettings(MixPut(style = it)) } } }, { push(Dest.Settings) },
                             { push(Dest.AlbumD(it)) }, { push(Dest.PlaylistD(it)) },
                             { l, i -> playFrom(l, i, "Recently played") },
                         )

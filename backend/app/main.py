@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 
-from . import cleanup, db, plex
+from . import cleanup, db, mix_job, plex
 from .ranking import (DEFAULT_EMOJIS, Grade, Tier, TrackHistory, grade_play,
                       learn_outro, rank)
 
@@ -598,3 +598,53 @@ def waveform(track_id: str):
         except Exception:
             return {"points": []}
     return _plex(go)
+
+
+# ---- Daily Mix ----
+
+@app.on_event("startup")
+async def _start_mix_scheduler():
+    import asyncio
+    asyncio.create_task(mix_job.scheduler())
+
+
+class MixSettings(BaseModel):
+    style: str | None = None
+    length: int | None = None
+    model: str | None = None
+
+
+@app.get("/mix/settings", dependencies=[Depends(auth)])
+def mix_settings():
+    from . import mix as _mix
+    conn = db.connect()
+    base, key, model = mix_job.llm_config(conn)
+    out = mix_job.settings(conn)
+    out.update({"endpoint": base, "endpoint_reachable": _mix.llm_reachable(base, key)})
+    return out
+
+
+@app.put("/mix/settings", dependencies=[Depends(auth)])
+def put_mix_settings(s: MixSettings):
+    conn = db.connect()
+    if s.style is not None:
+        if s.style not in ("familiar", "balanced", "exploratory"):
+            raise HTTPException(400, "style must be familiar, balanced or exploratory")
+        db.set_setting(conn, "mix_style", s.style)
+    if s.length is not None:
+        db.set_setting(conn, "mix_length", str(min(max(s.length, 10), 200)))
+    if s.model is not None and s.model.strip():
+        db.set_setting(conn, "llm_model", s.model.strip())
+    return mix_job.settings(conn)
+
+
+@app.get("/mix/latest", dependencies=[Depends(auth_or_query)])
+def mix_latest():
+    m = mix_job.latest(db.connect())
+    return {"generating": mix_job.state["generating"], "error": mix_job.state["last_error"], "mix": m}
+
+
+@app.post("/mix/generate", dependencies=[Depends(auth)])
+def mix_generate():
+    """Make a mix now (the nightly job does this by itself). Runs in the background."""
+    return {"started": mix_job.start_background()}

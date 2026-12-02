@@ -62,6 +62,17 @@ CREATE TABLE IF NOT EXISTS trashed_files (
     restored_at TEXT,
     purged_at TEXT
 );
+CREATE TABLE IF NOT EXISTS mixes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    day TEXT NOT NULL,                -- local date the mix is for
+    style TEXT NOT NULL,
+    length INTEGER NOT NULL,
+    source TEXT NOT NULL,             -- llm | fallback
+    model TEXT,                       -- endpoint and model that made it
+    note TEXT,
+    tracks TEXT NOT NULL              -- JSON list of track dicts
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL

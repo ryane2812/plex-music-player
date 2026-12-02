@@ -72,10 +72,12 @@ class PlaybackService : MediaLibraryService() {
         val a = api()
         return when {
             parentId == "root" -> listOf(
+                folder("mix", "Daily Mix"),
                 folder("recent", "Recently added"),
                 folder("playlists", "Playlists"),
                 folder("artists", "Artists"),
             )
+            parentId == "mix" -> trackItems("mix", a.mixLatest().mix?.tracks ?: emptyList())
             parentId == "recent" -> a.recentAlbums().map { folder("album:${it.id}", it.title, it.artist, PlayerHub.artUrlWithKey(a, it.thumb, 300)) }
             parentId == "playlists" -> a.playlists().map { folder("playlist:${it.id}", it.title, "${it.count} songs", PlayerHub.artUrlWithKey(a, it.thumb, 300)) }
             parentId == "artists" -> a.artists().sortedBy { it.name.lowercase() }.map { folder("artist:${it.id}", it.name, null, PlayerHub.artUrlWithKey(a, it.thumb, 300)) }

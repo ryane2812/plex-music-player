@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,9 +48,21 @@ fun HomeScreen(
     val cs = MaterialTheme.colorScheme
     var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
+    val player = LocalPlayer.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var mixResp by remember { mutableStateOf<MixResp?>(null) }
+    var reloadTick by remember { mutableStateOf(0) }
     LaunchedEffect(api) {
         runCatching { playlists = api.playlists() }
         runCatching { albums = api.recentAlbums() }
+    }
+    LaunchedEffect(api, reloadTick) {
+        while (true) {
+            val r = runCatching { api.mixLatest() }.getOrNull()
+            mixResp = r
+            if (r?.generating != true && reloadTick >= 0 && r != null) { if (!(r.generating)) break }
+            kotlinx.coroutines.delay(4000)
+        }
     }
     val ink = DarkInk
 
@@ -64,7 +77,14 @@ fun HomeScreen(
             })
         }
         item {
-            // Daily Mix hero card. The mix itself is built in a later step, so Play is off for now.
+            val mix = mixResp?.mix
+            val busy = mixResp?.generating == true
+            val subtitle = when {
+                busy -> "Generating your mix…"
+                mix == null -> "Not generated yet"
+                else -> "${mix.tracks.size} tracks · ${styleName(mix.style)}" +
+                    (if (mix.source == "fallback") " · reused from yesterday" else "") + " · ${mix.day}"
+            }
             Box(
                 Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(184.dp)
                     .clip(RoundedCornerShape(22.dp)).background(cs.primary).padding(18.dp),
@@ -72,17 +92,26 @@ fun HomeScreen(
                 Column(Modifier.align(Alignment.TopStart)) {
                     Text("MADE FOR YOU", color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Text("Daily Mix", color = ink, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                    Text("Ready after the first overnight run · ${styleName(mixStyle)}", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(subtitle, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
-                Row(Modifier.align(Alignment.BottomStart).alpha(0.45f), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(56.dp).clip(RoundedCornerShape(28.dp)).background(ink), contentAlignment = Alignment.Center) {
-                        Text("▶\uFE0E", color = cs.primary, fontSize = 22.sp)
-                    }
+                val playable = mix != null && mix.tracks.isNotEmpty()
+                Row(Modifier.align(Alignment.BottomStart), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(56.dp).alpha(if (playable) 1f else 0.45f).clip(RoundedCornerShape(28.dp)).background(ink)
+                            .clickable(enabled = playable) { mix?.let { player.playQueue(it.tracks, 0, "Daily Mix") } },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("▶\uFE0E", color = cs.primary, fontSize = 22.sp) }
                     Spacer(Modifier.width(10.dp))
                     Box(
-                        Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).border(2.dp, ink, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp),
+                        Modifier.height(44.dp).alpha(if (playable || !busy) 1f else 0.45f).clip(RoundedCornerShape(22.dp))
+                            .border(2.dp, ink, RoundedCornerShape(22.dp))
+                            .clickable(enabled = playable || !busy) {
+                                if (playable) mix?.let { player.playQueue(it.tracks.shuffled(), 0, "Daily Mix") }
+                                else scope.launch { runCatching { api.mixGenerate() }; reloadTick++ }
+                            }
+                            .padding(horizontal = 18.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text("Shuffle", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                    ) { Text(if (playable) "Shuffle" else "Generate now", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }

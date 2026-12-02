@@ -14,6 +14,7 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
+      TZ: ${TZ:-America/Chicago}
     volumes:
       - /mnt/user/appdata/plex-music-player:/data
       # Read-write, only for the library cleanup (fixing tags). Set MUSIC_HOST_PATH in the .env box.

@@ -103,6 +103,28 @@ fun SettingsScreen(
             if (status.isNotEmpty()) Text(status, fontSize = 13.sp, color = cs.onSurfaceVariant)
         }
 
+        SectionTitle("Daily Mix")
+        var mixLen by remember { mutableStateOf("") }
+        var mixModel by remember { mutableStateOf("") }
+        var mixInfo by remember { mutableStateOf("") }
+        LaunchedEffect(api) {
+            runCatching { api.mixSettings() }.onSuccess {
+                mixLen = it.length.toString(); mixModel = it.model
+                mixInfo = (if (it.endpoint_reachable) "Model endpoint reachable" else "Model endpoint not reachable") + " (" + it.endpoint + ")"
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(mixLen, { mixLen = it.filter(Char::isDigit) }, label = { Text("Mix length (tracks)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(mixModel, { mixModel = it }, label = { Text("Model name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (mixInfo.isNotEmpty()) Text(mixInfo, fontSize = 12.sp, color = cs.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillChip("Save", true, Modifier.weight(1f)) {
+                    scope.launch { runCatching { api.putMixSettings(MixPut(length = mixLen.toIntOrNull(), model = mixModel)) } }
+                }
+                PillChip("Generate now", false, Modifier.weight(1f)) { scope.launch { runCatching { api.mixGenerate() } } }
+            }
+        }
+
         SectionTitle("Library cleanup")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Find artists with messy tags and fix them in the files.", fontSize = 12.sp, color = cs.onSurfaceVariant)
