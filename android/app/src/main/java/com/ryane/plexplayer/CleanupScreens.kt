@@ -114,10 +114,33 @@ private fun ChangesTab() {
     val scope = rememberCoroutineScope()
     var tick by remember { mutableStateOf(0) }
     var msg by remember { mutableStateOf("") }
+    var edits by remember { mutableStateOf<List<AudioEditItem>>(emptyList()) }
+    LaunchedEffect(tick) { edits = runCatching { api.audioEdits() }.getOrDefault(emptyList()) }
     Loaded({ api.tagLog() }, tick) { log ->
         LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (msg.isNotEmpty()) item { Text(msg, color = LocalAccentText.current) }
-            if (log.isEmpty()) item { Text("No changes yet.", color = cs.onSurfaceVariant) }
+            if (log.isEmpty() && edits.isEmpty()) item { Text("No changes yet.", color = cs.onSurfaceVariant) }
+            if (edits.isNotEmpty()) item { Text("Audio edits (trim / cut)", fontWeight = FontWeight.SemiBold) }
+            items(edits, key = { "edit" + it.id }) { e ->
+                Row(Modifier.fillMaxWidth().background2(cs.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(e.title ?: "Song", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(
+                            "${fmt(e.old_duration ?: 0.0)} → ${fmt(e.new_duration ?: 0.0)} · " + e.created_at.take(16).replace('T', ' ') + if (e.undone) " · undone" else "",
+                            fontSize = 12.sp, color = cs.onSurfaceVariant,
+                        )
+                    }
+                    if (!e.undone) {
+                        PillChip("Undo", false) {
+                            scope.launch {
+                                msg = runCatching { api.audioUndo(e.id) }.map { "Original restored. Plex is rescanning." }.getOrElse { "Undo failed: ${it.message}" }
+                                tick++
+                            }
+                        }
+                    }
+                }
+            }
+            if (log.isNotEmpty()) item { Text("Tag changes", fontWeight = FontWeight.SemiBold) }
             items(log, key = { it.batch_id }) { e ->
                 Row(Modifier.fillMaxWidth().background2(cs.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

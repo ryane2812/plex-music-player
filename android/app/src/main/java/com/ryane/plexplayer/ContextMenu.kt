@@ -78,6 +78,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             if (t.artist_id != null && t.artist != null) acts += Act("Go to artist") { push(Dest.ArtistD(Artist(t.artist_id, t.artist, null))); onDismiss() }
             if (t.album_id != null && t.album != null) acts += Act("Go to album") { push(Dest.AlbumD(Album(t.album_id, t.album, t.artist, t.artist_id, null, t.thumb))); onDismiss() }
             acts += Act("Edit tags") { push(Dest.TagEditD(t)); onDismiss() }
+            acts += Act("✂  Trim / cut skits") { push(Dest.AudioEditD(t)); onDismiss() }
             acts += Act("Mark for removal") { scope.launch { runCatching { api.setFlag(t.id, "removal") } }; onDismiss() }
             acts += Act("Needs explicit version") { scope.launch { runCatching { api.setFlag(t.id, "explicit") } }; onDismiss() }
             acts += Act("File is broken") { scope.launch { runCatching { api.setFlag(t.id, "broken") } }; onDismiss() }

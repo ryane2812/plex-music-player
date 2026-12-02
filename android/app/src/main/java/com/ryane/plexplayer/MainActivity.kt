@@ -50,6 +50,7 @@ sealed interface Dest {
     data object MixD : Dest
     data class FixD(val a: SuspArtist) : Dest
     data class TagEditD(val t: Track) : Dest
+    data class AudioEditD(val t: Track) : Dest
 }
 
 class MainActivity : ComponentActivity() {
@@ -119,12 +120,13 @@ fun Root(prefs: Prefs) {
                             if (stack.size > 1) ({ stack = stack.dropLast(1) }) else null,
                             { push(Dest.Cleanup) },
                         )
-                        Dest.NowPlaying -> NowPlayingScreen({ stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) })
+                        Dest.NowPlaying -> NowPlayingScreen({ stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) }, { push(Dest.AudioEditD(it)) })
                         is Dest.AlbumD -> AlbumScreen(d.a) { stack = stack.dropLast(1) }
                         is Dest.PlaylistD -> PlaylistScreen(d.p) { stack = stack.dropLast(1) }
                         Dest.MixD -> MixScreen { stack = stack.dropLast(1) }
                         Dest.Cleanup -> CleanupScreen({ stack = stack.dropLast(1) }, { push(Dest.FixD(it)) })
                         is Dest.FixD -> FixArtistScreen(d.a) { stack = stack.dropLast(1) }
+                        is Dest.AudioEditD -> AudioEditScreen(d.t) { stack = stack.dropLast(1) }
                         is Dest.TagEditD -> TagEditScreen(d.t) { stack = stack.dropLast(1) }
                         is Dest.ArtistD -> ArtistScreen(d.a, { stack = stack.dropLast(1) }, { push(Dest.AlbumD(it)) })
                     }

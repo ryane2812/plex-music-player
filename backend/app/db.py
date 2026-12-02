@@ -73,6 +73,18 @@ CREATE TABLE IF NOT EXISTS mixes (
     note TEXT,
     tracks TEXT NOT NULL              -- JSON list of track dicts
 );
+CREATE TABLE IF NOT EXISTS audio_edits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id TEXT NOT NULL,
+    title TEXT,
+    path TEXT NOT NULL,
+    trash_path TEXT NOT NULL,         -- the untouched original
+    keep TEXT NOT NULL,               -- JSON list of [start, end] kept
+    old_duration REAL,
+    new_duration REAL,
+    created_at TEXT NOT NULL,
+    undone_at TEXT
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL

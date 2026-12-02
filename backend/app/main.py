@@ -590,11 +590,11 @@ def files_empty_trash(b: DeleteBody):
 
 
 @app.get("/waveform/{track_id}", dependencies=[Depends(auth)])
-def waveform(track_id: str):
+def waveform(track_id: str, points: int = 120):
     """Waveform points (0..1) for the seek bar. Empty list if Plex has not analysed the track."""
     def go():
         try:
-            return {"points": plex.waveform(track_id)}
+            return {"points": plex.waveform(track_id, min(max(points, 20), 600))}
         except Exception:
             return {"points": []}
     return _plex(go)
@@ -714,3 +714,99 @@ async def _daily_refresh():
 async def _start_daily_refresh():
     import asyncio
     asyncio.create_task(_daily_refresh())
+
+
+# ---- Trim / cut audio (remove skits) ----
+
+import threading as _threading
+from . import audio as _audio
+
+_edit_lock = _threading.Lock()
+
+
+@app.get("/audio/{track_id}/analyze", dependencies=[Depends(auth)])
+def audio_analyze(track_id: str):
+    """Length, silences and guesses at where skits are. Reads the file only."""
+    def go():
+        t, plex_path, path = _track_file(track_id)
+        if not path:
+            raise HTTPException(404, "file not found in the music mount")
+        dur = _audio.duration_of(path)
+        sil = _audio.detect_silences(path, dur)
+        row = db.connect().execute("SELECT outro_s FROM outro_points WHERE track_id=?", (track_id,)).fetchone()
+        return {"duration_s": dur, "writable": _tags.check_writable(path) is None,
+                "silences": [{"start": a, "end": b} for a, b in sil],
+                "suggestions": _audio.suggest_cuts(dur, sil, row["outro_s"] if row else None)}
+    return _plex(go)
+
+
+class EditBody(BaseModel):
+    keep: list[list[float]]
+    confirm_backup: bool = False
+
+
+@app.post("/audio/{track_id}/edit", dependencies=[Depends(auth)])
+def audio_edit(track_id: str, b: EditBody):
+    """Keep only these parts of the song. The untouched original goes to the cleanup trash (undo restores it)."""
+    if not b.confirm_backup:
+        raise HTTPException(400, "confirm that the music folder is backed up first")
+    if not _edit_lock.acquire(blocking=False):
+        raise HTTPException(409, "another edit is running")
+
+    def go():
+        t, plex_path, path = _track_file(track_id)
+        if not path:
+            raise HTTPException(404, "file not found in the music mount")
+        why = _tags.check_writable(path)
+        if why:
+            raise HTTPException(400, why)
+        old = _audio.duration_of(path)
+        try:
+            keep = _audio.validate_keep(old, [tuple(k) for k in b.keep])
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        tmp = _audio.new_tmpdir(_tags.MUSIC_ROOT)
+        try:
+            edited = _audio.build_edited(path, keep, tmp)
+            new = _audio.duration_of(edited)
+            trash_path = _audio.replace_file(path, edited, os.path.join(_tags.MUSIC_ROOT, ".pmp-trash"))
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+        conn = db.connect()
+        cur = conn.execute(
+            "INSERT INTO audio_edits(track_id, title, path, trash_path, keep, old_duration, new_duration, created_at) "
+            "VALUES(?,?,?,?,?,?,?,?)", (track_id, t.title, path, trash_path, _json.dumps(keep), old, new, now()))
+        conn.commit()
+        return {"edit_id": cur.lastrowid, "old_duration": old, "new_duration": new, "rescan": _rescan()}
+    try:
+        return _plex(go)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(500, f"edit failed: {e}")
+    finally:
+        _edit_lock.release()
+
+
+@app.get("/audio/edits", dependencies=[Depends(auth)])
+def audio_edits():
+    rows = db.connect().execute(
+        "SELECT id, title, old_duration, new_duration, created_at, undone_at FROM audio_edits ORDER BY id DESC LIMIT 100").fetchall()
+    return [{"id": r["id"], "title": r["title"], "old_duration": r["old_duration"], "new_duration": r["new_duration"],
+             "created_at": r["created_at"], "undone": r["undone_at"] is not None} for r in rows]
+
+
+@app.post("/audio/undo/{edit_id}", dependencies=[Depends(auth)])
+def audio_undo(edit_id: int):
+    conn = db.connect()
+    r = conn.execute("SELECT * FROM audio_edits WHERE id=? AND undone_at IS NULL", (edit_id,)).fetchone()
+    if not r:
+        raise HTTPException(404, "nothing to undo")
+    if not os.path.exists(r["trash_path"]):
+        raise HTTPException(409, "the original is no longer in the trash")
+    if os.path.exists(r["path"]):
+        os.remove(r["path"])
+    _shutil.move(r["trash_path"], r["path"])
+    conn.execute("UPDATE audio_edits SET undone_at=? WHERE id=?", (now(), edit_id))
+    conn.commit()
+    return {"restored": r["path"], "rescan": _rescan()}

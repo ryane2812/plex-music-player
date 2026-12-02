@@ -33,6 +33,8 @@ class PlayerHolder(private val ctx: Context) {
     var positionMs by mutableLongStateOf(0L)
     var durationMs by mutableLongStateOf(0L)
     var source by mutableStateOf("")
+    /** True while the trim screen is playing a preview; plays are not logged then. */
+    var previewing by mutableStateOf(false)
     var recent by mutableStateOf(prefs.recent)
     val ranks: SnapshotStateMap<String, RankInfo> = mutableStateMapOf()
     val liked: SnapshotStateMap<String, Boolean> = mutableStateMapOf()
@@ -66,7 +68,7 @@ class PlayerHolder(private val ctx: Context) {
                 PlayerWidget.update(ctx)
                 durationMs = exo.duration.coerceAtLeast(0)
                 startedAt = Instant.now().toString()
-                current?.let { t ->
+                current?.takeIf { !previewing }?.let { t ->
                     recent = (listOf(t) + recent.filter { it.id != t.id }).take(20)
                     prefs.recent = recent
                     loadRanks(listOf(t.id))
@@ -96,7 +98,7 @@ class PlayerHolder(private val ctx: Context) {
 
     /** Posts one play event. Skips and finishes are graded by the backend. */
     private fun log(t: Track, listenedMs: Long, finished: Boolean) {
-        if (listenedMs < 1000) return
+        if (listenedMs < 1000 || previewing) return
         val started = startedAt
         scope.launch(Dispatchers.IO) {
             runCatching {
@@ -109,6 +111,7 @@ class PlayerHolder(private val ctx: Context) {
 
     fun playQueue(tracks: List<Track>, start: Int, from: String) {
         if (tracks.isEmpty()) return
+        previewing = false
         val a = api()
         source = from
         exo.setMediaItems(tracks.map { PlayerHub.trackItem(a, it) }, start, 0)
@@ -139,6 +142,24 @@ class PlayerHolder(private val ctx: Context) {
     fun removeAt(i: Int) { if (i in 0 until exo.mediaItemCount) exo.removeMediaItem(i) }
     fun moveItem(from: Int, to: Int) { if (from in 0 until exo.mediaItemCount && to in 0 until exo.mediaItemCount) exo.moveMediaItem(from, to) }
     fun jumpTo(i: Int) { if (i in 0 until exo.mediaItemCount) { exo.seekTo(i, 0); exo.play() } }
+
+    /** Plays only the given parts of a song, one after the other (to hear an edit before saving it). */
+    fun previewRanges(track: Track, ranges: List<Pair<Double, Double>>, endS: Double) {
+        if (ranges.isEmpty()) return
+        val a = api()
+        previewing = true
+        source = "Trim preview"
+        val items = ranges.map { (s, e) ->
+            val clip = androidx.media3.common.MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs((s * 1000).toLong())
+                .also { if (e < endS - 0.05) it.setEndPositionMs((e * 1000).toLong()) }
+                .build()
+            PlayerHub.trackItem(a, track).buildUpon().setClippingConfiguration(clip).build()
+        }
+        exo.setMediaItems(items, 0, 0)
+        exo.prepare()
+        exo.play()
+    }
 
     fun toggle() { if (exo.isPlaying) exo.pause() else exo.play() }
     fun next() { exo.seekToNextMediaItem() }

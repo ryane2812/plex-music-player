@@ -34,7 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
+fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (Track) -> Unit) {
     val api = LocalApi.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
@@ -98,7 +98,8 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PillChip("✎ Edit tags", false) { onEditTags(t) }
-            PillChip("🗑 Delete file", false) { confirmDelete = true }
+            PillChip("✂ Trim", false) { onTrim(t) }
+            PillChip("🗑 Delete", false) { confirmDelete = true }
         }
         if (delMsg.isNotEmpty()) Text(delMsg, fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(20.dp))

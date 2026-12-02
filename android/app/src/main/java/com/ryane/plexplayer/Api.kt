@@ -203,7 +203,7 @@ class Api(val base: String, val key: String) {
     suspend fun trash(): List<TrashItem> = json.decodeFromString(call("GET", "/files/trash"))
     suspend fun restore(id: Int) { call("POST", "/files/restore/$id") }
     suspend fun emptyTrash() { call("POST", "/files/trash/empty", json.encodeToString(DeleteBody.serializer(), DeleteBody(emptyList(), true))) }
-    suspend fun waveform(id: String): List<Float> = json.decodeFromString<WaveResp>(call("GET", "/waveform/$id")).points
+    suspend fun waveform(id: String, points: Int = 120): List<Float> = json.decodeFromString<WaveResp>(call("GET", "/waveform/$id?points=$points")).points
     suspend fun mixLatest(): MixResp = json.decodeFromString(call("GET", "/mix/latest"))
     suspend fun mixGenerate() { call("POST", "/mix/generate") }
     suspend fun mixSettings(): MixSettings = json.decodeFromString(call("GET", "/mix/settings"))
@@ -215,6 +215,12 @@ class Api(val base: String, val key: String) {
         mem.keys.removeAll { it.startsWith("$base|") }
         withContext(Dispatchers.IO) { DiskCache.dir?.listFiles()?.filter { it.name.startsWith("artists-") || it.name.startsWith("albums-") }?.forEach { it.delete() } }
     }
+    suspend fun audioAnalyze(id: String): Analysis = json.decodeFromString(call("GET", "/audio/$id/analyze"))
+    suspend fun audioEdit(id: String, keep: List<Pair<Double, Double>>, backedUp: Boolean): EditResult =
+        json.decodeFromString(call("POST", "/audio/$id/edit",
+            json.encodeToString(EditBody.serializer(), EditBody(keep.map { listOf(it.first, it.second) }, backedUp))))
+    suspend fun audioEdits(): List<AudioEditItem> = json.decodeFromString(call("GET", "/audio/edits"))
+    suspend fun audioUndo(editId: Int) { call("POST", "/audio/undo/$editId") }
     suspend fun rescan() { call("POST", "/plex/rescan") }
 
     fun artUrl(thumb: String?, size: Int = 300): String? =
@@ -308,6 +314,30 @@ data class MixSettings(
 
 @Serializable
 data class MixPut(val style: String? = null, val length: Int? = null, val model: String? = null)
+
+@Serializable
+data class SilenceSpan(val start: Double, val end: Double)
+
+@Serializable
+data class CutSuggestion(val start: Double, val end: Double, val kind: String = "", val reason: String = "")
+
+@Serializable
+data class Analysis(
+    val duration_s: Double = 0.0, val writable: Boolean = false,
+    val silences: List<SilenceSpan> = emptyList(), val suggestions: List<CutSuggestion> = emptyList(),
+)
+
+@Serializable
+data class EditBody(val keep: List<List<Double>>, val confirm_backup: Boolean)
+
+@Serializable
+data class EditResult(val edit_id: Int = 0, val old_duration: Double = 0.0, val new_duration: Double = 0.0)
+
+@Serializable
+data class AudioEditItem(
+    val id: Int, val title: String? = null, val old_duration: Double? = null, val new_duration: Double? = null,
+    val created_at: String = "", val undone: Boolean = false,
+)
 
 object DiskCache { var dir: java.io.File? = null }
 
