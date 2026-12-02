@@ -41,6 +41,17 @@ CREATE TABLE IF NOT EXISTS keep_artists (
     name TEXT PRIMARY KEY,            -- lowercase artist name the user says is real
     kept_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS tag_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id TEXT NOT NULL,
+    track_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    before TEXT NOT NULL,             -- JSON of the original tags (for undo)
+    after TEXT NOT NULL,              -- JSON of the tags that were written
+    applied_at TEXT NOT NULL,
+    undone_at TEXT
+);
+CREATE INDEX IF NOT EXISTS tag_changes_batch ON tag_changes(batch_id);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL

@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 @Composable
-fun NowPlayingScreen(onBack: () -> Unit) {
+fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
     val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
     val t = player.current
@@ -77,6 +77,8 @@ fun NowPlayingScreen(onBack: () -> Unit) {
             PillChip("♥ Really like", player.liked[t.id] == true) { player.setFeedback(t, player.liked[t.id] != true, false) }
             PillChip("🚫 Never again", false) { player.setFeedback(t, false, true); player.next() }
         }
+        Spacer(Modifier.height(10.dp))
+        PillChip("✎ Edit tags", false) { onEditTags(t) }
     }
 }
 

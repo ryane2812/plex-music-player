@@ -16,4 +16,6 @@ services:
       LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
     volumes:
       - /mnt/user/appdata/plex-music-player:/data
+      # Read-write, only for the library cleanup (fixing tags). Set MUSIC_HOST_PATH in the .env box.
+      - ${MUSIC_HOST_PATH:?set MUSIC_HOST_PATH in the .env box}:/music
     restart: unless-stopped

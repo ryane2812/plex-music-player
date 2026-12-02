@@ -8,6 +8,10 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -65,7 +69,9 @@ data class PlexStatus(
 
 /** Talks to the backend container (see /backend). */
 class Api(val base: String, val key: String) {
-    val client: OkHttpClient = OkHttpClient()
+    val client: OkHttpClient = OkHttpClient.Builder()
+        .readTimeout(180, java.util.concurrent.TimeUnit.SECONDS)  // the cleanup scan reads the whole library
+        .build()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val jsonType = "application/json".toMediaType()
 
@@ -182,11 +188,72 @@ class Api(val base: String, val key: String) {
 
     suspend fun resetEmojis() { call("DELETE", "/settings/emojis") }
 
+    suspend fun suspicious(): SuspResp = json.decodeFromString(call("GET", "/cleanup/suspicious-artists"))
+    suspend fun keepArtist(name: String) {
+        call("POST", "/cleanup/keep", "{\"name\":${json.encodeToString(String.serializer(), name)}}")
+    }
+    suspend fun artistSuggest(id: String): List<FileSuggest> = json.decodeFromString(call("GET", "/cleanup/artist/$id/suggest"))
+    suspend fun trackTags(id: String): TrackTags = json.decodeFromString(call("GET", "/tags/track/$id"))
+    suspend fun applyTags(changes: List<Change>, backedUp: Boolean): ApplyResult =
+        json.decodeFromString(call("POST", "/tags/apply", json.encodeToString(ApplyBody.serializer(), ApplyBody(changes, backedUp))))
+    suspend fun tagLog(): List<LogEntry> = json.decodeFromString(call("GET", "/tags/log"))
+    suspend fun undoTags(batch: String): UndoResult = json.decodeFromString(call("POST", "/tags/undo/$batch"))
+    suspend fun rescan() { call("POST", "/plex/rescan") }
+
     fun artUrl(thumb: String?, size: Int = 300): String? =
         if (thumb.isNullOrBlank()) null else url("/art?path=${enc(thumb)}&size=$size")
 
     fun streamUrl(trackId: String) = url("/stream/$trackId?key=${enc(key)}")
 }
+
+@Serializable
+data class SuspTrack(
+    val track_id: String, val title: String = "", val file: String = "",
+    val suggested_artist: String? = null, val suggested_album: String? = null,
+)
+
+@Serializable
+data class SuspArtist(val artist_id: String, val name: String, val reasons: List<String> = emptyList(), val tracks: List<SuspTrack> = emptyList())
+
+@Serializable
+data class SuspResp(val suspicious: Int = 0, val strong: Int = 0, val artists: List<SuspArtist> = emptyList())
+
+@Serializable
+data class FileSuggest(
+    val track_id: String, val plex_title: String = "", val path: String = "",
+    val found: Boolean = false, val writable: Boolean = false,
+    val current: Map<String, JsonElement> = emptyMap(), val suggested: Map<String, JsonElement> = emptyMap(),
+)
+
+@Serializable
+data class TrackTags(
+    val track_id: String, val path: String = "", val found: Boolean = false, val writable: Boolean = false,
+    val tags: Map<String, JsonElement> = emptyMap(), val suggested: Map<String, JsonElement> = emptyMap(),
+)
+
+@Serializable
+data class Change(
+    val track_id: String, val artist: String? = null, val albumartist: String? = null,
+    val album: String? = null, val title: String? = null, val tracknumber: Int? = null,
+)
+
+@Serializable
+data class ApplyBody(val changes: List<Change>, val confirm_backup: Boolean)
+
+@Serializable
+data class ApplyResult(
+    val batch_id: String = "", val written: Int = 0, val skipped: Int = 0,
+    val errors: List<JsonObject> = emptyList(), val rescan: String = "",
+)
+
+@Serializable
+data class LogEntry(val batch_id: String, val at: String = "", val files: Int = 0, val undone: Boolean = false)
+
+@Serializable
+data class UndoResult(val restored: Int = 0, val errors: List<JsonObject> = emptyList())
+
+fun Map<String, JsonElement>.str(k: String): String? =
+    this[k]?.let { if (it is JsonNull) null else it.jsonPrimitive.content }
 
 object DiskCache { var dir: java.io.File? = null }
 

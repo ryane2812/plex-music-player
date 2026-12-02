@@ -49,6 +49,12 @@ def track_dict(t):
             "duration_s": (t.duration or 0) / 1000.0, "thumb": t.thumb or t.parentThumb}
 
 
+def page_raw(libtype, offset, limit):
+    """Same as page() but returns live Plex objects (not cached). For code that needs more than a dict."""
+    return music().search(libtype=libtype, sort="titleSort",
+                          container_start=offset, container_size=limit, maxresults=limit)
+
+
 _cache = {}
 CACHE_TTL = 600  # seconds; library lists are re-read from Plex at most every 10 minutes
 

@@ -49,6 +49,7 @@ fun SettingsScreen(
     onAccent: (Int) -> Unit,
     onConnect: (String, String) -> Unit,
     onBack: (() -> Unit)?,
+    onCleanup: () -> Unit,
 ) {
     val api = LocalApi.current
     val cs = MaterialTheme.colorScheme
@@ -100,6 +101,12 @@ fun SettingsScreen(
                 }
             }
             if (status.isNotEmpty()) Text(status, fontSize = 13.sp, color = cs.onSurfaceVariant)
+        }
+
+        SectionTitle("Library cleanup")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Find artists with messy tags and fix them in the files.", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            PillChip("Open library cleanup", false, Modifier.fillMaxWidth(), onCleanup)
         }
 
         SectionTitle("Ranking emojis")
