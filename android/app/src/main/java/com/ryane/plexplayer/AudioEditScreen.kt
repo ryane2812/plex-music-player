@@ -74,6 +74,23 @@ fun keepRanges(dur: Double, cuts: List<CutSpan>): List<Pair<Double, Double>> {
     return keep
 }
 
+/** Only the stretches around each cut in the edited result: [around] seconds either side of every join. */
+fun joinRanges(keep: List<Pair<Double, Double>>, around: Double = 2.5): List<Pair<Double, Double>> {
+    if (keep.isEmpty()) return emptyList()
+    val out = mutableListOf<Pair<Double, Double>>()
+    for (i in 0 until keep.size - 1) {
+        out.add(maxOf(keep[i].first, keep[i].second - around) to keep[i].second)
+        out.add(keep[i + 1].first to minOf(keep[i + 1].second, keep[i + 1].first + around))
+    }
+    if (out.isEmpty()) out.add(keep[0].first to minOf(keep[0].second, keep[0].first + around * 2)) // a single cut at the very start or end
+    val merged = mutableListOf<Pair<Double, Double>>()
+    for (r in out) {
+        if (merged.isNotEmpty() && r.first <= merged.last().second + 0.05) merged[merged.size - 1] = merged.last().first to maxOf(merged.last().second, r.second)
+        else merged.add(r)
+    }
+    return merged
+}
+
 /** Trim a song: add cuts, drag their handles, zoom in to place them exactly, preview, then save to the file. */
 @Composable
 fun AudioEditScreen(track: Track, onBack: () -> Unit) {
@@ -256,9 +273,10 @@ fun AudioEditScreen(track: Track, onBack: () -> Unit) {
                 }
                 Text("Result: ${fmtS(newDur)} (was ${fmtS(dur)})", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillChip("Preview result", false, Modifier.weight(1f), enabled = keep.isNotEmpty()) { player.previewRanges(track, keep, dur) }
-                    PillChip("Back to song", false, Modifier.weight(1f)) { player.playQueue(listOf(track), 0, "Trim") }
+                    PillChip("Preview around cuts", true, Modifier.weight(1f), enabled = keep.isNotEmpty()) { player.previewRanges(track, joinRanges(keep), dur) }
+                    PillChip("Play full result", false, Modifier.weight(1f), enabled = keep.isNotEmpty()) { player.previewRanges(track, keep, dur) }
                 }
+                PillChip("Back to song", false, Modifier.fillMaxWidth()) { player.playQueue(listOf(track), 0, "Trim") }
                 Text("Applying replaces the file. The untouched original is kept in the cleanup trash, and Undo (Library cleanup, Changes) restores it.", fontSize = 12.sp, color = cs.onSurfaceVariant)
                 if (!an.writable) Text("This file is read-only for the backend, so it can't be edited.", color = cs.error, fontSize = 12.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
