@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
-from . import db, plex
+from . import cleanup, db, plex
 from .ranking import (DEFAULT_EMOJIS, Grade, Tier, TrackHistory, grade_play,
                       learn_outro, rank)
 
@@ -191,3 +191,37 @@ def album_tracks(album_id: str):
 @app.get("/library/tracks/{track_id}/stream", dependencies=[Depends(auth)])
 def track_stream(track_id: str):
     return _plex(lambda: {"url": plex.stream_url(track_id)})
+
+
+# ---- Library cleanup (detection only; no writes yet) ----
+
+@app.get("/cleanup/suspicious-artists", dependencies=[Depends(auth_or_query)])
+def suspicious_artists():
+    """Artists that look like messy tags, with a guess at the right artist and album."""
+    def go():
+        found, offset = [], 0
+        while True:
+            page = plex.page("artist", offset, 200)
+            for a in page:
+                count = getattr(a, "leafCount", None) or 0
+                if not cleanup.name_reasons(a.title) and count != 1:
+                    continue
+                tracks = a.tracks()
+                titles = [t.title for t in tracks]
+                reasons = cleanup.is_suspicious(a.title, len(tracks), titles)
+                if not reasons:
+                    continue
+                items = []
+                for t in tracks[:20]:
+                    path = t.media[0].parts[0].file if t.media and t.media[0].parts else ""
+                    g_artist, g_album = cleanup.guess_from_path(path) if path else (None, None)
+                    items.append({"track_id": str(t.ratingKey), "title": t.title, "file": path,
+                                  "suggested_artist": g_artist, "suggested_album": g_album})
+                found.append({"artist_id": str(a.ratingKey), "name": a.title, "reasons": reasons,
+                              "tracks": items})
+            if len(page) < 200:
+                break
+            offset += 200
+        strong = [f for f in found if f["reasons"] != ["only one track"]]
+        return {"suspicious": len(found), "strong": len(strong), "artists": found}
+    return _plex(go)

@@ -6,7 +6,9 @@ UI mockups: the "Plex Music Player - UI Options" canvas.
 1. [x] Ranking and end-skip logic with tests (`backend/app/ranking.py`)
 2. [x] Backend slice: play events, feedback, ranking, ranking emojis, SQLite
 3. [x] Plex connection: read-only library endpoints (artists, albums, tracks, stream URL) - needs testing against the real server
-4. [ ] Android app skeleton: Media3 player, Library (Artists, Albums, Songs), Home A, themes, Settings
+4. [x] Android app skeleton (first version builds and plays; real UI still to do)
+4b. [ ] Library cleanup: find messy artists (detection endpoint done), review screen, write fixed tags to files (read-write music folder), rescan Plex
+4c. [ ] Android app: real UI from the mockups: Media3 player, Library (Artists, Albums, Songs), Home A, themes, Settings
 5. [ ] Android Auto browse tree and custom actions (really like, never play, flag)
 6. [ ] Event sync with offline queue, Flagged tracks screen
 7. [ ] Daily Mix generation with Ollama (qwen3:8b), fallback to yesterday's mix
