@@ -36,17 +36,32 @@ export default async function ({ params: [id] }) {
   if (sug.title && !tags.title) iTitle.value = sug.title;
 
   let curId = id; // changes if saving moves the file (Plex gives it a new id)
-  let albums = [];
+  let albums = [], artists = [], artistAlbums = [];
+  // once an artist from your library is typed or picked, the album box offers that artist's albums
+  async function loadArtistAlbums(name) {
+    const n = (name || '').trim();
+    if (!n) return;
+    try {
+      let a = artists.find((x) => x.name.toLowerCase() === n.toLowerCase());
+      if (!a && n.length >= 2) a = (await api.search(n)).artists.find((x) => x.name.toLowerCase() === n.toLowerCase());
+      if (!a) return;
+      artistAlbums = await api.artistAlbums(a.id);
+      dlAlbum.replaceChildren(...artistAlbums.map((x) => h('option', { value: x.title }, n)));
+    } catch { /* optional */ }
+  }
+  const loadArtistAlbumsSoon = debounce(loadArtistAlbums, 400);
   const suggest = debounce(async (kind, q) => { // matches from your own library as you type
     if (q.trim().length < 2) return;
     try {
       const r = await api.search(q.trim());
-      if (kind === 'artist') dlArtist.replaceChildren(...r.artists.map((a) => h('option', { value: a.name })));
+      if (kind === 'artist') { artists = r.artists; dlArtist.replaceChildren(...r.artists.map((a) => h('option', { value: a.name }))); }
       else { albums = r.albums; dlAlbum.replaceChildren(...r.albums.map((a) => h('option', { value: a.title }, a.artist))); }
     } catch { /* suggestions are optional */ }
   }, 200);
-  iAA.addEventListener('input', () => suggest('artist', iAA.value));
-  iArtist.addEventListener('input', () => suggest('artist', iArtist.value));
+  iAA.addEventListener('input', () => { suggest('artist', iAA.value); loadArtistAlbumsSoon(iAA.value); });
+  iArtist.addEventListener('input', () => { suggest('artist', iArtist.value); if (!iAA.value.trim()) loadArtistAlbumsSoon(iArtist.value); });
+  iAA.addEventListener('change', () => loadArtistAlbums(iAA.value));
+  iAlbum.addEventListener('focus', () => { if (!iAlbum.value && (iAA.value || iArtist.value)) loadArtistAlbums(iAA.value || iArtist.value); });
   iAlbum.addEventListener('input', () => {
     suggest('album', iAlbum.value);
     const a = albums.find((x) => x.title === iAlbum.value); // picking one of your albums fills in its artist

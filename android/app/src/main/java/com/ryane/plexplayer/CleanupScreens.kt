@@ -392,7 +392,7 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
                 if (!t.found) Text("This file is not visible to the backend. Mount the music folder and set MUSIC_HOST_PATH.", color = cs.error, fontSize = 13.sp)
                 else if (!t.writable) Text("This file is read-only for the backend.", color = cs.error, fontSize = 13.sp)
                 SuggestField(albumArtist, { albumArtist = it }, "Album artist", "artist")
-                SuggestField(album, { album = it }, "Album", "album") { picked, by -> album = picked; if (by != null) { artist = by; albumArtist = by } }
+                SuggestField(album, { album = it }, "Album", "album", forArtist = albumArtist.ifBlank { artist }) { picked, by -> album = picked; if (by != null) { artist = by; albumArtist = by } }
                 OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(num, { num = it.filter(Char::isDigit) }, label = { Text("Track") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -564,6 +564,7 @@ private fun CoverSection(track: Track, backedUp: Boolean) {
 @Composable
 fun SuggestField(
     value: String, onValue: (String) -> Unit, label: String, kind: String,
+    forArtist: String? = null,
     onPick: (String, String?) -> Unit = { _, _ -> },
 ) {
     val api = LocalApi.current
@@ -571,8 +572,21 @@ fun SuggestField(
     var sugg by remember { mutableStateOf<List<Pair<String, String?>>>(emptyList()) }
     var focused by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(value) {
+    // with an artist chosen, an empty album box offers that artist's albums
+    var artistAlbums by remember { mutableStateOf<List<Pair<String, String?>>>(emptyList()) }
+    LaunchedEffect(forArtist) {
+        val n = forArtist?.trim().orEmpty()
+        artistAlbums = if (kind != "album" || n.isEmpty()) emptyList() else runCatching {
+            val a = api.search(n).artists.firstOrNull { it.name.equals(n, ignoreCase = true) }
+            if (a == null) emptyList() else api.artistAlbums(a.id).map { it.title to n }
+        }.getOrDefault(emptyList())
+    }
+    LaunchedEffect(value, artistAlbums) {
         val q = value.trim()
+        if (q.length < 2 && artistAlbums.isNotEmpty()) {
+            sugg = artistAlbums.filter { q.isEmpty() || it.first.contains(q, ignoreCase = true) }.take(12)
+            return@LaunchedEffect
+        }
         if (q.length < 2 || q == picked) { sugg = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(250)
         sugg = runCatching {
