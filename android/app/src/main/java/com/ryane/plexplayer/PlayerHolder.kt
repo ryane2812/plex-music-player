@@ -45,6 +45,9 @@ class PlayerHolder(private val ctx: Context) {
     val current: Track? get() = queue.getOrNull(index)
 
     private var startedAt: String = Instant.now().toString()
+    private var errorItem: String? = null
+    private var errorRetried = false
+    private var errorSkips = 0
 
     private fun api() = ApiProvider.get(ctx)
 
@@ -126,7 +129,29 @@ class PlayerHolder(private val ctx: Context) {
                 }
             }
 
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // A song that will not load (bad file, an old Plex id after a move, Plex waking up) must not stop the queue:
+                // try it once more, then log the error and go on to the next song.
+                val i = exo.currentMediaItemIndex
+                val t = queue.getOrNull(i)
+                if (errorItem != t?.id) { errorItem = t?.id; errorRetried = false }
+                if (!errorRetried) {
+                    errorRetried = true
+                    exo.prepare(); exo.play()
+                    return
+                }
+                if (t != null && !previewing) {
+                    val started = startedAt
+                    scope.launch(Dispatchers.IO) { runCatching { api().postPlay(UUID.randomUUID().toString(), t, started, 0.0, false, errored = true) } }
+                }
+                errorSkips++
+                if (errorSkips <= 8 && exo.hasNextMediaItem()) {
+                    exo.seekToNextMediaItem(); exo.prepare(); exo.play()
+                }
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) errorSkips = 0
                 durationMs = exo.duration.coerceAtLeast(0)
                 if (state == Player.STATE_ENDED) {
                     queue.getOrNull(exo.currentMediaItemIndex)?.let { log(it, exo.duration, true) }

@@ -119,7 +119,8 @@ export function setVolume(v) { audio.volume = v; localStorage.setItem('pmp_vol',
 export const getVolume = () => audio.volume;
 export function pauseForPreview() { if (!audio.paused) audio.pause(); }
 
-audio.addEventListener('playing', () => { playStart = performance.now(); state.playing = true; emit('state'); });
+let errorSkips = 0;
+audio.addEventListener('playing', () => { errorSkips = 0; playStart = performance.now(); state.playing = true; emit('state'); });
 audio.addEventListener('pause', () => { flushListened(); playStart = null; state.playing = false; save(); emit('state'); });
 audio.addEventListener('ended', () => { finishItem('finished'); playStart = null; next(); });
 audio.addEventListener('timeupdate', () => emit('time'));
@@ -136,6 +137,8 @@ audio.addEventListener('error', () => {
   }
   if (t && audio.error) api.logPlay({ client_id: uuid(), track_id: t.id, album_id: t.album_id || null, artist_id: t.artist_id || null,
     started_at: startedAt, listened_s: 0, length_s: t.duration_s || 0, end_reason: 'error', source: 'web' }).catch(() => {});
+  // a song that will not load must not stop the queue: go on to the next one (but not forever)
+  if (t && audio.error && errorSkips < 8 && state.index + 1 < state.queue.length) { errorSkips++; next(); return; }
   emit('error');
 });
 

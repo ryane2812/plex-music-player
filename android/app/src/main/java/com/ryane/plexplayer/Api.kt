@@ -184,9 +184,9 @@ class Api(val base: String, val key: String) {
 
     suspend fun postPlay(
         clientId: String, track: Track, startedAt: String,
-        listenedS: Double, finished: Boolean,
+        listenedS: Double, finished: Boolean, errored: Boolean = false,
     ) {
-        val reason = if (finished) "finished" else "skipped"
+        val reason = if (errored) "error" else if (finished) "finished" else "skipped"
         val body = """{"client_id":"$clientId","track_id":"${track.id}","album_id":${q(track.album_id)},
             |"artist_id":${q(track.artist_id)},"started_at":"$startedAt","listened_s":$listenedS,
             |"length_s":${track.duration_s},"end_reason":"$reason","context":"user_collection","source":"phone"}"""
