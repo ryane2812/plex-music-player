@@ -18,6 +18,7 @@ let listened = 0;
 let playStart = null;
 let pendingSeek = 0;
 let loadedId = null;
+let retried = false;
 
 function flushListened() {
   if (playStart != null) { listened += (performance.now() - playStart) / 1000; playStart = performance.now(); }
@@ -43,6 +44,7 @@ function loadCurrent(autoplay) {
   startedAt = new Date().toISOString();
   listened = 0;
   playStart = null;
+  retried = false;
   audio.src = streamUrl(t.id);
   loadedId = t.id;
   if (autoplay) audio.play().catch(() => {});
@@ -117,6 +119,14 @@ audio.addEventListener('timeupdate', () => emit('time'));
 audio.addEventListener('loadedmetadata', () => { if (pendingSeek) { audio.currentTime = pendingSeek; pendingSeek = 0; } emit('time'); });
 audio.addEventListener('error', () => {
   const t = current();
+  if (t && !retried && audio.error) { // one quiet retry: the first request can fail while Plex wakes up
+    retried = true;
+    const at = audio.currentTime || 0;
+    audio.src = streamUrl(t.id) + '&r=1';
+    if (at > 1) pendingSeek = at;
+    audio.play().catch(() => {});
+    return;
+  }
   if (t && audio.error) api.logPlay({ client_id: crypto.randomUUID(), track_id: t.id, album_id: t.album_id || null, artist_id: t.artist_id || null,
     started_at: startedAt, listened_s: 0, length_s: t.duration_s || 0, end_reason: 'error', source: 'web' }).catch(() => {});
   emit('error');

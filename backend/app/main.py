@@ -1505,5 +1505,13 @@ def web_root():
     return RedirectResponse("/web/", status_code=307)
 
 
+class _FreshStatic(_StaticFiles):
+    """The web files are re-checked on every load, so a redeploy shows up without a hard refresh."""
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
 if os.path.isdir(_WEB_DIR):
-    app.mount("/web", _StaticFiles(directory=_WEB_DIR, html=True), name="web")
+    app.mount("/web", _FreshStatic(directory=_WEB_DIR, html=True), name="web")
