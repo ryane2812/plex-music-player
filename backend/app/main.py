@@ -248,6 +248,24 @@ def credits_rebuild():
     return {"started": True}
 
 
+@app.get("/library/letters", dependencies=[Depends(auth)])
+def library_letters(kind: str = "track"):
+    """Where each starting letter begins in the sorted list: [{letter, count, offset}]. Used by the A-Z rail."""
+    types = {"artist": 8, "album": 9, "track": 10}
+    if kind not in types:
+        raise HTTPException(400, "kind must be artist, album or track")
+    def go():
+        sec = plex.music()
+        root = plex.server().query(f"/library/sections/{sec.key}/firstCharacter?type={types[kind]}")
+        out, total = [], 0
+        for d in root:
+            n = int(d.attrib.get("size", 0))
+            out.append({"letter": (d.attrib.get("title") or d.attrib.get("key") or "#").upper(), "count": n, "offset": total})
+            total += n
+        return out
+    return _plex(lambda: plex.cached(("letters", kind), go, 3600))
+
+
 @app.get("/library/artists/{artist_id}/albums", dependencies=[Depends(auth)])
 def artist_albums(artist_id: str):
     return _plex(lambda: [plex.album_dict(a) for a in plex.server().fetchItem(int(artist_id)).albums()])
