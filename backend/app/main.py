@@ -1287,7 +1287,7 @@ def _rename_plan(scope: str, item_id: str):
     roots = _roots_with([(i["plex_path"], i["path"]) for i in infos])
     if not roots:
         raise HTTPException(409, "the music folder is not visible to the backend (check MUSIC_HOST_PATH)")
-    rows = _rename.plan_tracks(infos, [c for c, _ in roots]) + rows_missing
+    rows = _rename.plan_tracks(infos, [c for c, _ in roots], allow_unnumbered=(scope == "track")) + rows_missing
     by_id = {i["track_id"]: i for i in infos}
     for r in rows:
         r["plex_path"] = by_id.get(r["track_id"], {}).get("plex_path")
@@ -1355,7 +1355,7 @@ def edit_preview(b: EditBody):
         before = _tags.read_tags(path)
         merged = {**before, **row["after"]}
         plan = _rename.plan_tracks([{"track_id": b.track_id, "title": t.title, "path": path, "tags": merged}],
-                                   [c for c, _ in roots])[0]
+                                   [c for c, _ in roots], allow_unnumbered=True)[0]
         out["from"] = _rel(path, roots)
         out["move_status"] = plan["status"]
         pairs = dict(roots)

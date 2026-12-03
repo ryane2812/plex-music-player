@@ -63,3 +63,10 @@ def test_sidecar_and_prune(tmp_path):
     (src / "notes.pdf").unlink()
     rename.prune_empty([str(src)], str(tmp_path / "lib"))
     assert not src.exists() and (tmp_path / "lib").exists()
+
+
+def test_single_song_without_track_number_can_move():
+    r = rename.plan_tracks([trk(1, "Intro", None)], ROOT)[0]
+    assert r["status"] == "no track number"
+    r = rename.plan_tracks([trk(1, "Intro", None)], ROOT, allow_unnumbered=True)[0]
+    assert r["status"] == "ok" and r["new"].endswith("/Intro.mp3")

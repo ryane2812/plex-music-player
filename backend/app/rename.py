@@ -40,7 +40,7 @@ def artist_folder(tracks):
     return "Various Artists" if arts else None
 
 
-def plan_tracks(tracks, roots):
+def plan_tracks(tracks, roots, allow_unnumbered=False):
     """What each song would be renamed to.
 
     tracks: dicts with track_id, title, path (inside this container) and tags
@@ -74,12 +74,16 @@ def plan_tracks(tracks, roots):
                 row["status"] = "no artist tag"
             elif not title:
                 row["status"] = "no title tag"
-            elif not number:
+            elif not number and not allow_unnumbered:
                 row["status"] = "no track number"
             else:
                 ext = os.path.splitext(t["path"])[1].lower()
-                prefix = f"{_num(tags.get('discnumber')) or 1}-{number:0{width}d}" if multi else f"{number:0{width}d}"
-                row["new"] = os.path.join(root, folder, album, f"{prefix} - {title}{ext}")
+                if not number:
+                    name = f"{title}{ext}"
+                else:
+                    prefix = f"{_num(tags.get('discnumber')) or 1}-{number:0{width}d}" if multi else f"{number:0{width}d}"
+                    name = f"{prefix} - {title}{ext}"
+                row["new"] = os.path.join(root, folder, album, name)
     seen = Counter(r["new"] for r in out if r["new"])
     for r in out:
         if r["status"] != "ok":
