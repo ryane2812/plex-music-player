@@ -134,3 +134,4 @@ canvas.trim { width: 100%; height: 200px; background: var(--surface); border-rad
   .playerbar { grid-template-columns: 1fr; }
   .pb-right { display: none; }
 }
+table.tracks tr.clickable { cursor: pointer; }

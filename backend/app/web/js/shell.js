@@ -1,6 +1,6 @@
 // The frame around every screen: sidebar, player bar and queue.
-import { api, artUrl, clearKey } from './api.js';
-import { h, fmtTime, openMenu, debounce } from './ui.js';
+import { api, artUrl, clearKey, streamUrl } from './api.js';
+import { h, fmtTime, openMenu, debounce, toast } from './ui.js';
 import * as P from './player.js';
 import { go, artImg, trackMenu } from './components.js';
 
@@ -139,3 +139,15 @@ function renderQueue(panel) {
   const cur = panel.querySelector('.cur');
   if (cur) cur.scrollIntoView({ block: 'nearest' });
 }
+
+// If a song will not play, say why instead of failing silently.
+P.on('error', async () => {
+  const t = P.current();
+  if (!t) return;
+  let why = '';
+  try {
+    const r = await fetch(streamUrl(t.id), { headers: { Range: 'bytes=0-0' } });
+    if (!r.ok) why = ' (' + ((await r.json().catch(() => ({}))).detail || r.status) + ')';
+  } catch (e) { why = ' (cannot reach the server)'; }
+  toast(`Could not play "${t.title}"${why}`, 'error');
+});

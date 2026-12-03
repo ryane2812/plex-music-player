@@ -26,7 +26,7 @@ async function call(method, path, body, raw) {
 const get = (p) => call('GET', p);
 const post = (p, b) => call('POST', p, b === undefined ? {} : b);
 
-export const streamUrl = (id) => `/stream/${id}?key=${enc(getKey())}`;
+export const streamUrl = (id) => `/play/${id}?key=${enc(getKey())}`;
 export const artUrl = (thumb, size = 300) => (thumb ? `/art?path=${enc(thumb)}&size=${size}&key=${enc(getKey())}` : null);
 
 const cache = new Map();

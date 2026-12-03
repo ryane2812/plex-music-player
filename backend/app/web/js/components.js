@@ -119,7 +119,7 @@ export function shuffle(list) {
 export function trackTable(tracks, { source = '', art = false, album = true, afterChange } = {}) {
   P.ensureRanks(tracks.slice(0, 300).map((t) => t.id));
   const rows = tracks.map((t, i) => {
-    const tr = h('tr', { ondblclick: () => P.playQueue(tracks, i, source) },
+    const tr = h('tr', { class: 'clickable', onclick: (e) => { if (e.target.closest('a,button,input')) return; P.playQueue(tracks, i, source); } },
       h('td', { class: 'num' }, t.number || i + 1),
       art ? h('td', null, artImg(t.thumb, 80, '')) : null,
       h('td', null, h('div', { class: 'ellipsis' }, t.title), h('div', { class: 'muted small ellipsis' },

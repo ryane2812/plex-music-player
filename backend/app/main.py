@@ -309,6 +309,29 @@ def stream(track_id: str):
     return RedirectResponse(url, status_code=307)
 
 
+@app.get("/play/{track_id}", dependencies=[Depends(auth_or_query)])
+def play_proxy(track_id: str, request: Request):
+    """The song itself, relayed through this server (with Range support so seeking works).
+    The web app uses this so the computer only has to reach Prex, never Plex directly."""
+    import requests as _requests
+    from starlette.background import BackgroundTask
+    from starlette.responses import StreamingResponse
+    url = _plex(lambda: plex.stream_url(track_id))
+    fwd = {"Range": request.headers["range"]} if request.headers.get("range") else {}
+    try:
+        r = _requests.get(url, headers=fwd, stream=True, timeout=(5, 60))
+    except Exception as e:
+        raise HTTPException(502, f"could not reach Plex: {e}")
+    if r.status_code >= 400:
+        r.close()
+        raise HTTPException(502, f"Plex answered {r.status_code}")
+    headers = {k: r.headers[k] for k in ("Content-Type", "Content-Length", "Content-Range") if k in r.headers}
+    headers["Accept-Ranges"] = "bytes"
+    headers["Content-Encoding"] = "identity"  # keep the gzip middleware away from audio
+    return StreamingResponse(r.iter_content(65536), status_code=r.status_code, headers=headers,
+                             background=BackgroundTask(r.close))
+
+
 @app.get("/art", dependencies=[Depends(auth_or_query)])
 def art(path: str, size: int = 300):
     data, media_type = _plex(lambda: plex.art_bytes(path, min(max(size, 32), 1200)))
