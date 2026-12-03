@@ -379,9 +379,9 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
             var saving by remember { mutableStateOf(false) }
             var result by remember { mutableStateOf<String?>(null) }
             var undo by remember { mutableStateOf<Pair<String?, String?>?>(null) }
-            var preview by remember { mutableStateOf<EditPreview?>(null) }
+            var preview by remember { mutableStateOf<TrackEditPreview?>(null) }
             var curId by remember { mutableStateOf(track.id) }
-            fun body() = EditBody(track.id, artist.ifBlank { null }, albumArtist.ifBlank { null }, album.ifBlank { null },
+            fun body() = TrackEditBody(track.id, artist.ifBlank { null }, albumArtist.ifBlank { null }, album.ifBlank { null },
                 title.ifBlank { null }, num.toIntOrNull(), disc.toIntOrNull(), move, backedUp)
             LaunchedEffect(title, artist, albumArtist, album, num, disc, move) {
                 kotlinx.coroutines.delay(400)

@@ -181,6 +181,22 @@ def list_tracks(offset: int = 0, limit: int = 200):
     return _plex(lambda: plex.page("track", offset, limit))
 
 
+@app.get("/library/random", dependencies=[Depends(auth)])
+def random_tracks(limit: int = 300):
+    """A random slice of the whole library, for the Shuffle library tile."""
+    limit = max(1, min(limit, 1000))
+    def go():
+        try:
+            tracks = plex.music().searchTracks(sort="random", maxresults=limit)
+        except Exception:
+            import random as _random
+            tracks = plex.music().searchTracks()
+            _random.shuffle(tracks)
+            tracks = tracks[:limit]
+        return [plex.track_dict(t) for t in tracks]
+    return _plex(go)
+
+
 @app.get("/library/artists/{artist_id}/albums", dependencies=[Depends(auth)])
 def artist_albums(artist_id: str):
     return _plex(lambda: [plex.album_dict(a) for a in plex.server().fetchItem(int(artist_id)).albums()])

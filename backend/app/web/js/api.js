@@ -52,6 +52,7 @@ export const api = {
   status: () => get('/plex/status'),
   artists: () => cached('artists', 600000, () => allPages('/library/artists')),
   albums: () => cached('albums', 600000, () => allPages('/library/albums')),
+  randomTracks: (n = 300) => get(`/library/random?limit=${n}`),
   tracksPage: (offset, limit = 200) => get(`/library/tracks?offset=${offset}&limit=${limit}`),
   playlists: () => cached('playlists', 120000, () => get('/library/playlists')),
   playlistTracks: (id) => get(`/library/playlists/${id}/tracks`),

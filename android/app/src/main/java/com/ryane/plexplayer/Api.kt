@@ -130,6 +130,8 @@ class Api(val base: String, val key: String) {
         return refresh()
     }
 
+    suspend fun randomTracks(limit: Int = 300): List<Track> =
+        json.decodeFromString(call("GET", "/library/random?limit=$limit"))
     suspend fun tracksPage(offset: Int, limit: Int = 200): List<Track> =
         json.decodeFromString(call("GET", "/library/tracks?offset=$offset&limit=$limit"))
 
@@ -196,10 +198,10 @@ class Api(val base: String, val key: String) {
     suspend fun trackTags(id: String): TrackTags = json.decodeFromString(call("GET", "/tags/track/$id"))
     suspend fun applyTags(changes: List<Change>, backedUp: Boolean): ApplyResult =
         json.decodeFromString(call("POST", "/tags/apply", json.encodeToString(ApplyBody.serializer(), ApplyBody(changes, backedUp))))
-    suspend fun editPreview(b: EditBody): EditPreview =
-        json.decodeFromString(call("POST", "/edit/preview", json.encodeToString(EditBody.serializer(), b)))
-    suspend fun editApply(b: EditBody): EditResult =
-        json.decodeFromString(call("POST", "/edit/apply", json.encodeToString(EditBody.serializer(), b)))
+    suspend fun editPreview(b: TrackEditBody): TrackEditPreview =
+        json.decodeFromString(call("POST", "/edit/preview", json.encodeToString(TrackEditBody.serializer(), b)))
+    suspend fun editApply(b: TrackEditBody): TrackEditResult =
+        json.decodeFromString(call("POST", "/edit/apply", json.encodeToString(TrackEditBody.serializer(), b)))
     suspend fun editUndo(tagBatch: String?, renameBatch: String?) {
         val q = listOfNotNull(tagBatch?.let { "tag_batch=$it" }, renameBatch?.let { "rename_batch=$it" }).joinToString("&")
         call("POST", "/edit/undo?$q")
@@ -301,17 +303,17 @@ data class Change(
 )
 
 @Serializable
-data class EditBody(
+data class TrackEditBody(
     val track_id: String, val artist: String? = null, val albumartist: String? = null, val album: String? = null,
     val title: String? = null, val tracknumber: Int? = null, val discnumber: Int? = null,
     val move: Boolean = true, val confirm_backup: Boolean = false,
 )
 
 @Serializable
-data class EditPreview(val status: String = "", val from: String? = null, val to: String? = null, val move_status: String? = null)
+data class TrackEditPreview(val status: String = "", val from: String? = null, val to: String? = null, val move_status: String? = null)
 
 @Serializable
-data class EditResult(
+data class TrackEditResult(
     val tag_batch: String? = null, val rename_batch: String? = null, val written: Int = 0, val moved: Int = 0,
     val track_id: String = "", val settled: Boolean = true, val to: String? = null, val errors: List<JsonObject> = emptyList(),
 )

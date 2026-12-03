@@ -1,13 +1,14 @@
 import { api } from '../api.js';
-import { h } from '../ui.js';
+import { h, toast } from '../ui.js';
 import { tile, collage, albumMenu, artImg } from '../components.js';
 import * as P from '../player.js';
 
 export default async function () {
   const root = h('div');
   root.append(h('h2', null, 'Home'));
-  const mixBox = h('div'); const recentBox = h('div'); const playedBox = h('div');
-  root.append(mixBox, playedBox, recentBox);
+  const mixBox = h('div');
+  const shuf = h('div', { class: 'grid' }, tile({ art: h('div', { class: 'ph', style: { fontSize: '56px', display: 'grid', placeItems: 'center' } }, '⇄'), title: 'Shuffle library', sub: 'A random mix of everything', onPlay: async () => { try { P.playQueue(await api.randomTracks(), 0, 'Shuffle library'); } catch (e) { toast(e.message, 'error'); } } })); const recentBox = h('div'); const playedBox = h('div');
+  root.append(mixBox, h('h3', null, 'Shuffle'), shuf, playedBox, recentBox);
 
   api.mixLatest().then((r) => {
     if (!r.mix) return;

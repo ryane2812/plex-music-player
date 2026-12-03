@@ -122,6 +122,26 @@ fun HomeScreen(
             }
         }
         item {
+            var shuffling by remember { mutableStateOf(false) }
+            Box(
+                Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(96.dp)
+                    .clip(RoundedCornerShape(22.dp)).background(cs.surface).border(1.dp, cs.outlineVariant, RoundedCornerShape(22.dp))
+                    .clickable(enabled = !shuffling) {
+                        shuffling = true
+                        scope.launch {
+                            runCatching { api.randomTracks() }.onSuccess { if (it.isNotEmpty()) player.playQueue(it, 0, "Shuffle library") }
+                            shuffling = false
+                        }
+                    }.padding(18.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Column {
+                    Text("Shuffle library", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(if (shuffling) "Picking songs…" else "A random mix of everything you own", fontSize = 13.sp, color = cs.onSurfaceVariant)
+                }
+            }
+        }
+        item {
             val lr = mixResp?.last_run
             if (lr != null && !lr.ok && mixResp?.generating != true) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
