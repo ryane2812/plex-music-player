@@ -46,7 +46,7 @@ export default async function ({ params: [id] }) {
       if (!a && n.length >= 2) a = (await api.search(n)).artists.find((x) => x.name.toLowerCase() === n.toLowerCase());
       if (!a) return;
       artistAlbums = await api.artistAlbums(a.id);
-      dlAlbum.replaceChildren(...artistAlbums.map((x) => h('option', { value: x.title }, n)));
+      dlAlbum.replaceChildren(...artistAlbums.map((x) => h('option', { value: x.title })));
     } catch { /* optional */ }
   }
   const loadArtistAlbumsSoon = debounce(loadArtistAlbums, 400);
@@ -55,7 +55,7 @@ export default async function ({ params: [id] }) {
     try {
       const r = await api.search(q.trim());
       if (kind === 'artist') { artists = r.artists; dlArtist.replaceChildren(...r.artists.map((a) => h('option', { value: a.name }))); }
-      else { albums = r.albums; dlAlbum.replaceChildren(...r.albums.map((a) => h('option', { value: a.title }, a.artist))); }
+      else { albums = r.albums; dlAlbum.replaceChildren(...r.albums.map((a) => h('option', { value: a.title }))); }
     } catch { /* suggestions are optional */ }
   }, 200);
   iAA.addEventListener('input', () => { suggest('artist', iAA.value); loadArtistAlbumsSoon(iAA.value); });
