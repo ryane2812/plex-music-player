@@ -88,22 +88,42 @@ fun HomeScreen(
                 else -> "${mix.tracks.size} tracks · ${styleName(mix.style)}" +
                     (if (mix.source == "fallback") (if (mix.note?.contains("ranked picks") == true) " · best-ranked songs (model failed)" else " · reused from yesterday") else "") + " · ${mix.day}"
             }
+            var shuffling by remember { mutableStateOf(false) }
+            Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(184.dp)
-                    .clip(RoundedCornerShape(22.dp)).background(cs.primary).clickable(enabled = mix != null, onClick = onOpenMix).padding(18.dp),
+                Modifier.weight(0.8f).height(184.dp).clip(RoundedCornerShape(22.dp)).background(cs.surface)
+                    .border(1.dp, cs.outlineVariant, RoundedCornerShape(22.dp))
+                    .clickable(enabled = !shuffling) {
+                        shuffling = true
+                        scope.launch {
+                            runCatching { api.randomTracks() }.onSuccess { if (it.isNotEmpty()) player.playQueue(it, 0, "Shuffle library") }
+                            shuffling = false
+                        }
+                    }.padding(16.dp),
             ) {
-                if (mix != null && mix.tracks.isNotEmpty()) {
-                    Box(Modifier.align(Alignment.CenterEnd)) { Collage(mix.tracks.map { it.thumb }, 104.dp, 12.dp) }
+                Column(Modifier.align(Alignment.TopStart)) {
+                    Text("EVERYTHING", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant)
+                    Text("Shuffle library", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(if (shuffling) "Picking songs…" else "A random mix of all your music", fontSize = 12.sp, color = cs.onSurfaceVariant)
                 }
-                Column(Modifier.align(Alignment.TopStart).fillMaxWidth(0.62f)) {
+                Box(
+                    Modifier.align(Alignment.BottomStart).size(56.dp).clip(RoundedCornerShape(28.dp)).background(cs.primary),
+                    contentAlignment = Alignment.Center,
+                ) { Text("⇄", color = ink, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+            }
+            Box(
+                Modifier.weight(1.2f).height(184.dp)
+                    .clip(RoundedCornerShape(22.dp)).background(cs.primary).clickable(enabled = mix != null, onClick = onOpenMix).padding(16.dp),
+            ) {
+                Column(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
                     Text("MADE FOR YOU", color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Daily Mix", color = ink, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                    Text("Daily Mix", color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Text(subtitle, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
                 val playable = mix != null && mix.tracks.isNotEmpty()
                 Row(Modifier.align(Alignment.BottomStart), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(56.dp).alpha(if (playable) 1f else 0.45f).clip(RoundedCornerShape(28.dp)).background(ink)
+                        Modifier.size(48.dp).alpha(if (playable) 1f else 0.45f).clip(RoundedCornerShape(28.dp)).background(ink)
                             .clickable(enabled = playable) { mix?.let { player.playQueue(it.tracks, 0, "Daily Mix") } },
                         contentAlignment = Alignment.Center,
                     ) { Text("▶\uFE0E", color = cs.primary, fontSize = 22.sp) }
@@ -115,30 +135,11 @@ fun HomeScreen(
                                 if (playable) mix?.let { player.playQueue(it.tracks.shuffled(), 0, "Daily Mix") }
                                 else scope.launch { runCatching { api.mixGenerate() }; reloadTick++ }
                             }
-                            .padding(horizontal = 18.dp),
+                            .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(if (playable) "Shuffle" else "Generate now", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
-        }
-        item {
-            var shuffling by remember { mutableStateOf(false) }
-            Box(
-                Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(96.dp)
-                    .clip(RoundedCornerShape(22.dp)).background(cs.surface).border(1.dp, cs.outlineVariant, RoundedCornerShape(22.dp))
-                    .clickable(enabled = !shuffling) {
-                        shuffling = true
-                        scope.launch {
-                            runCatching { api.randomTracks() }.onSuccess { if (it.isNotEmpty()) player.playQueue(it, 0, "Shuffle library") }
-                            shuffling = false
-                        }
-                    }.padding(18.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Column {
-                    Text("Shuffle library", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text(if (shuffling) "Picking songs…" else "A random mix of everything you own", fontSize = 13.sp, color = cs.onSurfaceVariant)
-                }
             }
         }
         item {

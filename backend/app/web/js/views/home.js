@@ -6,15 +6,15 @@ import * as P from '../player.js';
 export default async function () {
   const root = h('div');
   root.append(h('h2', null, 'Home'));
-  const mixBox = h('div');
-  const shuf = h('div', { class: 'grid' }, tile({ art: h('div', { class: 'ph', style: { fontSize: '56px', display: 'grid', placeItems: 'center' } }, '⇄'), title: 'Shuffle library', sub: 'A random mix of everything', onPlay: async () => { try { P.playQueue(await api.randomTracks(), 0, 'Shuffle library'); } catch (e) { toast(e.message, 'error'); } } })); const recentBox = h('div'); const playedBox = h('div');
-  root.append(mixBox, h('h3', null, 'Shuffle'), shuf, playedBox, recentBox);
+  const mixBox = h('div', { class: 'grid' });
+  const shuf = (tile({ art: h('div', { class: 'ph', style: { fontSize: '56px', display: 'grid', placeItems: 'center' } }, '⇄'), title: 'Shuffle library', sub: 'A random mix of everything', onPlay: async () => { try { P.playQueue(await api.randomTracks(), 0, 'Shuffle library'); } catch (e) { toast(e.message, 'error'); } } })); const recentBox = h('div'); const playedBox = h('div');
+  const top = h('div', { class: 'grid' }, shuf, mixBox);
+  root.append(top, playedBox, recentBox);
 
   api.mixLatest().then((r) => {
     if (!r.mix) return;
     const m = r.mix;
-    mixBox.append(h('h3', null, 'Daily Mix'), h('div', { class: 'grid' },
-      tile({ art: collage(m.tracks.map((t) => t.thumb)), title: 'Daily Mix', sub: `${m.tracks.length} songs · ${m.style}`, href: '#/mix' })));
+    mixBox.replaceWith(tile({ art: collage(m.tracks.map((t) => t.thumb)), title: 'Daily Mix', sub: `${m.tracks.length} songs · ${m.style}`, href: '#/mix' }));
   }).catch(() => {});
 
   if (P.state.recent.length) {
