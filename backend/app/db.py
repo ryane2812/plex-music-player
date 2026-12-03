@@ -86,7 +86,8 @@ CREATE TABLE IF NOT EXISTS rename_moves (
     old_path TEXT NOT NULL, new_path TEXT NOT NULL,
     old_plex_path TEXT, new_plex_path TEXT,
     album_title TEXT,
-    undone_at TEXT
+    undone_at TEXT,
+    purged_at TEXT                    -- when the stale Plex entry for the old file was removed
 );
 CREATE TABLE IF NOT EXISTS check_tracks (
     track_id TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, number INTEGER, duration_ms INTEGER,
@@ -135,6 +136,10 @@ def connect() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    try:
+        conn.execute("ALTER TABLE rename_moves ADD COLUMN purged_at TEXT")
+    except sqlite3.OperationalError:
+        pass  # already there
     return conn
 
 

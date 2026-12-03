@@ -61,7 +61,7 @@ document.addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 /** items: [{label, run, danger}] or '-' for a divider. */
-export function openMenu(x, y, items) {
+export function openMenu(x, y, items, above = false) {
   closeMenu();
   const m = h('div', { class: 'menu', onclick: (e) => e.stopPropagation() },
     items.map((it) => it === '-' ? h('hr') :
@@ -69,7 +69,8 @@ export function openMenu(x, y, items) {
   document.body.append(m);
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
-  m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+  const top = above ? y - r.height : y;
+  m.style.top = Math.max(8, Math.min(top, innerHeight - r.height - 8)) + 'px';
   openMenuEl = m;
 }
 

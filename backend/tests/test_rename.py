@@ -70,3 +70,10 @@ def test_single_song_without_track_number_can_move():
     assert r["status"] == "no track number"
     r = rename.plan_tracks([trk(1, "Intro", None)], ROOT, allow_unnumbered=True)[0]
     assert r["status"] == "ok" and r["new"].endswith("/Intro.mp3")
+
+
+def test_purge_keeps_songs_that_still_exist(tmp_path):
+    import app.main as m
+    old = tmp_path / "old.mp3"; old.write_text("x")
+    new = tmp_path / "new.mp3"; new.write_text("x")
+    assert m._drop_old_entry("5", str(old), str(new), "/p/old.mp3", "/p/new.mp3") is False  # old file still there

@@ -1478,6 +1478,48 @@ def rename_apply(b: RenameBody):
         _rename_lock.release()
 
 
+def _drop_old_entry(old_id: str, old_path: str, new_path: str, old_plex_path: str, new_plex_path: str) -> bool:
+    """After a move Plex keeps the old song listed as unavailable. Remove that old entry, but only when the old file is
+    really gone from disk and the new file is there, so a song that still exists is never touched."""
+    try:
+        if not old_id or os.path.exists(old_path) or not os.path.exists(new_path) or old_plex_path == new_plex_path:
+            return False
+        srv = plex.server()
+        try:
+            it = srv.fetchItem(int(old_id))
+        except Exception:
+            return True  # already gone from Plex
+        if it.media[0].parts[0].file != old_plex_path:
+            return False  # that id now belongs to something else
+        srv.query(f"/library/metadata/{int(old_id)}", method=srv._session.delete)
+        plex._cache.clear()
+        return True
+    except Exception:
+        return False
+
+
+def _purge_old(batch: str | None = None) -> int:
+    """Drop the stale Plex entries left behind by moved files (all batches, or one). Returns how many were removed."""
+    conn = db.connect()
+    q = "SELECT * FROM rename_moves WHERE kind='track' AND undone_at IS NULL AND track_id != cur_id AND purged_at IS NULL"
+    args = ()
+    if batch:
+        q += " AND batch_id=?"
+        args = (batch,)
+    n = 0
+    for r in conn.execute(q, args).fetchall():
+        if _drop_old_entry(r["track_id"], r["old_path"], r["new_path"], r["old_plex_path"], r["new_plex_path"]):
+            conn.execute("UPDATE rename_moves SET purged_at=? WHERE id=?", (now(), r["id"]))
+            conn.commit()
+            n += 1
+    return n
+
+
+@app.post("/rename/purge_old", dependencies=[Depends(auth)])
+def rename_purge_old():
+    return {"removed": _purge_old()}
+
+
 def _remap_batch(batch: str, target: str):
     """Point the play history at the songs' current Plex ids (Plex gives moved files new ids). Returns (done, total)."""
     conn = db.connect()
@@ -1526,6 +1568,8 @@ def _remap_loop(batch: str, target: str):
         time.sleep(30)
         try:
             done, total = _remap_batch(batch, target)
+            if target == "new":
+                _purge_old(batch)
             if done >= total:
                 return
         except Exception:

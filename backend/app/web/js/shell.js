@@ -56,7 +56,7 @@ function buildPlayerBar() {
   left.addEventListener('contextmenu', (e) => { const t = P.current(); if (t) { e.preventDefault(); trackMenu(t, e.clientX, e.clientY); } });
 
   const playBtn = h('button', { class: 'play', onclick: P.toggle, title: 'Play / pause (space)' }, '▶');
-  const more = h('button', { class: 'icon', title: 'More', onclick: (e) => { const t = P.current(); if (t) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left, r.top - 330); } } }, '⋮');
+  const more = h('button', { class: 'icon', title: 'More', onclick: (e) => { e.stopPropagation(); const t = P.current(); if (t) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 200, r.top - 8, undefined, true); } } }, '⋮');
   const controls = h('div', { class: 'controls' },
     h('button', { class: 'icon', onclick: P.previous, title: 'Previous (p)' }, '⏮'), playBtn, h('button', { class: 'icon', onclick: P.next, title: 'Next (n)' }, '⏭'));
 

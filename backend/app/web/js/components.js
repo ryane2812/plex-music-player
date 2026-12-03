@@ -54,7 +54,7 @@ export async function artistTracks(artistId) {
   return out;
 }
 
-export function trackMenu(t, x, y, afterChange) {
+export function trackMenu(t, x, y, afterChange, above = false) {
   const m = P.state.ranks.get(t.id)?.manual;
   const items = [
     { label: '▶  Play now', run: () => P.playQueue([t], 0, 'Song') },
@@ -77,7 +77,7 @@ export function trackMenu(t, x, y, afterChange) {
       if (!(await confirmDialog('Move to trash', `Move "${t.title}" to the cleanup trash? You can restore it from the trash.`, 'Move to trash'))) return;
       try { const r = await api.deleteFiles([t.id]); toast(`Moved ${r.moved} file(s) to the trash. Plex is rescanning.`); afterChange?.(); } catch (e) { toast(e.message, 'error'); }
     } });
-  openMenu(x, y, items);
+  openMenu(x, y, items, above);
 }
 async function flag(t, f) {
   try { await api.setFlag(t.id, f); toast('Flagged'); } catch (e) { toast(e.message, 'error'); }
