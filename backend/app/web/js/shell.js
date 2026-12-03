@@ -66,8 +66,8 @@ function buildPlayerBar() {
   const seek = h('div', { class: 'seek' }, tcur, wave, tend);
   const center = h('div', { class: 'pb-center' }, controls, seek);
 
-  const like = h('button', { class: 'icon', title: 'Really like', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'like'); } }, '♥');
-  const never = h('button', { class: 'icon', title: 'Never again', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'never'); } }, '🚫');
+  const like = h('button', { class: 'icon', title: 'Really like', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'like').then(() => toast(P.state.ranks.get(t.id)?.manual === 'like' ? 'Marked: really like' : 'Like removed')); } }, '♡');
+  const never = h('button', { class: 'icon', title: 'Never again', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'never').then(() => toast(P.state.ranks.get(t.id)?.manual === 'never' ? 'Marked: never again' : 'Never again removed')); } }, '🚫');
   const qbtn = h('button', { class: 'icon', title: 'Queue', onclick: () => window.__toggleQueue?.() }, '☰');
   const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: P.getVolume() });
   vol.addEventListener('input', () => P.setVolume(Number(vol.value)));
@@ -119,6 +119,16 @@ function buildPlayerBar() {
     }
     draw();
   };
+  // the heart and the cross light up when set, so you can see they registered
+  const paintLike = () => {
+    const t = P.current(), m = t ? P.state.ranks.get(t.id)?.manual : null;
+    like.textContent = m === 'like' ? '♥' : '♡';
+    like.classList.toggle('on-like', m === 'like');
+    like.title = m === 'like' ? 'Really liked (click to remove)' : 'Really like';
+    never.classList.toggle('on-never', m === 'never');
+    never.title = m === 'never' ? 'Never again is on (click to remove)' : 'Never again';
+  };
+  P.on('ranks', paintLike); P.on('track', paintLike); paintLike();
   P.on('track', refresh);
   P.on('queue', refresh);
   P.on('state', () => { playBtn.textContent = P.state.playing ? '⏸' : '▶'; });
