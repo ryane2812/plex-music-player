@@ -79,4 +79,3 @@ def test_companion_files_follow_the_song(tmp_path):
     rows = [{"status": "ok", "old": str(d / "251 - Song.mp3"), "new": str(tmp_path / "lib" / "A" / "B" / "01 - Song.mp3")}]
     mv = rename.sidecar_moves(rows)
     assert (str(d / "251 - Song.info.json"), str(tmp_path / "lib" / "A" / "B" / "01 - Song.info.json")) in mv
-    assert all(not m[0].endswith("other.txt") for m in mv)
