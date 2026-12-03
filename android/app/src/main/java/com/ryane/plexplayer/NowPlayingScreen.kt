@@ -46,7 +46,13 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
     var dragging by remember { mutableStateOf<Float?>(null) }
 
     Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        TopBar("Now Playing", onBack)
+        val openMenu = LocalMenu.current
+        TopBar("Now Playing", onBack) {
+            androidx.compose.foundation.layout.Box(
+                Modifier.size(44.dp).clickable(enabled = t != null) { t?.let { openMenu(MenuTarget.TrackT(it)) } },
+                contentAlignment = Alignment.Center,
+            ) { Text("⋮", fontSize = 26.sp) }
+        }
         if (t == null) {
             Text("Nothing playing", color = cs.onSurfaceVariant, modifier = Modifier.padding(32.dp))
             return@Column

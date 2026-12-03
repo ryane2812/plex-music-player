@@ -46,19 +46,66 @@ class PlayerHolder(private val ctx: Context) {
 
     private fun api() = ApiProvider.get(ctx)
 
+    // What was playing is kept on the phone and restored on the next start. It is written only when the queue changes, the
+    // song changes or playback pauses, plus once a minute while playing, so it costs almost no battery.
+    private val statePrefs = ctx.getSharedPreferences("pmp_state", Context.MODE_PRIVATE)
+    private val stateJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val saver = object : Runnable {
+        override fun run() { saveProgress(); if (exo.isPlaying) handler.postDelayed(this, 60_000) }
+    }
+
+    private fun saveQueue() {
+        if (previewing || queue.isEmpty()) return
+        runCatching {
+            statePrefs.edit()
+                .putString("queue", stateJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(Track.serializer()), queue))
+                .putString("source", source).apply()
+        }
+    }
+
+    fun saveProgress() {
+        if (previewing || exo.mediaItemCount == 0) return
+        statePrefs.edit().putInt("index", exo.currentMediaItemIndex).putLong("pos", exo.currentPosition).apply()
+    }
+
+    /** Puts the last queue back, paused and not loaded, so nothing is downloaded until you press play. */
+    private fun restore() {
+        runCatching {
+            val s = statePrefs.getString("queue", null) ?: return
+            val tracks = stateJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Track.serializer()), s)
+            if (tracks.isEmpty()) return
+            val idx = statePrefs.getInt("index", 0).coerceIn(0, tracks.size - 1)
+            val pos = statePrefs.getLong("pos", 0L).coerceAtLeast(0)
+            source = statePrefs.getString("source", "") ?: ""
+            val a = api()
+            exo.setMediaItems(tracks.map { PlayerHub.trackItem(a, it) }, idx, pos)
+            queue = tracks
+            index = idx
+            positionMs = pos
+            durationMs = (tracks[idx].duration_s * 1000).toLong()
+        }
+    }
+
     private fun syncQueue() {
         val n = exo.mediaItemCount
         val items = (0 until n).map { exo.getMediaItemAt(it) }
-        if (items.map { it.mediaId } != queue.map { it.id }) queue = items.map { PlayerHub.trackOf(it) }
+        if (items.map { it.mediaId } != queue.map { it.id }) {
+            queue = items.map { PlayerHub.trackOf(it) }
+            saveQueue()
+        }
         index = exo.currentMediaItemIndex
     }
 
     init {
         syncQueue()
+        if (exo.mediaItemCount == 0) restore()
         isPlaying = exo.isPlaying
         exo.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 this@PlayerHolder.isPlaying = isPlaying
+                handler.removeCallbacks(saver)
+                if (isPlaying) handler.postDelayed(saver, 60_000) else saveProgress()
                 PlayerWidget.update(ctx)
             }
 
@@ -66,6 +113,7 @@ class PlayerHolder(private val ctx: Context) {
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 syncQueue()
+                saveProgress()
                 PlayerWidget.update(ctx)
                 durationMs = exo.duration.coerceAtLeast(0)
                 startedAt = Instant.now().toString()
@@ -113,6 +161,7 @@ class PlayerHolder(private val ctx: Context) {
     /** Shows new info (title, album, cover) for a song everywhere in the player, without interrupting playback. */
     fun updateTrack(nt: Track) {
         queue = queue.map { if (it.id == nt.id) nt else it }
+        saveQueue()
         if (previewing) return
         val a = api()
         for (i in 0 until exo.mediaItemCount) {
@@ -144,6 +193,7 @@ class PlayerHolder(private val ctx: Context) {
         exo.play()
         queue = tracks
         index = start
+        saveQueue()
         loadRanks(tracks.map { it.id }.take(100))
     }
 
@@ -166,7 +216,7 @@ class PlayerHolder(private val ctx: Context) {
 
     fun removeAt(i: Int) { if (i in 0 until exo.mediaItemCount) exo.removeMediaItem(i) }
     fun moveItem(from: Int, to: Int) { if (from in 0 until exo.mediaItemCount && to in 0 until exo.mediaItemCount) exo.moveMediaItem(from, to) }
-    fun jumpTo(i: Int) { if (i in 0 until exo.mediaItemCount) { exo.seekTo(i, 0); exo.play() } }
+    fun jumpTo(i: Int) { if (i in 0 until exo.mediaItemCount) { exo.seekTo(i, 0); if (exo.playbackState == Player.STATE_IDLE) exo.prepare(); exo.play() } }
 
     /** Plays only the given parts of a song, one after the other (to hear an edit before saving it). */
     fun previewRanges(track: Track, ranges: List<Pair<Double, Double>>, endS: Double) {
@@ -186,7 +236,10 @@ class PlayerHolder(private val ctx: Context) {
         exo.play()
     }
 
-    fun toggle() { if (exo.isPlaying) exo.pause() else exo.play() }
+    fun toggle() {
+        if (exo.isPlaying) exo.pause()
+        else { if (exo.playbackState == Player.STATE_IDLE) exo.prepare(); exo.play() }
+    }
     fun next() { exo.seekToNextMediaItem() }
     fun previous() { exo.seekToPreviousMediaItem() }
     fun seekTo(ms: Long) { exo.seekTo(ms) }

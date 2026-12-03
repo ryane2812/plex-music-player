@@ -8,6 +8,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -24,6 +25,10 @@ object PlayerHub {
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true,
             )
             .setHandleAudioBecomingNoisy(true)
+            // keeps the Wi-Fi and CPU awake while music plays, so the screen being off doesn't make the stream stall
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            // fills a bigger buffer in fewer bursts: fewer stalls on a slow or VPN link, and the radio wakes up less often
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 2_500, 5_000).build())
             .build().also { exo = it }
     }
 

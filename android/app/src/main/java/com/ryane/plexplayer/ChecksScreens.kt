@@ -256,3 +256,71 @@ private fun DupWave(item: CheckItem, maxDur: Double, cache: androidx.compose.run
         }
     }
 }
+
+private val FLAG_LABELS = mapOf("explicit" to "Needs explicit version", "removal" to "Remove", "broken" to "Broken file", "attention" to "Needs attention")
+
+/** Every song you marked from the long-press menu: needs explicit version, remove, broken file or needs attention. */
+@Composable
+fun FlagsScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
+    val api = LocalApi.current
+    val player = LocalPlayer.current
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var tick by remember { mutableStateOf(0) }
+    var items by remember { mutableStateOf<List<CheckItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("all") }
+    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    LaunchedEffect(tick) {
+        loading = true
+        runCatching { api.flagsDetail() }.onSuccess { items = it; error = "" }.onFailure { error = it.message ?: "failed" }
+        loading = false
+    }
+    Column(Modifier.fillMaxWidth()) {
+        TopBar("Flagged songs", onBack)
+        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((k, label) in listOf("all" to "All", "explicit" to "Explicit", "removal" to "Remove", "broken" to "Broken"))
+                PillChip(label, filter == k, Modifier.weight(1f)) { filter = k }
+        }
+        if (msg.isNotEmpty()) Text(msg, color = LocalAccentText.current, fontSize = 13.sp, modifier = Modifier.padding(16.dp, 8.dp))
+        if (error.isNotEmpty()) Text(error, color = cs.error, modifier = Modifier.padding(16.dp))
+        if (loading && items.isEmpty()) Text("Loading…", color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        val shown = if (filter == "all") items else items.filter { it.detail == filter }
+        LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!loading && shown.isEmpty()) item { Text("No flagged songs.", color = cs.onSurfaceVariant) }
+            items(shown, key = { it.id }) { it ->
+                Column(Modifier.fillMaxWidth().background(cs.surface, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Art(it.thumb, 48.dp, 8.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(it.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(listOfNotNull(it.artist, it.album).joinToString(" · "), fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                    Text(FLAG_LABELS[it.detail] ?: (it.detail ?: ""), fontSize = 12.sp, color = cs.primary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PillChip("Listen", false, Modifier.weight(1f)) { player.playQueue(listOf(it.toTrack()), 0, "Flagged") }
+                        PillChip("Edit tags", false, Modifier.weight(1f)) { onEditTags(it.toTrack()) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PillChip("Clear flag", false, Modifier.weight(1f)) { scope.launch { runCatching { api.clearFlag(it.id) }; tick++ } }
+                        PillChip("Delete", false, Modifier.weight(1f)) {
+                            confirm = "Move \"${it.title}\" to the cleanup trash? You can restore it from the trash." to {
+                                scope.launch {
+                                    msg = runCatching { api.deleteFiles(listOf(it.id)) }.map { r -> "Moved ${r.moved} file(s) to the trash. Plex is rescanning." }.getOrElse { e -> "Failed: ${e.message}" }
+                                    runCatching { api.clearFlag(it.id) }
+                                    tick++
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    confirm?.let { (text, action) ->
+        ConfirmDialog("Move to trash", text, "Move to trash", { confirm = null }) { confirm = null; action() }
+    }
+}

@@ -52,6 +52,7 @@ fun SettingsScreen(
     onCleanup: () -> Unit,
     onChecks: () -> Unit,
     onRename: () -> Unit,
+    onFlags: () -> Unit,
 ) {
     val api = LocalApi.current
     val cs = MaterialTheme.colorScheme
@@ -127,6 +128,18 @@ fun SettingsScreen(
             }
         }
 
+        SectionTitle("Playback")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            Text("If music stutters with the screen off, set this app to Unrestricted (or \"Not optimized\") in battery settings so Android doesn't throttle it.",
+                fontSize = 12.sp, color = cs.onSurfaceVariant)
+            PillChip("Open battery settings", false, Modifier.fillMaxWidth()) {
+                runCatching {
+                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }
+
         SectionTitle("Library cleanup")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Find artists with messy tags and fix them in the files.", fontSize = 12.sp, color = cs.onSurfaceVariant)
@@ -135,6 +148,8 @@ fun SettingsScreen(
             PillChip("Cleanup checks", false, Modifier.fillMaxWidth()) { onChecks() }
             Text("Rename files and folders to Artist/Album/01 - Title from the tags. Do this last.", fontSize = 12.sp, color = cs.onSurfaceVariant)
             PillChip("Rename files", false, Modifier.fillMaxWidth()) { onRename() }
+            Text("Songs you flagged: needs explicit version, remove, broken file.", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            PillChip("Flagged songs", false, Modifier.fillMaxWidth()) { onFlags() }
             var refreshMsg by remember { mutableStateOf("") }
             PillChip("Refresh library lists", false, Modifier.fillMaxWidth()) {
                 scope.launch {

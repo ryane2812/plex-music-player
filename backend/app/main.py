@@ -679,6 +679,24 @@ def clear_flag(track_id: str):
     return {"cleared": track_id}
 
 
+@app.get("/flags/detail", dependencies=[Depends(auth)])
+def flags_detail():
+    """Flagged songs with their title, artist and cover, newest first."""
+    rows = db.connect().execute("SELECT track_id, flag, updated_at FROM flags ORDER BY updated_at DESC LIMIT 300").fetchall()
+
+    def go():
+        out = []
+        for r in rows:
+            tid = r["track_id"]
+            try:
+                d = plex.cached(("flagtrack", tid), lambda tid=tid: plex.track_dict(plex.server().fetchItem(int(tid))), ttl=300)
+            except Exception:
+                d = {"id": tid, "title": "(not in Plex any more)", "artist": None, "album": None, "duration_s": 0.0}
+            out.append({**d, "detail": r["flag"], "updated_at": r["updated_at"]})
+        return out
+    return _plex(go)
+
+
 @app.get("/flags", dependencies=[Depends(auth)])
 def list_flags():
     return [dict(r) for r in db.connect().execute("SELECT track_id, flag, updated_at FROM flags ORDER BY updated_at DESC")]
