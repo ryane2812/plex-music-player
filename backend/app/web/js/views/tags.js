@@ -78,7 +78,7 @@ export default async function ({ params: [id] }) {
     try {
       const r = await api.editPreview(form());
       where.replaceChildren(
-        r.to ? h('div', null, h('div', { class: 'muted' }, 'The file moves from'), h('div', { class: 'mono' }, r.from), h('div', { class: 'muted' }, 'to'), h('div', { class: 'mono ok' }, r.to))
+        r.to ? h('div', null, h('div', { class: 'muted' }, 'New file location'), h('div', { class: 'mono ok', style: { wordBreak: 'break-all' } }, r.to_full || r.to), r.from_full && r.from_full !== (r.to_full || r.to) ? h('div', { class: 'muted small' }, 'now: ' + r.from_full) : null)
           : h('div', { class: 'muted' }, r.move_status && r.move_status !== 'ok' ? `The file stays where it is (${r.move_status}).` : 'The file stays where it is.'));
     } catch (e) { where.replaceChildren(h('div', { class: 'muted' }, 'Could not work out the new location: ' + e.message)); }
   }, 350);
@@ -86,12 +86,6 @@ export default async function ({ params: [id] }) {
   moveBox.addEventListener('change', refresh);
   refresh();
 
-  const fillSug = h('button', { class: 'btn' }, 'Use folder / file name suggestion');
-  fillSug.onclick = () => {
-    if (sug.title) iTitle.value = sug.title; if (sug.artist) iArtist.value = sug.artist;
-    if (sug.albumartist) iAA.value = sug.albumartist; if (sug.album) iAlbum.value = sug.album;
-    if (sug.tracknumber) iNum.value = sug.tracknumber; refresh();
-  };
   const save = h('button', { class: 'btn primary' }, 'Save');
   save.onclick = guard(save, async () => {
     if (!backup.checked) { toast('Tick the backup box first.', 'error'); return; }
@@ -109,8 +103,8 @@ export default async function ({ params: [id] }) {
   });
 
   root.append(dlArtist, dlAlbum, h('div', { class: 'stack' }, fAA, fAlbum, fTitle,
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, fNum), h('div', { class: 'grow' }, fDisc)), fArtist, Object.keys(sug).length ? fillSug : null),
-    h('label', { class: 'row' }, moveBox, 'Move the file to match (Artist / Album / 01 - Title)'), where,
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, fNum), h('div', { class: 'grow' }, fDisc)), fArtist),
+    where, h('label', { class: 'row' }, moveBox, 'Move the file to match (Artist / Album / 01 - Title)'),
     h('label', { class: 'row' }, backup, 'I have backed up my music folder'), save, result);
 
   // cover art

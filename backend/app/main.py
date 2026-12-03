@@ -1340,8 +1340,14 @@ def edit_preview(b: EditBody):
                                    [c for c, _ in roots])[0]
         out["from"] = _rel(path, roots)
         out["move_status"] = plan["status"]
+        pairs = dict(roots)
+        croot = next((c for c in pairs if path.startswith(c + "/")), None)
+        if croot:  # the same paths as Plex shows them, e.g. /media/Plex/Music/...
+            out["from_full"] = _rename.to_plex_path(path, croot, pairs[croot])
         if plan["new"]:
             out["to"] = _rel(plan["new"], roots)
+            if croot:
+                out["to_full"] = _rename.to_plex_path(plan["new"], croot, pairs[croot])
         return out
     return _plex(go)
 

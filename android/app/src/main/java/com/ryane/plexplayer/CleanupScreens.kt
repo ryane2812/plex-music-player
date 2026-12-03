@@ -399,23 +399,14 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
                     OutlinedTextField(disc, { disc = it.filter(Char::isDigit) }, label = { Text("Disc") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 SuggestField(artist, { artist = it }, "Artist", "artist")
-                if (t.suggested.isNotEmpty()) {
-                    PillChip("Use folder / file name suggestion", false, Modifier.fillMaxWidth()) {
-                        t.suggested.str("title")?.let { title = it }
-                        t.suggested.str("artist")?.let { artist = it }
-                        t.suggested.str("albumartist")?.let { albumArtist = it }
-                        t.suggested.str("album")?.let { album = it }
-                        t.suggested.str("tracknumber")?.let { num = it }
-                    }
+                preview?.let { p ->
+                    Text(
+                        if (p.to != null) "New file location:\n${p.to_full ?: p.to}" else "The file stays where it is" + (p.move_status?.takeIf { it != "ok" }?.let { " ($it)" } ?: "") + ".",
+                        fontSize = 12.sp, color = if (p.to != null) LocalAccentText.current else cs.onSurfaceVariant)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(move, { move = it })
                     Text("Move the file to match (Artist / Album / 01 - Title)", fontSize = 14.sp)
-                }
-                preview?.let { p ->
-                    Text(
-                        if (p.to != null) "Moves to:\n${p.to}" else "The file stays where it is" + (p.move_status?.takeIf { it != "ok" }?.let { " ($it)" } ?: "") + ".",
-                        fontSize = 12.sp, color = if (p.to != null) LocalAccentText.current else cs.onSurfaceVariant)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(backedUp, { backedUp = it })

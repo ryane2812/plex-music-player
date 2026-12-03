@@ -316,7 +316,10 @@ data class TrackEditBody(
 )
 
 @Serializable
-data class TrackEditPreview(val status: String = "", val from: String? = null, val to: String? = null, val move_status: String? = null)
+data class TrackEditPreview(
+    val status: String = "", val from: String? = null, val to: String? = null, val move_status: String? = null,
+    val from_full: String? = null, val to_full: String? = null,
+)
 
 @Serializable
 data class TrackEditResult(
