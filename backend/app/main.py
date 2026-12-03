@@ -1228,6 +1228,24 @@ def _library_roots():
     return out
 
 
+def _roots_with(items):
+    """Library roots, plus any worked out from songs we actually found: [(plex_path, container_path), ...].
+    If Plex says /media/Plex/Music/A/B.mp3 and the file is at /music/A/B.mp3, then /music is that library's root."""
+    roots = list(_library_roots())
+    have = {c for c, _ in roots}
+    locs = [l.rstrip("/") for l in plex.music().locations]
+    for pp, cp in items:
+        for loc in locs:
+            if pp.startswith(loc + "/"):
+                rel = pp[len(loc):]
+                if cp.endswith(rel):
+                    c = cp[: len(cp) - len(rel)].rstrip("/")
+                    if c and c not in have:
+                        have.add(c)
+                        roots.append((c, loc))
+    return roots
+
+
 def _tracks_for(scope: str, item_id: str):
     item = plex.server().fetchItem(int(item_id))
     if scope == "album":
@@ -1240,9 +1258,6 @@ def _tracks_for(scope: str, item_id: str):
 
 
 def _rename_plan(scope: str, item_id: str):
-    roots = _library_roots()
-    if not roots:
-        raise HTTPException(409, "the music folder is not visible to the backend (check MUSIC_HOST_PATH)")
     ptracks, name = _tracks_for(scope, item_id)
     infos, rows_missing = [], []
     for t in ptracks:
@@ -1269,6 +1284,9 @@ def _rename_plan(scope: str, item_id: str):
             continue
         infos.append({"track_id": str(t.ratingKey), "title": t.title, "path": path, "plex_path": plex_path,
                       "tags": tags, "album_title": t.parentTitle})
+    roots = _roots_with([(i["plex_path"], i["path"]) for i in infos])
+    if not roots:
+        raise HTTPException(409, "the music folder is not visible to the backend (check MUSIC_HOST_PATH)")
     rows = _rename.plan_tracks(infos, [c for c, _ in roots]) + rows_missing
     by_id = {i["track_id"]: i for i in infos}
     for r in rows:
@@ -1332,10 +1350,10 @@ def edit_preview(b: EditBody):
                "move_status": None}
         if row["status"] not in ("ok", "no change") or not path:
             return out
-        roots = _library_roots()
+        t, plex_path, _ = _track_file(b.track_id)
+        roots = _roots_with([(plex_path, path)])
         before = _tags.read_tags(path)
         merged = {**before, **row["after"]}
-        t, plex_path, _ = _track_file(b.track_id)
         plan = _rename.plan_tracks([{"track_id": b.track_id, "title": t.title, "path": path, "tags": merged}],
                                    [c for c, _ in roots])[0]
         out["from"] = _rel(path, roots)
@@ -1382,13 +1400,13 @@ def edit_apply(b: EditBody):
             continue
         if done >= total:
             break
-    row = conn.execute("SELECT cur_id, new_path FROM rename_moves WHERE batch_id=? AND kind='track'",
+    row = conn.execute("SELECT cur_id, new_path, new_plex_path FROM rename_moves WHERE batch_id=? AND kind='track'",
                        (out["rename_batch"],)).fetchone()
     if row:
+        plex_path_new = row["new_plex_path"]
         out["track_id"] = row["cur_id"]
         out["settled"] = row["cur_id"] != b.track_id
-        roots = _library_roots()
-        out["to"] = _rel(row["new_path"], roots)
+        out["to"] = _rel(row["new_path"], _roots_with([(plex_path_new, row["new_path"])] if plex_path_new else []))
     return out
 
 
@@ -1557,7 +1575,8 @@ def rename_undo(batch_id: str):
             errors.append({"file": os.path.basename(r["new_path"]), "error": str(e)})
 
     def go():
-        for c, _ in _library_roots():
+        pairs = [(r["new_plex_path"], r["new_path"]) for r in rows if r["kind"] == "track" and r["new_plex_path"]]
+        for c, _ in _roots_with(pairs):
             _rename.prune_empty([d for d in new_dirs if d.startswith(c + "/")], c)
     try:
         _plex(go)
