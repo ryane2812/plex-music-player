@@ -24,6 +24,7 @@ route('#/flags', () => import('./views/flags.js'));
 route('#/rename', () => import('./views/rename.js'));
 route('#/rename/:scope/:id', () => import('./views/rename.js'));
 route('#/trash', () => import('./views/trash.js'));
+route('#/leftovers', () => import('./views/leftovers.js'));
 route('#/changes', () => import('./views/changes.js'));
 route('#/trim/:id', () => import('./views/trim.js'));
 

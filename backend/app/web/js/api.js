@@ -85,6 +85,8 @@ export const api = {
   rescan: () => post('/plex/rescan'),
   deleteFiles: (ids) => post('/files/delete', { track_ids: ids, confirm: true }),
   trash: () => get('/files/trash'),
+  leftovers: () => get('/folders/leftovers'),
+  removeLeftovers: (paths) => post('/folders/leftovers/remove', { paths, confirm: true }),
   restore: (id) => post(`/files/restore/${id}`),
   emptyTrash: () => post('/files/trash/empty', { track_ids: [], confirm: true }),
   // tags and cover art

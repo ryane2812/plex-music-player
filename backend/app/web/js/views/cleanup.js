@@ -5,6 +5,7 @@ const CARDS = [
   ['#/checks', 'Checks', 'Find duplicates, files that will not play and songs with missing tags.'],
   ['#/flags', 'Flagged songs', 'Songs you marked: needs explicit version, remove, broken file.'],
   ['#/rename', 'Rename files', 'Rename files and folders to Artist/Album/01 - Title from the tags. Do this last.'],
+  ['#/leftovers', 'Leftover folders', 'Folders with no songs left in them, like what a move leaves behind.'],
   ['#/trash', 'Trash', 'Files you deleted. Restore them or erase them for good.'],
   ['#/changes', 'Changes and undo', 'Every tag, cover, trim and rename change, with undo.'],
 ];
