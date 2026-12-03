@@ -815,6 +815,7 @@ def list_flags():
 def clear_cache():
     """Forget cached library lists so the next load reads Plex again (use after a rescan finishes)."""
     plex._cache.clear()
+    _start_credits(force=True)  # new songs and edits also change who is credited on what
     return {"cleared": True}
 
 
