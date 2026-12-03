@@ -10,6 +10,8 @@
     <!-- The backend is reached over your LAN or Tailscale with plain http. -->
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="Prex"
         android:theme="@style/Theme.PlexPlayer"
         android:usesCleartextTraffic="true">
