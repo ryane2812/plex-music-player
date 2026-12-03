@@ -332,10 +332,11 @@ class TagChange(BaseModel):
     album: str | None = None
     title: str | None = None
     tracknumber: int | None = None
+    discnumber: int | None = None
 
     def wanted(self):
         d = {"artist": self.artist, "albumartist": self.albumartist, "album": self.album,
-             "title": self.title, "tracknumber": self.tracknumber}
+             "title": self.title, "tracknumber": self.tracknumber, "discnumber": self.discnumber}
         return {k: v for k, v in d.items() if v not in (None, "")}
 
 
@@ -370,7 +371,7 @@ def _plan(change: TagChange):
     want = change.wanted()
     def same(k, v):
         cur = str(before.get(k) or "")
-        if k == "tracknumber":
+        if k in ("tracknumber", "discnumber"):
             cur = cur.split("/")[0].strip()
         return cur == str(v)
     after = {k: v for k, v in want.items() if not same(k, v)}
@@ -1120,7 +1121,9 @@ def _tracks_for(scope: str, item_id: str):
         return item.tracks(), item.title
     if scope == "artist":
         return item.tracks(), item.title
-    raise HTTPException(400, "scope must be album or artist")
+    if scope == "track":
+        return [item], item.title
+    raise HTTPException(400, "scope must be album, artist or track")
 
 
 def _rename_plan(scope: str, item_id: str):
@@ -1186,6 +1189,99 @@ def rename_preview(b: RenameBody):
                 "sidecars": len(side),
                 "will_move": len([r for r in rows if r["status"] == "ok"])}
     return _plex(go)
+
+
+# ---- one-step edit: change the tags, move the file to where they say it belongs, keep the player pointing at it ----
+
+class EditBody(BaseModel):
+    track_id: str
+    artist: str | None = None
+    albumartist: str | None = None
+    album: str | None = None
+    title: str | None = None
+    tracknumber: int | None = None
+    discnumber: int | None = None
+    move: bool = True
+    confirm_backup: bool = False
+
+
+def _edit_change(b: EditBody) -> TagChange:
+    return TagChange(track_id=b.track_id, artist=b.artist, albumartist=b.albumartist, album=b.album,
+                     title=b.title, tracknumber=b.tracknumber, discnumber=b.discnumber)
+
+
+@app.post("/edit/preview", dependencies=[Depends(auth)])
+def edit_preview(b: EditBody):
+    """What this edit would change and where the file would end up. Writes nothing."""
+    def go():
+        row, path = _plan(_edit_change(b))
+        out = {"status": row["status"], "before": row["before"], "after": row["after"], "from": None, "to": None,
+               "move_status": None}
+        if row["status"] not in ("ok", "no change") or not path:
+            return out
+        roots = _library_roots()
+        before = _tags.read_tags(path)
+        merged = {**before, **row["after"]}
+        t, plex_path, _ = _track_file(b.track_id)
+        plan = _rename.plan_tracks([{"track_id": b.track_id, "title": t.title, "path": path, "tags": merged}],
+                                   [c for c, _ in roots])[0]
+        out["from"] = _rel(path, roots)
+        out["move_status"] = plan["status"]
+        if plan["new"]:
+            out["to"] = _rel(plan["new"], roots)
+        return out
+    return _plex(go)
+
+
+@app.post("/edit/apply", dependencies=[Depends(auth)])
+def edit_apply(b: EditBody):
+    """Write the tags, then (unless move is false) move the file to Artist/Album/NN - Title and re-link history."""
+    if not b.confirm_backup:
+        raise HTTPException(400, "confirm that the music folder is backed up first")
+    res = tags_apply(ApplyBody(changes=[_edit_change(b)], confirm_backup=True))
+    out = {"tag_batch": res["batch_id"], "written": res["written"], "errors": res["errors"], "rename_batch": None,
+           "moved": 0, "track_id": b.track_id, "settled": True, "to": None}
+    if res["errors"] or not b.move:
+        return out
+    try:
+        mv = rename_apply(RenameBody(scope="track", id=b.track_id, confirm_backup=True))
+    except HTTPException as e:
+        out["errors"].append({"track_id": b.track_id, "error": e.detail})
+        return out
+    out["errors"] += mv.get("errors", [])
+    out["rename_batch"], out["moved"] = mv.get("batch_id"), mv.get("moved", 0)
+    if not out["rename_batch"]:
+        return out
+    # Plex gives a moved file a new id. Wait a little for it so the player can switch over right away.
+    import time
+    conn = db.connect()
+    for _ in range(20):
+        time.sleep(3)
+        try:
+            done, total = _remap_batch(out["rename_batch"], "new")
+        except Exception:
+            continue
+        if done >= total:
+            break
+    row = conn.execute("SELECT cur_id, new_path FROM rename_moves WHERE batch_id=? AND kind='track'",
+                       (out["rename_batch"],)).fetchone()
+    if row:
+        out["track_id"] = row["cur_id"]
+        out["settled"] = row["cur_id"] != b.track_id
+        roots = _library_roots()
+        out["to"] = _rel(row["new_path"], roots)
+    return out
+
+
+@app.post("/edit/undo", dependencies=[Depends(auth)])
+def edit_undo(tag_batch: str | None = None, rename_batch: str | None = None):
+    """Undo an edit: move the file back first, then restore the old tags."""
+    out = {}
+    if rename_batch:
+        out["rename"] = rename_undo(rename_batch)
+    if tag_batch:
+        out["tags"] = tags_undo(tag_batch)
+    return out
 
 
 @app.post("/rename/apply", dependencies=[Depends(auth)])

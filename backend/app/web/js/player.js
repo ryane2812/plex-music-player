@@ -187,7 +187,8 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'p') previous();
 });
 
-export function replaceTrack(nt) {
-  state.queue = state.queue.map((t) => (t.id === nt.id ? nt : t));
+export function replaceTrack(nt, oldId) {
+  const from = oldId || nt.id; // after a move Plex gives the song a new id
+  state.queue = state.queue.map((t) => (t.id === from ? nt : t));
   save(); emit('queue'); emit('track');
 }

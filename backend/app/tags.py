@@ -10,7 +10,7 @@ from . import cleanup
 
 MUSIC_ROOT = os.environ.get("MUSIC_ROOT", "/music")
 # Mutagen "easy" tag names. Same names work for MP3, FLAC, M4A, OGG.
-FIELDS = ["artist", "albumartist", "album", "title", "tracknumber"]
+FIELDS = ["artist", "albumartist", "album", "title", "tracknumber", "discnumber"]
 
 _NUM_SEP = re.compile(r"^\s*(\d{1,3})\s*[-._)]\s*(.+)$")
 _NUM_SPACE = re.compile(r"^\s*(\d{1,3})\s+(.+)$")
