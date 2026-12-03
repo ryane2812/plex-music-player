@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { h, toast, guard, debounce } from '../ui.js';
+import { h, backupBox, toast, guard, debounce } from '../ui.js';
 import { go } from '../components.js';
 
 export default async function ({ params }) {
@@ -14,7 +14,7 @@ export default async function ({ params }) {
   const list = h('div', { class: 'stack' }, rows.slice(0, 300).map((r) => h('div', { class: 'card small mono' },
     h('div', { class: 'muted' }, r.old), h('div', { class: 'ok' }, '→ ' + r.new))));
   if (rows.length > 300) list.append(h('p', { class: 'muted' }, `…and ${rows.length - 300} more.`));
-  const backup = h('input', { type: 'checkbox' });
+  const backup = backupBox();
   const result = h('p', { class: 'ok' });
   const apply = h('button', { class: 'btn primary' }, `Rename ${p.will_move} file(s)`);
   apply.disabled = !p.will_move;

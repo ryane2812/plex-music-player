@@ -87,3 +87,11 @@ export function debounce(fn, ms) {
   let t;
   return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }
+
+// The "I have backed up my music folder" tick, remembered in this browser so it only needs ticking once.
+export function backupBox() {
+  const box = h('input', { type: 'checkbox' });
+  try { box.checked = localStorage.getItem('pmp_backup_ok') === '1'; } catch (e) {}
+  box.addEventListener('change', () => { try { localStorage.setItem('pmp_backup_ok', box.checked ? '1' : '0'); } catch (e) {} });
+  return box;
+}

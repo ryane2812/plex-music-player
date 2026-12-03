@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { h, toast, guard, fmtTime, fmtPrecise } from '../ui.js';
+import { h, backupBox, toast, guard, fmtTime, fmtPrecise } from '../ui.js';
 import * as Pv from '../preview.js';
 import * as P from '../player.js';
 
@@ -175,7 +175,7 @@ export default async function ({ params: [id] }) {
     }
   }
 
-  const backup = h('input', { type: 'checkbox' });
+  const backup = backupBox();
   const applyBtn = h('button', { class: 'btn primary', disabled: true }, 'Trim the file');
   applyBtn.onclick = guard(applyBtn, async () => {
     if (!backup.checked) { toast('Tick the backup box first.', 'error'); return; }

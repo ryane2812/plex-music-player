@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { h, toast, guard, debounce } from '../ui.js';
+import { h, backupBox, toast, guard, debounce } from '../ui.js';
 import { artImg } from '../components.js';
 import * as P from '../player.js';
 
@@ -69,7 +69,7 @@ export default async function ({ params: [id] }) {
   });
   const where = h('div', { class: 'card small stack' });
   const moveBox = h('input', { type: 'checkbox', checked: true });
-  const backup = h('input', { type: 'checkbox' });
+  const backup = backupBox();
   const result = h('p', { class: 'ok' });
   const form = () => ({ track_id: id, albumartist: iAA.value.trim() || null, album: iAlbum.value.trim() || null,
     title: iTitle.value.trim() || null, artist: iArtist.value.trim() || null,

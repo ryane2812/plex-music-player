@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { h, toast, guard, confirmDialog } from '../ui.js';
+import { h, backupBox, toast, guard, confirmDialog } from '../ui.js';
 import * as P from '../player.js';
 
 export default async function ({ params: [id] }) {
@@ -29,7 +29,7 @@ export default async function ({ params: [id] }) {
         h('label', { class: 'field' }, h('span', null, 'Album'), f.album), h('label', { class: 'field' }, h('span', null, 'Title'), f.title),
         h('label', { class: 'field' }, h('span', null, 'Track #'), f.tracknumber))));
   }
-  const backup = h('input', { type: 'checkbox' });
+  const backup = backupBox();
   const result = h('p', { class: 'ok' });
   const save = h('button', { class: 'btn primary' }, 'Save to files');
   save.onclick = guard(save, async () => {
