@@ -28,7 +28,7 @@ function buildSidebar() {
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter' && search.value.trim()) go('#/search/' + encodeURIComponent(search.value.trim())); });
   const link = (href, text, cls = '') => h('a', { href, class: cls, 'data-href': href }, text);
   return h('div', { class: 'sidebar' },
-    h('h1', null, '▶ Plex Player'), search,
+    h('h1', null, '▶ Prex'), search,
     h('div', { class: 'nav' },
       link('#/home', 'Home'), link('#/library/artists', 'Library'), link('#/mix', 'Daily Mix'),
       h('div', { class: 'label' }, 'Cleanup'),

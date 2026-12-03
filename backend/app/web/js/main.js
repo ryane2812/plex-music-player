@@ -68,7 +68,7 @@ function showLogin(message) {
   };
   key.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
   app.replaceChildren(h('div', { class: 'login stack' },
-    h('h2', null, '▶ Plex Player'),
+    h('h2', null, '▶ Prex'),
     h('p', { class: 'muted' }, 'Enter the API key from your server settings (the API_KEY value in the Dockge .env box).'),
     key, msg, h('button', { class: 'btn primary', onclick: submit }, 'Connect')));
 }

@@ -1,6 +1,6 @@
 {
-  "name": "Plex Player",
-  "short_name": "Plex Player",
+  "name": "Prex",
+  "short_name": "Prex",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0e1015",

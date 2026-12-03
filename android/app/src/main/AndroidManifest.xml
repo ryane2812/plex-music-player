@@ -10,7 +10,7 @@
     <!-- The backend is reached over your LAN or Tailscale with plain http. -->
     <application
         android:allowBackup="false"
-        android:label="Plex Player"
+        android:label="Prex"
         android:theme="@style/Theme.PlexPlayer"
         android:usesCleartextTraffic="true">
 

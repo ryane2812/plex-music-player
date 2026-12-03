@@ -12,7 +12,7 @@ from .ranking import (DEFAULT_EMOJIS, Grade, Tier, TrackHistory, grade_play,
 
 API_KEY = os.environ.get("API_KEY", "")
 from fastapi.middleware.gzip import GZipMiddleware
-app = FastAPI(title="Plex Music Player backend")
+app = FastAPI(title="Prex backend")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 

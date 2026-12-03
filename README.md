@@ -1,4 +1,4 @@
-# Plex Music Player
+# Prex (a Plex music player)
 
 Personal Android music player on top of a Plex library: Plexamp-style UI, Android Auto,
 an Ollama Daily Mix, and automatic song/album/artist ranking shown as emoji.
