@@ -139,3 +139,5 @@ table.tracks tr.clickable { cursor: pointer; }
 .rail button { all: unset; cursor: pointer; font-size: 11px; line-height: 1; padding: 2.5px 6px; color: var(--accent); font-weight: 600; }
 .rail button.off { color: #4a5262; cursor: default; }
 .rail button:hover:not(.off) { background: var(--surface); border-radius: 4px; }
+table.tracks td.link { cursor: pointer; }
+table.tracks td a:hover, table.tracks td.link:hover a { color: var(--accent); text-decoration: underline; }

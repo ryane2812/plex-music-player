@@ -124,7 +124,8 @@ export function trackTable(tracks, { source = '', art = false, album = true, aft
       art ? h('td', null, artImg(t.thumb, 80, '')) : null,
       h('td', null, h('div', { class: 'ellipsis' }, t.title), h('div', { class: 'muted small ellipsis' },
         t.artist_id ? h('a', { href: `#/artist/${t.artist_id}`, onclick: (e) => e.stopPropagation() }, t.artist) : t.artist)),
-      album ? h('td', { class: 'muted' }, t.album_id ? h('a', { href: `#/album/${t.album_id}` }, t.album) : t.album) : null,
+      album ? h('td', { class: 'muted' + (t.album_id ? ' link' : ''), onclick: t.album_id ? (e) => { e.stopPropagation(); go(`#/album/${t.album_id}`); } : null },
+        t.album_id ? h('a', { href: `#/album/${t.album_id}`, onclick: (e) => e.stopPropagation() }, t.album) : t.album) : null,
       h('td', null, rankBadge(t.id)),
       h('td', { class: 'time' }, fmtTime(t.duration_s)),
       h('td', { class: 'act' }, h('button', { class: 'icon', title: 'More', onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 200, r.bottom, afterChange); } }, '⋮')));
