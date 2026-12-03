@@ -1354,3 +1354,18 @@ def rename_undo(batch_id: str):
     rescan = _rescan()
     _threading.Thread(target=_remap_loop, args=(batch_id, "old"), daemon=True).start()
     return {"restored": restored, "errors": errors, "rescan": rescan}
+
+
+# --- web app (served last so it never shadows an API route) ---
+from fastapi.staticfiles import StaticFiles as _StaticFiles  # noqa: E402
+
+_WEB_DIR = os.path.join(os.path.dirname(__file__), "web")
+
+
+@app.get("/", include_in_schema=False)
+def web_root():
+    return RedirectResponse("/web/", status_code=307)
+
+
+if os.path.isdir(_WEB_DIR):
+    app.mount("/web", _StaticFiles(directory=_WEB_DIR, html=True), name="web")

@@ -1,0 +1,88 @@
+import { api, getKey, setKey, clearKey, ApiError } from './api.js';
+import { h, loading, toast } from './ui.js';
+import { buildShell, highlightNav } from './shell.js';
+import * as P from './player.js';
+
+const routes = [];
+const route = (pattern, loader) => routes.push([new RegExp('^' + pattern.replace(/:[a-z]+/gi, '([^/]+)') + '$'), loader]);
+
+route('#/home', () => import('./views/home.js'));
+route('#/library/:tab', () => import('./views/library.js'));
+route('#/search/:q', () => import('./views/search.js'));
+route('#/album/:id', () => import('./views/album.js'));
+route('#/artist/:id', () => import('./views/artist.js'));
+route('#/playlist/:id', () => import('./views/playlist.js'));
+route('#/mix', () => import('./views/mix.js'));
+route('#/settings', () => import('./views/settings.js'));
+route('#/cleanup', () => import('./views/cleanup.js'));
+route('#/cleanup/artists', () => import('./views/cleanup_artists.js'));
+route('#/cleanup/fix/:id', () => import('./views/cleanup_fix.js'));
+route('#/tags/:id', () => import('./views/tags.js'));
+route('#/checks', () => import('./views/checks.js'));
+route('#/checks/:kind', () => import('./views/check_list.js'));
+route('#/flags', () => import('./views/flags.js'));
+route('#/rename', () => import('./views/rename.js'));
+route('#/rename/:scope/:id', () => import('./views/rename.js'));
+route('#/trash', () => import('./views/trash.js'));
+route('#/changes', () => import('./views/changes.js'));
+route('#/trim/:id', () => import('./views/trim.js'));
+
+let main = null;
+let renderToken = 0;
+
+async function render() {
+  const hash = decodeURI(location.hash || '#/home');
+  highlightNav();
+  const token = ++renderToken;
+  for (const [re, loader] of routes) {
+    const m = hash.match(re);
+    if (!m) continue;
+    main.replaceChildren(loading());
+    main.scrollTop = 0;
+    try {
+      const mod = await loader();
+      const el = await mod.default({ params: m.slice(1).map(decodeURIComponent), main });
+      if (token !== renderToken) return;
+      main.replaceChildren(el);
+    } catch (e) {
+      if (token !== renderToken) return;
+      if (e instanceof ApiError && e.status === 401) { showLogin(); return; }
+      main.replaceChildren(h('p', { class: 'err' }, 'Something went wrong: ' + (e.message || e)),
+        h('button', { class: 'btn', onclick: render }, 'Try again'));
+    }
+    return;
+  }
+  main.replaceChildren(h('p', { class: 'muted' }, 'Page not found. '), h('a', { href: '#/home' }, 'Go home'));
+}
+
+function showLogin(message) {
+  const app = document.getElementById('app');
+  const key = h('input', { type: 'password', placeholder: 'API key', autofocus: true });
+  const msg = h('p', { class: 'err' }, message || '');
+  const submit = async () => {
+    setKey(key.value.trim());
+    try { await api.status(); start(); } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { msg.textContent = 'That key was not accepted.'; return; }
+      start(); // the key is fine; Plex or the network may be down, which the screens will report
+    }
+  };
+  key.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  app.replaceChildren(h('div', { class: 'login stack' },
+    h('h2', null, '▶ Plex Player'),
+    h('p', { class: 'muted' }, 'Enter the API key from your server settings (the API_KEY value in the Dockge .env box).'),
+    key, msg, h('button', { class: 'btn primary', onclick: submit }, 'Connect')));
+}
+
+function start() {
+  const app = document.getElementById('app');
+  const { shell, main: m } = buildShell();
+  main = m;
+  app.replaceChildren(shell);
+  if (!location.hash) location.hash = '#/home';
+  render();
+}
+
+addEventListener('hashchange', () => { if (main) render(); });
+if (getKey()) start(); else showLogin();
+
+if ('serviceWorker' in navigator) { /* the page works online only, so there is nothing to cache */ }

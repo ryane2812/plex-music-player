@@ -2,8 +2,9 @@
 # stack's .env box in Dockge. Never commit real values to this repo.
 services:
   backend:
-    # Builds straight from the public repo, so Dockge needs no copy of the code.
-    build: https://github.com/ryane2812/plex-music-player.git#main:backend
+    # Builds straight from GitHub, so Dockge needs no copy of the code.
+    # If the repo is private, add GITHUB_TOKEN (a read-only token for this repo) to Dockge's .env box.
+    build: https://${GITHUB_TOKEN:+${GITHUB_TOKEN}@}github.com/ryane2812/plex-music-player.git#main:backend
     container_name: plex-music-player
     pull_policy: build   # rebuild from GitHub on every deploy so updates are picked up
     ports: ["8020:8080"]

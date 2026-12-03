@@ -1,0 +1,193 @@
+// The one player for the whole page: queue, play logging, ranks, Media Session (media keys) and saved state.
+import { api, streamUrl, artUrl } from './api.js';
+
+const audio = new Audio();
+audio.preload = 'auto';
+const bus = new EventTarget();
+export const on = (ev, fn) => bus.addEventListener(ev, fn);
+const emit = (ev) => bus.dispatchEvent(new Event(ev));
+
+export const state = {
+  queue: [], index: -1, source: '', playing: false, ranks: new Map(), recent: [],
+};
+export const current = () => state.queue[state.index] || null;
+export const getAudio = () => audio;
+
+let startedAt = new Date().toISOString();
+let listened = 0;
+let playStart = null;
+let pendingSeek = 0;
+let loadedId = null;
+
+function flushListened() {
+  if (playStart != null) { listened += (performance.now() - playStart) / 1000; playStart = performance.now(); }
+}
+
+function finishItem(reason) {
+  const t = current();
+  if (!t) return;
+  flushListened();
+  if (listened >= 1) {
+    api.logPlay({
+      client_id: crypto.randomUUID(), track_id: t.id, album_id: t.album_id || null, artist_id: t.artist_id || null,
+      started_at: startedAt, listened_s: listened, length_s: t.duration_s || audio.duration || 0,
+      end_reason: reason, context: 'user_collection', source: 'web',
+    }).then(() => ensureRanks([t.id], true)).catch(() => {});
+  }
+  listened = 0;
+}
+
+function loadCurrent(autoplay) {
+  const t = current();
+  if (!t) return;
+  startedAt = new Date().toISOString();
+  listened = 0;
+  playStart = null;
+  audio.src = streamUrl(t.id);
+  loadedId = t.id;
+  if (autoplay) audio.play().catch(() => {});
+  const recent = [t, ...state.recent.filter((x) => x.id !== t.id)].slice(0, 20);
+  state.recent = recent;
+  ensureRanks([t.id]);
+  updateMediaSession();
+  save();
+  emit('track');
+}
+
+export function playQueue(tracks, start = 0, source = '') {
+  if (!tracks.length) return;
+  finishItem('skipped');
+  state.queue = tracks.slice();
+  state.index = Math.min(Math.max(start, 0), tracks.length - 1);
+  state.source = source;
+  ensureRanks(tracks.slice(0, 100).map((t) => t.id));
+  loadCurrent(true);
+  emit('queue');
+}
+export function playNext(tracks) {
+  if (!state.queue.length) return playQueue(tracks, 0, 'Queue');
+  state.queue.splice(state.index + 1, 0, ...tracks);
+  ensureRanks(tracks.map((t) => t.id)); save(); emit('queue');
+}
+export function addToQueue(tracks) {
+  if (!state.queue.length) return playQueue(tracks, 0, 'Queue');
+  state.queue.push(...tracks);
+  ensureRanks(tracks.map((t) => t.id)); save(); emit('queue');
+}
+export function removeAt(i) {
+  if (i < 0 || i >= state.queue.length) return;
+  if (i === state.index) { jumpTo(i + 1 < state.queue.length ? i + 1 : i - 1, i); return; }
+  state.queue.splice(i, 1);
+  if (i < state.index) state.index--;
+  save(); emit('queue');
+}
+/** Jump to another queue entry. removeAfter: queue index to remove once we have left it. */
+export function jumpTo(i, removeAfter) {
+  if (i < 0 || i >= state.queue.length) { stop(); return; }
+  finishItem('skipped');
+  state.index = i;
+  if (removeAfter != null) { state.queue.splice(removeAfter, 1); if (removeAfter < state.index) state.index--; }
+  loadCurrent(true);
+  emit('queue');
+}
+export function toggle() {
+  if (!current()) return;
+  if (audio.paused) {
+    if (loadedId !== current().id) { loadCurrent(false); if (pendingSeek) audio.currentTime = pendingSeek; }
+    audio.play().catch(() => {});
+  } else audio.pause();
+}
+export function stop() { audio.pause(); audio.removeAttribute('src'); loadedId = null; emit('state'); }
+export function next() {
+  if (state.index + 1 < state.queue.length) jumpTo(state.index + 1); else { finishItem('finished'); stop(); }
+}
+export function previous() {
+  if (audio.currentTime > 3 || state.index === 0) { audio.currentTime = 0; return; }
+  jumpTo(state.index - 1);
+}
+export function seek(sec) { audio.currentTime = Math.max(0, sec); }
+export function setVolume(v) { audio.volume = v; localStorage.setItem('pmp_vol', String(v)); }
+export const getVolume = () => audio.volume;
+export function pauseForPreview() { if (!audio.paused) audio.pause(); }
+
+audio.addEventListener('playing', () => { playStart = performance.now(); state.playing = true; emit('state'); });
+audio.addEventListener('pause', () => { flushListened(); playStart = null; state.playing = false; save(); emit('state'); });
+audio.addEventListener('ended', () => { finishItem('finished'); playStart = null; next(); });
+audio.addEventListener('timeupdate', () => emit('time'));
+audio.addEventListener('loadedmetadata', () => { if (pendingSeek) { audio.currentTime = pendingSeek; pendingSeek = 0; } emit('time'); });
+audio.addEventListener('error', () => {
+  const t = current();
+  if (t && audio.error) api.logPlay({ client_id: crypto.randomUUID(), track_id: t.id, album_id: t.album_id || null, artist_id: t.artist_id || null,
+    started_at: startedAt, listened_s: 0, length_s: t.duration_s || 0, end_reason: 'error', source: 'web' }).catch(() => {});
+  emit('error');
+});
+
+// ---- ranks (the emoji next to each song) ----
+export async function ensureRanks(ids, force) {
+  const need = ids.filter((id) => force || !state.ranks.has(id));
+  if (!need.length) return;
+  try {
+    const r = await api.ranks(need.slice(0, 500));
+    for (const [id, v] of Object.entries(r)) state.ranks.set(id, v);
+    emit('ranks');
+  } catch { /* offline or not signed in */ }
+}
+export async function setLike(id, kind) {
+  const cur = state.ranks.get(id)?.manual;
+  const like = kind === 'like' && cur !== 'like';
+  const never = kind === 'never' && cur !== 'never';
+  await api.feedback(id, like, never);
+  await ensureRanks([id], true);
+  if (never && current()?.id === id) next();
+}
+
+// ---- Media Session: media keys and the OS "now playing" widget ----
+function updateMediaSession() {
+  const t = current();
+  if (!('mediaSession' in navigator) || !t) return;
+  const art = artUrl(t.thumb, 512);
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: t.title, artist: t.artist || '', album: t.album || '', artwork: art ? [{ src: art, sizes: '512x512' }] : [],
+  });
+}
+if ('mediaSession' in navigator) {
+  const set = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch { /* unsupported */ } };
+  set('play', toggle); set('pause', toggle); set('nexttrack', next); set('previoustrack', previous);
+  set('seekto', (d) => seek(d.seekTime));
+}
+
+// ---- saved state: what was playing comes back after a reload ----
+function save() {
+  try {
+    localStorage.setItem('pmp_state', JSON.stringify({ queue: state.queue, index: state.index, source: state.source,
+      pos: audio.currentTime || 0, recent: state.recent }));
+  } catch { /* storage full */ }
+}
+setInterval(() => { if (!audio.paused) save(); }, 15000);
+addEventListener('pagehide', () => { save(); finishItem('interrupted'); });
+
+try {
+  const s = JSON.parse(localStorage.getItem('pmp_state') || 'null');
+  if (s && s.queue?.length) {
+    state.queue = s.queue; state.index = Math.min(s.index || 0, s.queue.length - 1); state.source = s.source || '';
+    state.recent = s.recent || []; pendingSeek = s.pos || 0;
+    ensureRanks(state.queue.slice(0, 100).map((t) => t.id));
+  }
+  audio.volume = Number(localStorage.getItem('pmp_vol') ?? 1);
+} catch { /* ignore */ }
+
+// ---- keyboard ----
+addEventListener('keydown', (e) => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (['input', 'textarea', 'select'].includes(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  else if (e.key === 'ArrowRight') seek(audio.currentTime + 10);
+  else if (e.key === 'ArrowLeft') seek(audio.currentTime - 10);
+  else if (e.key === 'n') next();
+  else if (e.key === 'p') previous();
+});
+
+export function replaceTrack(nt) {
+  state.queue = state.queue.map((t) => (t.id === nt.id ? nt : t));
+  save(); emit('queue'); emit('track');
+}

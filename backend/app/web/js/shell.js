@@ -1,0 +1,141 @@
+// The frame around every screen: sidebar, player bar and queue.
+import { api, artUrl, clearKey } from './api.js';
+import { h, fmtTime, openMenu, debounce } from './ui.js';
+import * as P from './player.js';
+import { go, artImg, trackMenu } from './components.js';
+
+export function buildShell() {
+  const main = h('div', { class: 'main', id: 'main' });
+  const queuePanel = h('div', { class: 'queue', id: 'queue' });
+  const shell = h('div', { class: 'shell' }, buildSidebar(), main, h('div', { class: 'playerbar' }, ...buildPlayerBar(shell0 => shell0)));
+  // queue panel toggling
+  let open = false;
+  const toggleQueue = () => {
+    open = !open;
+    shell.classList.toggle('queue-open', open);
+    if (open) { shell.insertBefore(queuePanel, shell.querySelector('.playerbar')); renderQueue(queuePanel); } else queuePanel.remove();
+  };
+  shell.toggleQueue = toggleQueue;
+  window.__toggleQueue = toggleQueue;
+  P.on('queue', () => { if (open) renderQueue(queuePanel); });
+  P.on('track', () => { if (open) renderQueue(queuePanel); });
+  return { shell, main };
+}
+
+function buildSidebar() {
+  const search = h('input', { type: 'search', placeholder: 'Search', id: 'q' });
+  search.addEventListener('input', debounce(() => { const q = search.value.trim(); if (q.length >= 2) go('#/search/' + encodeURIComponent(q)); }, 350));
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter' && search.value.trim()) go('#/search/' + encodeURIComponent(search.value.trim())); });
+  const link = (href, text, cls = '') => h('a', { href, class: cls, 'data-href': href }, text);
+  return h('div', { class: 'sidebar' },
+    h('h1', null, '▶ Plex Player'), search,
+    h('div', { class: 'nav' },
+      link('#/home', 'Home'), link('#/library/artists', 'Library'), link('#/mix', 'Daily Mix'),
+      h('div', { class: 'label' }, 'Cleanup'),
+      link('#/cleanup', 'Overview', 'sub'), link('#/cleanup/artists', 'Messy artists', 'sub'), link('#/checks', 'Checks', 'sub'),
+      link('#/flags', 'Flagged songs', 'sub'), link('#/rename', 'Rename files', 'sub'), link('#/trash', 'Trash', 'sub'), link('#/changes', 'Changes and undo', 'sub'),
+      h('div', { class: 'label' }, ' '),
+      link('#/settings', 'Settings')),
+  );
+}
+
+export function highlightNav() {
+  const cur = location.hash || '#/home';
+  for (const a of document.querySelectorAll('.nav a')) {
+    const href = a.dataset.href;
+    const base = href.split('/').slice(0, 2).join('/');
+    a.classList.toggle('active', cur === href || (href.split('/').length === 2 && cur.startsWith(base) && !['#/cleanup'].includes(href)) || (href === '#/library/artists' && cur.startsWith('#/library')));
+  }
+}
+
+function buildPlayerBar() {
+  let art = h("div", { class: "ph" });
+  const title = h('div', { class: 'pb-title ellipsis' }, 'Nothing playing');
+  const sub = h('div', { class: 'muted small ellipsis' });
+  const left = h('div', { class: 'pb-left' }, art, h('div', { style: { minWidth: 0 } }, title, sub));
+  left.addEventListener('contextmenu', (e) => { const t = P.current(); if (t) { e.preventDefault(); trackMenu(t, e.clientX, e.clientY); } });
+
+  const playBtn = h('button', { class: 'play', onclick: P.toggle, title: 'Play / pause (space)' }, '▶');
+  const more = h('button', { class: 'icon', title: 'More', onclick: (e) => { const t = P.current(); if (t) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left, r.top - 330); } } }, '⋮');
+  const controls = h('div', { class: 'controls' },
+    h('button', { class: 'icon', onclick: P.previous, title: 'Previous (p)' }, '⏮'), playBtn, h('button', { class: 'icon', onclick: P.next, title: 'Next (n)' }, '⏭'));
+
+  const wave = h('canvas');
+  const tcur = h('span', { class: 't' }, '0:00');
+  const tend = h('span', { class: 't', style: { textAlign: 'right' } }, '0:00');
+  const seek = h('div', { class: 'seek' }, tcur, wave, tend);
+  const center = h('div', { class: 'pb-center' }, controls, seek);
+
+  const like = h('button', { class: 'icon', title: 'Really like', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'like'); } }, '♥');
+  const never = h('button', { class: 'icon', title: 'Never again', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'never'); } }, '🚫');
+  const qbtn = h('button', { class: 'icon', title: 'Queue', onclick: () => window.__toggleQueue?.() }, '☰');
+  const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: P.getVolume() });
+  vol.addEventListener('input', () => P.setVolume(Number(vol.value)));
+  const right = h('div', { class: 'pb-right' }, like, never, more, qbtn, vol);
+
+  // waveform
+  let points = [];
+  let waveFor = null;
+  const draw = () => {
+    const dpr = devicePixelRatio || 1;
+    const w = wave.clientWidth, hh = wave.clientHeight;
+    if (!w) return;
+    wave.width = w * dpr; wave.height = hh * dpr;
+    const g = wave.getContext('2d');
+    g.scale(dpr, dpr);
+    const a = P.getAudio();
+    const dur = a.duration && isFinite(a.duration) ? a.duration : (P.current()?.duration_s || 0);
+    const frac = dur ? Math.min(1, a.currentTime / dur) : 0;
+    const style = getComputedStyle(document.documentElement);
+    const acc = style.getPropertyValue('--accent'), rest = style.getPropertyValue('--line');
+    if (points.length > 8) {
+      const bw = w / points.length;
+      points.forEach((p, i) => {
+        const hgt = Math.max(2, p * hh);
+        g.fillStyle = (i + 0.5) / points.length <= frac ? acc : '#5b6577';
+        g.fillRect(i * bw, (hh - hgt) / 2, Math.max(1, bw - 1), hgt);
+      });
+    } else {
+      g.fillStyle = rest; g.fillRect(0, hh / 2 - 2, w, 4);
+      g.fillStyle = acc; g.fillRect(0, hh / 2 - 2, w * frac, 4);
+    }
+  };
+  wave.addEventListener('click', (e) => {
+    const a = P.getAudio();
+    const dur = a.duration && isFinite(a.duration) ? a.duration : (P.current()?.duration_s || 0);
+    const r = wave.getBoundingClientRect();
+    if (dur) P.seek(((e.clientX - r.left) / r.width) * dur);
+  });
+  const refresh = async () => {
+    const t = P.current();
+    title.textContent = t ? t.title : 'Nothing playing';
+    sub.replaceChildren(...(t ? [t.artist_id ? h('a', { href: `#/artist/${t.artist_id}` }, t.artist) : (t.artist || ''), ' · ', t.album_id ? h('a', { href: `#/album/${t.album_id}` }, t.album) : (t.album || '')] : []));
+    const img = t && t.thumb ? artImg(t.thumb, 120, '', 60) : h('div', { class: 'ph' });
+    art.replaceWith(img); art = img; // eslint-disable-line no-func-assign
+    tend.textContent = fmtTime(t?.duration_s);
+    if (t && waveFor !== t.id) {
+      waveFor = t.id; points = [];
+      try { const p = await api.waveform(t.id, 200); if (waveFor === t.id) points = p; } catch { /* no waveform */ }
+    }
+    draw();
+  };
+  P.on('track', refresh);
+  P.on('queue', refresh);
+  P.on('state', () => { playBtn.textContent = P.state.playing ? '⏸' : '▶'; });
+  P.on('time', () => { const a = P.getAudio(); tcur.textContent = fmtTime(a.currentTime); draw(); });
+  addEventListener('resize', draw);
+  setTimeout(refresh, 0);
+  return [left, center, right];
+}
+
+function renderQueue(panel) {
+  const q = P.state.queue;
+  panel.replaceChildren(
+    h('div', { class: 'row', style: { marginBottom: '8px' } }, h('b', { class: 'grow' }, 'Queue'), h('span', { class: 'muted small' }, P.state.source)),
+    ...q.map((t, i) => h('div', { class: 'qitem' + (i === P.state.index ? ' cur' : ''), onclick: () => P.jumpTo(i) },
+      artImg(t.thumb, 80, '', 40),
+      h('div', { class: 'grow' }, h('div', { class: 'ellipsis' }, t.title), h('div', { class: 'muted small ellipsis' }, t.artist || '')),
+      h('button', { class: 'icon', title: 'Remove', onclick: (e) => { e.stopPropagation(); P.removeAt(i); } }, '✕'))));
+  const cur = panel.querySelector('.cur');
+  if (cur) cur.scrollIntoView({ block: 'nearest' });
+}

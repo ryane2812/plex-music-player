@@ -1,0 +1,32 @@
+import { api } from '../api.js';
+import { h, toast, guard, confirmDialog } from '../ui.js';
+import { artImg } from '../components.js';
+import * as P from '../player.js';
+
+const LABEL = { explicit: 'Needs explicit version', removal: 'Remove', broken: 'Broken file', attention: 'Needs attention' };
+
+export default async function () {
+  const items = await api.flagsDetail();
+  const root = h('div', { class: 'stack' }, h('h2', null, 'Flagged songs'));
+  let filter = 'all';
+  const chips = h('div', { class: 'chips' });
+  const list = h('div', { class: 'stack' });
+  const draw = () => {
+    const shown = items.filter((i) => filter === 'all' || i.detail === filter);
+    list.replaceChildren(...(shown.length ? shown.map((i) => {
+      const card = h('div', { class: 'card row' }, artImg(i.thumb, 80, 'art', 48),
+        h('div', { class: 'grow' }, h('b', { class: 'ellipsis' }, i.title), h('div', { class: 'muted small ellipsis' }, [i.artist, i.album].filter(Boolean).join(' · ')), h('div', { class: 'small ok' }, LABEL[i.detail] || i.detail)),
+        h('button', { class: 'btn small', onclick: () => P.playQueue([i], 0, 'Flagged') }, 'Listen'),
+        h('a', { class: 'btn small', href: `#/tags/${i.id}` }, 'Edit tags'),
+        (() => { const b = h('button', { class: 'btn small' }, 'Clear flag'); b.onclick = guard(b, async () => { await api.clearFlag(i.id); card.remove(); }); return b; })(),
+        (() => { const b = h('button', { class: 'btn small danger' }, 'Delete'); b.onclick = guard(b, async () => {
+          if (!(await confirmDialog('Move to trash', `Move "${i.title}" to the cleanup trash? You can restore it from the trash.`, 'Move to trash'))) return;
+          const r = await api.deleteFiles([i.id]); await api.clearFlag(i.id).catch(() => {}); toast(`Moved ${r.moved} file(s). Plex is rescanning.`); card.remove(); }); return b; })());
+      return card;
+    }) : [h('p', { class: 'muted' }, 'No flagged songs.')]));
+  };
+  for (const [k, l] of [['all', 'All'], ['explicit', 'Explicit'], ['removal', 'Remove'], ['broken', 'Broken'], ['attention', 'Attention']])
+    chips.append(h('button', { class: 'btn' + (k === 'all' ? ' sel' : ''), onclick: (e) => { filter = k; [...chips.children].forEach((c) => c.classList.remove('sel')); e.currentTarget.classList.add('sel'); draw(); } }, l));
+  root.append(chips, list); draw();
+  return root;
+}

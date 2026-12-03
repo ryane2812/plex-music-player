@@ -1,0 +1,142 @@
+import { api, artUrl } from './api.js';
+import { h, fmtTime, openMenu, confirmDialog, toast } from './ui.js';
+import * as P from './player.js';
+
+export const go = (hash) => { location.hash = hash; };
+
+export function artImg(thumb, size, cls = 'art', px) {
+  const u = artUrl(thumb, size);
+  const img = h('img', { class: cls, loading: 'lazy', alt: '' });
+  if (u) img.src = u;
+  if (px) { img.style.width = px + 'px'; img.style.height = px + 'px'; }
+  return img;
+}
+
+export function collage(thumbs) {
+  const uniq = [...new Set(thumbs.filter(Boolean))].slice(0, 4);
+  if (uniq.length < 4) return h('div', { class: 'collage', style: { gridTemplateColumns: '1fr' } }, uniq[0] ? artImg(uniq[0], 300, '') : null);
+  return h('div', { class: 'collage' }, uniq.map((t) => artImg(t, 200, '')));
+}
+
+export function tile({ thumb, title, sub, href, round, onMenu, onPlay, art }) {
+  const el = h('div', { class: 'tile' + (round ? ' round' : ''), onclick: () => (onPlay ? onPlay() : href && go(href)) },
+    art || artImg(thumb, 300), h('div', { class: 't ellipsis' }, title), sub ? h('div', { class: 's ellipsis' }, sub) : null);
+  if (onMenu) el.addEventListener('contextmenu', (e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); });
+  return el;
+}
+
+// ---- the emoji ranking next to a song ----
+const badges = new Map(); // track id -> Set of elements
+export function rankBadge(id) {
+  const el = h('span', { class: 'rank' });
+  if (!badges.has(id)) badges.set(id, new Set());
+  badges.get(id).add(el);
+  paintBadge(id, el);
+  return el;
+}
+function paintBadge(id, el) {
+  const r = P.state.ranks.get(id);
+  if (r && (r.plays > 0 || r.manual)) { el.textContent = r.emoji; el.className = 'rank' + (r.manual ? '' : ' faded'); el.title = r.manual ? 'Set by you' : 'Suggested from your plays'; }
+  else el.textContent = '';
+}
+P.on('ranks', () => {
+  for (const [id, set] of badges) {
+    for (const el of set) { if (!el.isConnected) set.delete(el); else paintBadge(id, el); }
+    if (!set.size) badges.delete(id);
+  }
+});
+
+// ---- menus ----
+export async function artistTracks(artistId) {
+  const albums = await api.artistAlbums(artistId);
+  const out = [];
+  for (const a of albums) out.push(...(await api.albumTracks(a.id)));
+  return out;
+}
+
+export function trackMenu(t, x, y, afterChange) {
+  const m = P.state.ranks.get(t.id)?.manual;
+  const items = [
+    { label: '▶  Play now', run: () => P.playQueue([t], 0, 'Song') },
+    { label: 'Play next', run: () => P.playNext([t]) },
+    { label: 'Add to queue', run: () => P.addToQueue([t]) },
+    '-',
+    { label: m === 'like' ? '♥  Remove "Really like"' : '♥  Really like', run: () => P.setLike(t.id, 'like') },
+    { label: m === 'never' ? '🚫  Remove "Never again"' : '🚫  Never again', run: () => P.setLike(t.id, 'never') },
+    { label: 'Needs explicit version', run: () => flag(t, 'explicit') },
+    { label: 'Flag for removal', run: () => flag(t, 'removal') },
+    { label: 'Flag as broken file', run: () => flag(t, 'broken') },
+    '-',
+  ];
+  if (t.artist_id && t.artist) items.push({ label: `Go to artist  ·  ${t.artist}`, run: () => go(`#/artist/${t.artist_id}`) });
+  if (t.album_id && t.album) items.push({ label: `Go to album  ·  ${t.album}`, run: () => go(`#/album/${t.album_id}`) });
+  items.push('-',
+    { label: 'Edit tags and cover', run: () => go(`#/tags/${t.id}`) },
+    { label: '✂  Trim / cut skits', run: () => go(`#/trim/${t.id}`) },
+    { label: '🗑  Delete file', danger: true, run: async () => {
+      if (!(await confirmDialog('Move to trash', `Move "${t.title}" to the cleanup trash? You can restore it from the trash.`, 'Move to trash'))) return;
+      try { const r = await api.deleteFiles([t.id]); toast(`Moved ${r.moved} file(s) to the trash. Plex is rescanning.`); afterChange?.(); } catch (e) { toast(e.message, 'error'); }
+    } });
+  openMenu(x, y, items);
+}
+async function flag(t, f) {
+  try { await api.setFlag(t.id, f); toast('Flagged'); } catch (e) { toast(e.message, 'error'); }
+}
+
+export function albumMenu(a, x, y) {
+  const tracks = () => api.albumTracks(a.id);
+  const run = (fn) => async () => { try { fn(await tracks()); } catch (e) { toast(e.message, 'error'); } };
+  const items = [
+    { label: '▶  Play', run: run((t) => P.playQueue(t, 0, a.title)) },
+    { label: 'Shuffle', run: run((t) => P.playQueue(shuffle(t), 0, a.title)) },
+    { label: 'Play next', run: run((t) => P.playNext(t)) },
+    { label: 'Add to queue', run: run((t) => P.addToQueue(t)) },
+    '-',
+  ];
+  if (a.artist_id && a.artist) items.push({ label: `Go to artist  ·  ${a.artist}`, run: () => go(`#/artist/${a.artist_id}`) });
+  items.push({ label: 'Open album', run: () => go(`#/album/${a.id}`) }, { label: 'Rename files…', run: () => go(`#/rename/album/${a.id}`) });
+  openMenu(x, y, items);
+}
+
+export function artistMenu(a, x, y) {
+  const run = (fn) => async () => { try { fn(await artistTracks(a.id)); } catch (e) { toast(e.message, 'error'); } };
+  openMenu(x, y, [
+    { label: '▶  Play all', run: run((t) => P.playQueue(t, 0, a.name)) },
+    { label: 'Shuffle', run: run((t) => P.playQueue(shuffle(t), 0, a.name)) },
+    '-',
+    { label: 'Open artist', run: () => go(`#/artist/${a.id}`) },
+    { label: 'Rename files…', run: () => go(`#/rename/artist/${a.id}`) },
+  ]);
+}
+
+export function shuffle(list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+// ---- song table ----
+export function trackTable(tracks, { source = '', art = false, album = true, afterChange } = {}) {
+  P.ensureRanks(tracks.slice(0, 300).map((t) => t.id));
+  const rows = tracks.map((t, i) => {
+    const tr = h('tr', { ondblclick: () => P.playQueue(tracks, i, source) },
+      h('td', { class: 'num' }, t.number || i + 1),
+      art ? h('td', null, artImg(t.thumb, 80, '')) : null,
+      h('td', null, h('div', { class: 'ellipsis' }, t.title), h('div', { class: 'muted small ellipsis' },
+        t.artist_id ? h('a', { href: `#/artist/${t.artist_id}`, onclick: (e) => e.stopPropagation() }, t.artist) : t.artist)),
+      album ? h('td', { class: 'muted' }, t.album_id ? h('a', { href: `#/album/${t.album_id}` }, t.album) : t.album) : null,
+      h('td', null, rankBadge(t.id)),
+      h('td', { class: 'time' }, fmtTime(t.duration_s)),
+      h('td', { class: 'act' }, h('button', { class: 'icon', title: 'More', onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 200, r.bottom, afterChange); } }, '⋮')));
+    tr.addEventListener('contextmenu', (e) => { e.preventDefault(); trackMenu(t, e.clientX, e.clientY, afterChange); });
+    tr.dataset.id = t.id;
+    return tr;
+  });
+  const table = h('table', { class: 'tracks' },
+    h('thead', null, h('tr', null, h('th', null, '#'), art ? h('th') : null, h('th', null, 'Title'), album ? h('th', null, 'Album') : null, h('th'), h('th', null, 'Time'), h('th'))),
+    h('tbody', null, rows));
+  const mark = () => { const id = P.current()?.id; for (const r of rows) r.classList.toggle('playing', r.dataset.id === id); };
+  mark();
+  P.on('track', () => { if (table.isConnected) mark(); });
+  return table;
+}
