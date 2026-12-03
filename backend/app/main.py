@@ -1128,6 +1128,9 @@ def _library_roots():
         c = _tags.resolve_path(loc.rstrip("/"))
         if c:
             out.append((c.rstrip("/"), loc.rstrip("/")))
+    if not out and len(plex.music().locations) == 1 and os.path.isdir(_tags.MUSIC_ROOT):
+        # the music mount IS the library folder (Plex's /media/Plex/Music is mounted straight at /music)
+        out.append((_tags.MUSIC_ROOT.rstrip("/"), plex.music().locations[0].rstrip("/")))
     return out
 
 

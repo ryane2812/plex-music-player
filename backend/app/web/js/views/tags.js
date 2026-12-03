@@ -21,20 +21,37 @@ export default async function ({ params: [id] }) {
   if (!t.found) root.append(h('p', { class: 'err' }, 'This file is not visible to the backend. Mount the music folder and set MUSIC_HOST_PATH.'));
   else if (!t.writable) root.append(h('p', { class: 'err' }, 'This file is read-only for the backend.'));
 
-  const field = (label, value, type = 'text') => {
-    const input = h('input', { type, value: value ?? '' });
+  const dlArtist = h('datalist', { id: 'dl-artist' }), dlAlbum = h('datalist', { id: 'dl-album' });
+  const field = (label, value, type = 'text', list) => {
+    const input = h('input', { type, value: value ?? '', list, autocomplete: 'off' });
     return [h('label', { class: 'field' }, h('span', null, label), input), input];
   };
   const num = (v) => String(v ?? '').split('/')[0];
-  const [fAA, iAA] = field('Album artist', tags.albumartist);
-  const [fAlbum, iAlbum] = field('Album', tags.album);
+  const [fAA, iAA] = field('Album artist', tags.albumartist, 'text', 'dl-artist');
+  const [fAlbum, iAlbum] = field('Album', tags.album, 'text', 'dl-album');
   const [fTitle, iTitle] = field('Title', tags.title);
   const [fNum, iNum] = field('Track', num(tags.tracknumber), 'number');
   const [fDisc, iDisc] = field('Disc', num(tags.discnumber) || '1', 'number');
-  const [fArtist, iArtist] = field('Artist', tags.artist);
+  const [fArtist, iArtist] = field('Artist', tags.artist, 'text', 'dl-artist');
   if (sug.title && !tags.title) iTitle.value = sug.title;
 
   let curId = id; // changes if saving moves the file (Plex gives it a new id)
+  let albums = [];
+  const suggest = debounce(async (kind, q) => { // matches from your own library as you type
+    if (q.trim().length < 2) return;
+    try {
+      const r = await api.search(q.trim());
+      if (kind === 'artist') dlArtist.replaceChildren(...r.artists.map((a) => h('option', { value: a.name })));
+      else { albums = r.albums; dlAlbum.replaceChildren(...r.albums.map((a) => h('option', { value: a.title }, a.artist))); }
+    } catch { /* suggestions are optional */ }
+  }, 200);
+  iAA.addEventListener('input', () => suggest('artist', iAA.value));
+  iArtist.addEventListener('input', () => suggest('artist', iArtist.value));
+  iAlbum.addEventListener('input', () => {
+    suggest('album', iAlbum.value);
+    const a = albums.find((x) => x.title === iAlbum.value); // picking one of your albums fills in its artist
+    if (a && a.artist) { iAA.value = a.artist; iArtist.value = a.artist; refresh(); }
+  });
   const where = h('div', { class: 'card small stack' });
   const moveBox = h('input', { type: 'checkbox', checked: true });
   const backup = h('input', { type: 'checkbox' });
@@ -54,6 +71,12 @@ export default async function ({ params: [id] }) {
   moveBox.addEventListener('change', refresh);
   refresh();
 
+  const fillSug = h('button', { class: 'btn' }, 'Use folder / file name suggestion');
+  fillSug.onclick = () => {
+    if (sug.title) iTitle.value = sug.title; if (sug.artist) iArtist.value = sug.artist;
+    if (sug.albumartist) iAA.value = sug.albumartist; if (sug.album) iAlbum.value = sug.album;
+    if (sug.tracknumber) iNum.value = sug.tracknumber; refresh();
+  };
   const save = h('button', { class: 'btn primary' }, 'Save');
   save.onclick = guard(save, async () => {
     if (!backup.checked) { toast('Tick the backup box first.', 'error'); return; }
@@ -70,8 +93,8 @@ export default async function ({ params: [id] }) {
     P.replaceTrack(nt, id);
   });
 
-  root.append(h('div', { class: 'stack' }, fAA, fAlbum, fTitle,
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, fNum), h('div', { class: 'grow' }, fDisc)), fArtist),
+  root.append(dlArtist, dlAlbum, h('div', { class: 'stack' }, fAA, fAlbum, fTitle,
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, fNum), h('div', { class: 'grow' }, fDisc)), fArtist, Object.keys(sug).length ? fillSug : null),
     h('label', { class: 'row' }, moveBox, 'Move the file to match (Artist / Album / 01 - Title)'), where,
     h('label', { class: 'row' }, backup, 'I have backed up my music folder'), save, result);
 
