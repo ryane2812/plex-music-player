@@ -159,13 +159,13 @@ class PlayerHolder(private val ctx: Context) {
     }
 
     /** Shows new info (title, album, cover) for a song everywhere in the player, without interrupting playback. */
-    fun updateTrack(nt: Track) {
-        queue = queue.map { if (it.id == nt.id) nt else it }
+    fun updateTrack(nt: Track, oldId: String = nt.id) {
+        queue = queue.map { if (it.id == oldId) nt else it }
         saveQueue()
         if (previewing) return
         val a = api()
         for (i in 0 until exo.mediaItemCount) {
-            if (i != exo.currentMediaItemIndex && exo.getMediaItemAt(i).mediaId == nt.id) exo.replaceMediaItem(i, PlayerHub.trackItem(a, nt))
+            if (i != exo.currentMediaItemIndex && exo.getMediaItemAt(i).mediaId == oldId) exo.replaceMediaItem(i, PlayerHub.trackItem(a, nt))
         }
     }
 

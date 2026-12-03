@@ -357,7 +357,7 @@ private fun TrashTab() {
     }
 }
 
-/** Edit the tags of one song's file. */
+/** Edit one song like Plex does: change the details, and the file moves to where they say it belongs. */
 @Composable
 fun TagEditScreen(track: Track, onBack: () -> Unit) {
     val api = LocalApi.current
@@ -365,7 +365,7 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth()) {
-        TopBar("Edit tags", onBack)
+        TopBar("Edit", onBack)
         Loaded({ listOf(api.trackTags(track.id)) }, track.id) { l ->
             val t = l[0]
             var title by remember { mutableStateOf(t.tags.str("title") ?: "") }
@@ -373,18 +373,32 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
             var albumArtist by remember { mutableStateOf(t.tags.str("albumartist") ?: "") }
             var album by remember { mutableStateOf(t.tags.str("album") ?: "") }
             var num by remember { mutableStateOf((t.tags.str("tracknumber") ?: "").substringBefore("/")) }
+            var disc by remember { mutableStateOf((t.tags.str("discnumber") ?: "1").substringBefore("/")) }
+            var move by remember { mutableStateOf(true) }
             var backedUp by remember { mutableStateOf(false) }
+            var saving by remember { mutableStateOf(false) }
             var result by remember { mutableStateOf<String?>(null) }
-            var batch by remember { mutableStateOf<String?>(null) }
+            var undo by remember { mutableStateOf<Pair<String?, String?>?>(null) }
+            var preview by remember { mutableStateOf<EditPreview?>(null) }
+            var curId by remember { mutableStateOf(track.id) }
+            fun body() = EditBody(track.id, artist.ifBlank { null }, albumArtist.ifBlank { null }, album.ifBlank { null },
+                title.ifBlank { null }, num.toIntOrNull(), disc.toIntOrNull(), move, backedUp)
+            LaunchedEffect(title, artist, albumArtist, album, num, disc, move) {
+                kotlinx.coroutines.delay(400)
+                preview = runCatching { api.editPreview(body()) }.getOrNull()
+            }
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(t.path, fontSize = 11.sp, color = cs.onSurfaceVariant)
                 if (!t.found) Text("This file is not visible to the backend. Mount the music folder and set MUSIC_HOST_PATH.", color = cs.error, fontSize = 13.sp)
                 else if (!t.writable) Text("This file is read-only for the backend.", color = cs.error, fontSize = 13.sp)
-                OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                SuggestField(artist, { artist = it }, "Artist", "artist")
                 SuggestField(albumArtist, { albumArtist = it }, "Album artist", "artist")
                 SuggestField(album, { album = it }, "Album", "album") { picked, by -> album = picked; if (by != null) { artist = by; albumArtist = by } }
-                OutlinedTextField(num, { num = it.filter(Char::isDigit) }, label = { Text("Track number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(num, { num = it.filter(Char::isDigit) }, label = { Text("Track") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(disc, { disc = it.filter(Char::isDigit) }, label = { Text("Disc") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                SuggestField(artist, { artist = it }, "Artist", "artist")
                 if (t.suggested.isNotEmpty()) {
                     PillChip("Use folder / file name suggestion", false, Modifier.fillMaxWidth()) {
                         t.suggested.str("title")?.let { title = it }
@@ -395,39 +409,52 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(move, { move = it })
+                    Text("Move the file to match (Artist / Album / 01 - Title)", fontSize = 14.sp)
+                }
+                preview?.let { p ->
+                    Text(
+                        if (p.to != null) "Moves to:\n${p.to}" else "The file stays where it is" + (p.move_status?.takeIf { it != "ok" }?.let { " ($it)" } ?: "") + ".",
+                        fontSize = 12.sp, color = if (p.to != null) LocalAccentText.current else cs.onSurfaceVariant)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(backedUp, { backedUp = it })
                     Text("I have backed up my music folder", fontSize = 14.sp)
                 }
-                PillChip("Save to file", true, Modifier.fillMaxWidth(), enabled = backedUp && t.found && t.writable) {
-                    val c = Change(track.id, artist.ifBlank { null }, albumArtist.ifBlank { null }, album.ifBlank { null },
-                        title.ifBlank { null }, num.toIntOrNull())
+                PillChip(if (saving) "Saving…" else "Save", true, Modifier.fillMaxWidth(), enabled = backedUp && t.found && t.writable && !saving) {
+                    saving = true
+                    result = "Saving. If the file moves this can take up to a minute while Plex catches up."
                     scope.launch {
-                        runCatching { api.applyTags(listOf(c), backedUp) }
-                            .onSuccess {
-                                batch = it.batch_id
-                                result = if (it.written > 0) "Saved. Plex is rescanning." else "Nothing to change."
-                                if (it.written > 0) {
-                                    // show the new info right away; Plex's own answer replaces it once it has re-read the file
-                                    player.updateTrack(track.copy(
-                                        title = title.ifBlank { track.title }, artist = artist.ifBlank { null } ?: track.artist,
-                                        album = album.ifBlank { null } ?: track.album, number = num.toIntOrNull() ?: track.number))
-                                    player.refreshSoon(track.id, album.ifBlank { null })
+                        runCatching { api.editApply(body()) }
+                            .onSuccess { r ->
+                                val err = r.errors.firstOrNull()?.get("error")?.toString()?.trim('"')
+                                if (err != null) { result = "Failed: $err" } else {
+                                    undo = r.tag_batch to r.rename_batch
+                                    result = (if (r.moved > 0) "Saved and moved to ${r.to}." else "Saved.") +
+                                        (if (r.settled) "" else " Plex is still catching up; the song relinks itself shortly.")
+                                    val nt = track.copy(id = r.track_id, title = title.ifBlank { track.title },
+                                        artist = artist.ifBlank { null } ?: albumArtist.ifBlank { null } ?: track.artist,
+                                        album = album.ifBlank { null } ?: track.album, number = num.toIntOrNull() ?: track.number)
+                                    player.updateTrack(nt, track.id)
+                                    curId = r.track_id
+                                    player.refreshSoon(r.track_id, album.ifBlank { null })
                                     runCatching { api.refreshLibrary() }
                                 }
                             }
                             .onFailure { result = "Failed: ${it.message}" }
+                        saving = false
                     }
                 }
                 result?.let { Text(it, color = LocalAccentText.current, fontSize = 13.sp) }
-                batch?.let { b ->
+                undo?.let { (tb, rb) ->
                     PillChip("Undo", false, Modifier.fillMaxWidth()) {
                         scope.launch {
-                            result = runCatching { api.undoTags(b) }.map { "Restored." }.getOrElse { "Undo failed: ${it.message}" }
-                            batch = null
+                            result = runCatching { api.editUndo(tb, rb) }.map { "Put back the way it was." }.getOrElse { "Undo failed: ${it.message}" }
+                            undo = null
                         }
                     }
                 }
-                CoverSection(track, backedUp)
+                CoverSection(track.copy(id = curId), backedUp)
                 Spacer(Modifier.height(24.dp))
             }
         }

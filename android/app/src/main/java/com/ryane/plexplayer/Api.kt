@@ -196,6 +196,14 @@ class Api(val base: String, val key: String) {
     suspend fun trackTags(id: String): TrackTags = json.decodeFromString(call("GET", "/tags/track/$id"))
     suspend fun applyTags(changes: List<Change>, backedUp: Boolean): ApplyResult =
         json.decodeFromString(call("POST", "/tags/apply", json.encodeToString(ApplyBody.serializer(), ApplyBody(changes, backedUp))))
+    suspend fun editPreview(b: EditBody): EditPreview =
+        json.decodeFromString(call("POST", "/edit/preview", json.encodeToString(EditBody.serializer(), b)))
+    suspend fun editApply(b: EditBody): EditResult =
+        json.decodeFromString(call("POST", "/edit/apply", json.encodeToString(EditBody.serializer(), b)))
+    suspend fun editUndo(tagBatch: String?, renameBatch: String?) {
+        val q = listOfNotNull(tagBatch?.let { "tag_batch=$it" }, renameBatch?.let { "rename_batch=$it" }).joinToString("&")
+        call("POST", "/edit/undo?$q")
+    }
     suspend fun tagLog(): List<LogEntry> = json.decodeFromString(call("GET", "/tags/log"))
     suspend fun undoTags(batch: String): UndoResult = json.decodeFromString(call("POST", "/tags/undo/$batch"))
     suspend fun deleteFiles(ids: List<String>): DeleteResult =
@@ -290,6 +298,22 @@ data class TrackTags(
 data class Change(
     val track_id: String, val artist: String? = null, val albumartist: String? = null,
     val album: String? = null, val title: String? = null, val tracknumber: Int? = null,
+)
+
+@Serializable
+data class EditBody(
+    val track_id: String, val artist: String? = null, val albumartist: String? = null, val album: String? = null,
+    val title: String? = null, val tracknumber: Int? = null, val discnumber: Int? = null,
+    val move: Boolean = true, val confirm_backup: Boolean = false,
+)
+
+@Serializable
+data class EditPreview(val status: String = "", val from: String? = null, val to: String? = null, val move_status: String? = null)
+
+@Serializable
+data class EditResult(
+    val tag_batch: String? = null, val rename_batch: String? = null, val written: Int = 0, val moved: Int = 0,
+    val track_id: String = "", val settled: Boolean = true, val to: String? = null, val errors: List<JsonObject> = emptyList(),
 )
 
 @Serializable
