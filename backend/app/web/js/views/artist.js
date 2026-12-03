@@ -1,21 +1,32 @@
 import { api } from '../api.js';
 import { h, toast } from '../ui.js';
-import { tile, albumMenu, artistTracks, shuffle, go } from '../components.js';
+import { tile, albumMenu, artistTracks, shuffle, go, trackTable } from '../components.js';
 import * as P from '../player.js';
 
 export default async function ({ params: [id] }) {
-  const albums = await api.artistAlbums(id);
-  const name = albums[0]?.artist || 'Artist';
+  const [own, cr, all] = await Promise.all([api.artistAlbums(id), api.credits(id).catch(() => null), api.artists().catch(() => [])]);
+  const shared = cr?.shared_albums || []; // albums credited to several artists show under each of them
+  const features = cr?.features || [];
+  const name = all.find((a) => a.id === id)?.name || own[0]?.artist || 'Artist';
   const root = h('div');
   const play = (sh) => async () => {
     try { const t = await artistTracks(id); P.playQueue(sh ? shuffle(t) : t, 0, name); } catch (e) { toast(e.message, 'error'); }
   };
+  const albumTile = (a, sub) => tile({ thumb: a.thumb, title: a.title, sub, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y) });
   root.append(h('h2', null, name),
     h('div', { class: 'row', style: { marginBottom: '8px' } },
       h('button', { class: 'btn primary', onclick: play(false) }, '▶ Play all'),
       h('button', { class: 'btn', onclick: play(true) }, 'Shuffle'),
       h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…')),
     h('h3', null, 'Albums'),
-    h('div', { class: 'grid' }, albums.map((a) => tile({ thumb: a.thumb, title: a.title, sub: a.year ? String(a.year) : '', href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y) }))));
+    h('div', { class: 'grid' }, own.map((a) => albumTile(a, a.year ? String(a.year) : '')),
+      shared.map((a) => albumTile(a, a.artist || 'Shared album'))));
+  if (features.length) {
+    root.append(h('h3', null, `Features (${features.length})`),
+      h('p', { class: 'muted small' }, 'Songs where this artist is a guest or collaborator. They are filed under another artist.'),
+      trackTable(features, { source: `${name}: features`, art: true }));
+  } else if (cr && !cr.ready) {
+    root.append(h('p', { class: 'muted small' }, 'Still working out features and shared albums. Reload in a minute.'));
+  }
   return root;
 }

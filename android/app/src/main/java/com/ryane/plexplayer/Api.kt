@@ -147,6 +147,7 @@ class Api(val base: String, val key: String) {
         return all
     }
 
+    suspend fun credits(id: String): Credits = json.decodeFromString(call("GET", "/credits/artist/$id"))
     suspend fun artistAlbums(id: String): List<Album> = json.decodeFromString(call("GET", "/library/artists/$id/albums"))
     suspend fun albumTracks(id: String): List<Track> = json.decodeFromString(call("GET", "/library/albums/$id/tracks"))
     suspend fun playlists(): List<Playlist> = json.decodeFromString(call("GET", "/library/playlists"))
@@ -300,6 +301,11 @@ data class TrackTags(
 data class Change(
     val track_id: String, val artist: String? = null, val albumartist: String? = null,
     val album: String? = null, val title: String? = null, val tracknumber: Int? = null,
+)
+
+@Serializable
+data class Credits(
+    val ready: Boolean = false, val features: List<Track> = emptyList(), val shared_albums: List<Album> = emptyList(),
 )
 
 @Serializable

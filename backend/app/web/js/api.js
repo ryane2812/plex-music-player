@@ -57,6 +57,7 @@ export const api = {
   playlists: () => cached('playlists', 120000, () => get('/library/playlists')),
   playlistTracks: (id) => get(`/library/playlists/${id}/tracks`),
   recentAlbums: () => cached('recent', 120000, () => get('/library/recent-albums')),
+  credits: (id) => get(`/credits/artist/${id}`),
   artistAlbums: (id) => get(`/library/artists/${id}/albums`),
   albumTracks: (id) => get(`/library/albums/${id}/tracks`),
   search: (q) => get(`/library/search?q=${enc(q)}`),

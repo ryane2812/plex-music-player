@@ -197,6 +197,57 @@ def random_tracks(limit: int = 300):
     return _plex(go)
 
 
+# ---- credits: features and shared albums ----
+
+from . import credits as _credits  # noqa: E402
+
+
+def _credit_artists():
+    return [{"id": str(a.ratingKey), "name": a.title} for a in plex.music().searchArtists()]
+
+
+def _credit_tracks():
+    offset, size = 0, 1000
+    while True:
+        page = plex.music().search(libtype="track", sort="titleSort", container_start=offset,
+                                   container_size=size, maxresults=size)
+        for t in page:
+            d = plex.track_dict(t)
+            yield {"id": d["id"], "title": t.title, "artist": getattr(t, "originalTitle", None) or t.grandparentTitle,
+                   "album_artist": t.grandparentTitle, "artist_id": d["artist_id"], "album_id": d["album_id"],
+                   "album": t.parentTitle, "year": getattr(t, "parentYear", None), "album_thumb": t.parentThumb, "dict": d}
+        if len(page) < size:
+            return
+        offset += size
+
+
+def _start_credits(force=False):
+    _credits.start(_credit_artists, _credit_tracks, force=force)
+
+
+@app.on_event("startup")
+def _credits_startup():
+    try:
+        _start_credits()
+    except Exception:
+        pass
+
+
+@app.get("/credits/artist/{artist_id}", dependencies=[Depends(auth)])
+def credits_for_artist(artist_id: str):
+    """Songs this artist is a guest or collaborator on (filed under someone else), and shared albums."""
+    _start_credits()
+    s = _credits.state
+    return {"ready": s["ready"], "building": s["building"], "error": s["error"],
+            "features": s["features"].get(artist_id, []), "shared_albums": s["shared"].get(artist_id, [])}
+
+
+@app.post("/credits/rebuild", dependencies=[Depends(auth)])
+def credits_rebuild():
+    _start_credits(force=True)
+    return {"started": True}
+
+
 @app.get("/library/artists/{artist_id}/albums", dependencies=[Depends(auth)])
 def artist_albums(artist_id: str):
     return _plex(lambda: [plex.album_dict(a) for a in plex.server().fetchItem(int(artist_id)).albums()])
@@ -763,6 +814,7 @@ async def _daily_refresh():
                 await asyncio.to_thread(_rescan)
                 await asyncio.sleep(600)       # give Plex time to finish scanning
                 plex._cache.clear()
+                _start_credits(force=True)
         except Exception:
             pass
         await asyncio.sleep(60)

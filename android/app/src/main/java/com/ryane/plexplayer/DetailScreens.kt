@@ -96,11 +96,16 @@ fun PlaylistScreen(p: Playlist, onBack: () -> Unit) {
 fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
     val api = LocalApi.current
     val menu = LocalMenu.current
+    val player = LocalPlayer.current
     Column(Modifier.fillMaxWidth()) {
         TopBar(artist.name, onBack)
-        Loaded({ api.artistAlbums(artist.id) }, artist.id) { albums ->
+        Loaded({ listOf(api.artistAlbums(artist.id) to runCatching { api.credits(artist.id) }.getOrNull()) }, artist.id) { l ->
+            val (own, cr) = l[0]
+            // albums credited to several artists (e.g. by two of them) show under each of them
+            val albums = own + (cr?.shared_albums ?: emptyList())
+            val features = cr?.features ?: emptyList()
             LazyColumn {
-                items(albums, key = { it.id }) { a ->
+                items(albums, key = { "a" + it.id }) { a ->
                     Row(
                         Modifier.fillMaxWidth().height(72.dp).tapOrHold({ onAlbum(a) }) { menu(MenuTarget.AlbumT(a)) }.padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -108,8 +113,20 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
                         Art(a.thumb, 56.dp, 8.dp)
                         Column(Modifier.padding(start = 12.dp)) {
                             Text(a.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text(a.year?.toString() ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val sub = if (a.artist_id != artist.id && !a.artist.isNullOrBlank()) a.artist.orEmpty() else (a.year?.toString() ?: "")
+                            Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
+                    }
+                }
+                if (features.isNotEmpty()) {
+                    item(key = "features-head") {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Text("Features (${features.size})", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("Songs where ${artist.name} is a guest or collaborator", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    itemsIndexed(features, key = { _, t -> "t" + t.id }) { i, t ->
+                        TrackRow(t, false, true) { player.playQueue(features, i, "${artist.name}: features") }
                     }
                 }
             }
