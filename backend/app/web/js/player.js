@@ -13,6 +13,10 @@ export const state = {
 export const current = () => state.queue[state.index] || null;
 export const getAudio = () => audio;
 
+// crypto.randomUUID only exists on https or localhost; this page is usually plain http on the LAN
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
+  : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); }));
+
 let startedAt = new Date().toISOString();
 let listened = 0;
 let playStart = null;
@@ -25,12 +29,15 @@ function flushListened() {
 }
 
 function finishItem(reason) {
+  try { finishItemInner(reason); } catch { listened = 0; }
+}
+function finishItemInner(reason) {
   const t = current();
   if (!t) return;
   flushListened();
   if (listened >= 1) {
     api.logPlay({
-      client_id: crypto.randomUUID(), track_id: t.id, album_id: t.album_id || null, artist_id: t.artist_id || null,
+      client_id: uuid(), track_id: t.id, album_id: t.album_id || null, artist_id: t.artist_id || null,
       started_at: startedAt, listened_s: listened, length_s: t.duration_s || audio.duration || 0,
       end_reason: reason, context: 'user_collection', source: 'web',
     }).then(() => ensureRanks([t.id], true)).catch(() => {});
@@ -127,7 +134,7 @@ audio.addEventListener('error', () => {
     audio.play().catch(() => {});
     return;
   }
-  if (t && audio.error) api.logPlay({ client_id: crypto.randomUUID(), track_id: t.id, album_id: t.album_id || null, artist_id: t.artist_id || null,
+  if (t && audio.error) api.logPlay({ client_id: uuid(), track_id: t.id, album_id: t.album_id || null, artist_id: t.artist_id || null,
     started_at: startedAt, listened_s: 0, length_s: t.duration_s || 0, end_reason: 'error', source: 'web' }).catch(() => {});
   emit('error');
 });
