@@ -88,11 +88,18 @@ fun SectionTitle(text: String) {
     Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
 }
 
+/** "😍 " in front of an album or artist name when its songs have been played (faded: it is suggested, not set by you). */
 @Composable
-fun Tile(thumb: String?, title: String, sub: String?, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+fun groupEmoji(kind: String, id: String): String {
+    val r = LocalPlayer.current.groupRanks["$kind:$id"]
+    return if (r != null && r.plays > 0) r.emoji + " " else ""
+}
+
+@Composable
+fun Tile(thumb: String?, title: String, sub: String?, onHold: (() -> Unit)? = null, emoji: String = "", onClick: () -> Unit) {
     Column(Modifier.width(100.dp).tapOrHold(onClick) { onHold?.invoke() }) {
         Art(thumb, 100.dp, 12.dp)
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Text(emoji + title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         if (sub != null) {
             Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

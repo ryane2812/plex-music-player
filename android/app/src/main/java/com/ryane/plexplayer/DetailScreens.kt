@@ -39,6 +39,7 @@ fun TrackListScreen(
     onBack: () -> Unit,
     reloadKey: Any = Unit,
     extraHeader: (@Composable () -> Unit)? = null,
+    emoji: String = "",
 ) {
     val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
@@ -51,7 +52,7 @@ fun TrackListScreen(
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (thumb == null) Collage(tracks.map { it.thumb }, 120.dp, 14.dp) else Art(thumb, 120.dp, 14.dp)
                         Column(Modifier.padding(start = 16.dp)) {
-                            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                            Text(emoji + title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                             if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = cs.onSurfaceVariant)
                             Text("${tracks.size} songs", fontSize = 12.sp, color = cs.onSurfaceVariant)
                         }
@@ -75,7 +76,10 @@ fun TrackListScreen(
 @Composable
 fun AlbumScreen(album: Album, onBack: () -> Unit) {
     val api = LocalApi.current
+    val player = LocalPlayer.current
+    LaunchedEffect(album.id) { player.loadGroupRanks("album", listOf(album.id)) }
     TrackListScreen(
+        emoji = groupEmoji("album", album.id),
         title = album.title,
         subtitle = listOfNotNull(album.artist, album.year?.toString()).joinToString(" · "),
         thumb = album.thumb, from = album.title, showNumbers = true,
@@ -98,12 +102,14 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
     val menu = LocalMenu.current
     val player = LocalPlayer.current
     Column(Modifier.fillMaxWidth()) {
-        TopBar(artist.name, onBack)
+        LaunchedEffect(artist.id) { player.loadGroupRanks("artist", listOf(artist.id)) }
+        TopBar(groupEmoji("artist", artist.id) + artist.name, onBack)
         Loaded({ listOf(api.artistAlbums(artist.id) to runCatching { api.credits(artist.id) }.getOrNull()) }, artist.id) { l ->
             val (own, cr) = l[0]
             // albums credited to several artists (e.g. by two of them) show under each of them
             val albums = own + (cr?.shared_albums ?: emptyList())
             val features = cr?.features ?: emptyList()
+            LaunchedEffect(albums) { player.loadGroupRanks("album", albums.map { it.id }) }
             LazyColumn {
                 items(albums, key = { "a" + it.id }) { a ->
                     Row(
@@ -112,7 +118,7 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
                     ) {
                         Art(a.thumb, 56.dp, 8.dp)
                         Column(Modifier.padding(start = 12.dp)) {
-                            Text(a.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(groupEmoji("album", a.id) + a.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             val sub = if (a.artist_id != artist.id && !a.artist.isNullOrBlank()) a.artist.orEmpty() else (a.year?.toString() ?: "")
                             Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }

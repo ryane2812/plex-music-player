@@ -186,11 +186,11 @@ fun HomeScreen(
             }
         }
         if (albums.isNotEmpty()) {
-            item { SectionTitle("Recently added") }
+            item { LaunchedEffect(albums) { player.loadGroupRanks("album", albums.map { it.id }) }; SectionTitle("Recently added") }
             item {
                 LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(albums, key = { it.id }) { a ->
-                        Tile(a.thumb, a.title, a.artist, { menu(MenuTarget.AlbumT(a)) }) { onAlbum(a) }
+                        Tile(a.thumb, a.title, a.artist, { menu(MenuTarget.AlbumT(a)) }, groupEmoji("album", a.id)) { onAlbum(a) }
                     }
                 }
             }

@@ -164,6 +164,20 @@ class Api(val base: String, val key: String) {
         )
     }
 
+    /** The emoji ranking for albums or artists ("album" or "artist"), worked out from their songs' plays. */
+    suspend fun groupRanks(kind: String, ids: List<String>): Map<String, RankInfo> {
+        if (ids.isEmpty()) return emptyMap()
+        val out = HashMap<String, RankInfo>()
+        for (chunk in ids.chunked(500)) {
+            val body = json.encodeToString(ListSerializer(String.serializer()), chunk)
+            out.putAll(json.decodeFromString(
+                MapSerializer(String.serializer(), RankInfo.serializer()),
+                call("POST", "/rank/groups", "{\"kind\":\"$kind\",\"ids\":$body}"),
+            ))
+        }
+        return out
+    }
+
     suspend fun feedback(trackId: String, like: Boolean, never: Boolean) {
         call("PUT", "/feedback/$trackId", "{\"really_like\":$like,\"never_play\":$never}")
     }

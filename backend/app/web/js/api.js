@@ -65,6 +65,7 @@ export const api = {
   track: (id) => get(`/track/${id}`),
   waveform: (id, points = 200) => cached(`wave${id}:${points}`, 3600000, async () => (await get(`/waveform/${id}?points=${points}`)).points),
   ranks: (ids) => post('/rank/batch', { ids }),
+  groupRanks: (kind, ids) => post('/rank/groups', { kind, ids }),
   feedback: (id, like, never) => call('PUT', `/feedback/${id}`, { really_like: like, never_play: never }),
   logPlay: (e, keepalive) => fetch('/events/play', { method: 'POST', keepalive: !!keepalive,
     headers: { 'X-API-Key': getKey(), 'Content-Type': 'application/json' }, body: JSON.stringify(e) }),

@@ -68,6 +68,11 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** Album or artist ranking emojis for the car's browse lists, as "😍 " in front of the name (empty when there is no history). */
+    private suspend fun groupEmojis(kind: String, ids: List<String>): Map<String, String> =
+        runCatching { api().groupRanks(kind, ids).filter { it.value.plays > 0 }.mapValues { it.value.emoji + " " } }
+            .getOrDefault(emptyMap())
+
     private suspend fun children(parentId: String): List<MediaItem> {
         val a = api()
         return when {
@@ -78,10 +83,10 @@ class PlaybackService : MediaLibraryService() {
                 folder("artists", "Artists"),
             )
             parentId == "mix" -> trackItems("mix", a.mixLatest().mix?.tracks ?: emptyList())
-            parentId == "recent" -> a.recentAlbums().map { folder("album:${it.id}", it.title, it.artist, PlayerHub.artUrlWithKey(a, it.thumb, 300)) }
+            parentId == "recent" -> a.recentAlbums().let { l -> val e = groupEmojis("album", l.map { it.id }); l.map { folder("album:${it.id}", (e[it.id] ?: "") + it.title, it.artist, PlayerHub.artUrlWithKey(a, it.thumb, 300)) } }
             parentId == "playlists" -> a.playlists().map { folder("playlist:${it.id}", it.title, "${it.count} songs", PlayerHub.artUrlWithKey(a, it.thumb, 300)) }
-            parentId == "artists" -> a.artists().sortedBy { it.name.lowercase() }.map { folder("artist:${it.id}", it.name, null, PlayerHub.artUrlWithKey(a, it.thumb, 300)) }
-            parentId.startsWith("artist:") -> a.artistAlbums(parentId.removePrefix("artist:")).map { folder("album:${it.id}", it.title, it.year?.toString(), PlayerHub.artUrlWithKey(a, it.thumb, 300)) }
+            parentId == "artists" -> a.artists().sortedBy { it.name.lowercase() }.let { l -> val e = groupEmojis("artist", l.map { it.id }); l.map { folder("artist:${it.id}", (e[it.id] ?: "") + it.name, null, PlayerHub.artUrlWithKey(a, it.thumb, 300)) } }
+            parentId.startsWith("artist:") -> a.artistAlbums(parentId.removePrefix("artist:")).let { l -> val e = groupEmojis("album", l.map { it.id }); l.map { folder("album:${it.id}", (e[it.id] ?: "") + it.title, it.year?.toString(), PlayerHub.artUrlWithKey(a, it.thumb, 300)) } }
             parentId.startsWith("album:") -> trackItems(parentId, a.albumTracks(parentId.removePrefix("album:")))
             parentId.startsWith("playlist:") -> trackItems(parentId, a.playlistTracks(parentId.removePrefix("playlist:")))
             else -> emptyList()

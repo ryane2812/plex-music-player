@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { h } from '../ui.js';
-import { trackTable, artImg, shuffle, go, albumMenu } from '../components.js';
+import { trackTable, artImg, shuffle, go, albumMenu, groupBadge } from '../components.js';
 import * as P from '../player.js';
 
 export default async function ({ params: [id] }) {
@@ -9,7 +9,7 @@ export default async function ({ params: [id] }) {
   const root = h('div');
   const mins = Math.round(tracks.reduce((s, t) => s + t.duration_s, 0) / 60);
   root.append(h('div', { class: 'hero' }, artImg(t0.thumb, 400),
-    h('div', null, h('div', { class: 'muted small' }, 'ALBUM'), h('h2', null, t0.album || 'Album'),
+    h('div', null, h('div', { class: 'muted small' }, 'ALBUM'), h('h2', null, id ? groupBadge('album', id) : null, t0.album || 'Album'),
       h('div', null, t0.artist_id ? h('a', { href: `#/artist/${t0.artist_id}` }, t0.artist) : t0.artist, h('span', { class: 'muted' }, ` · ${tracks.length} songs · ${mins} min`)),
       h('div', { class: 'row', style: { marginTop: '14px' } },
         h('button', { class: 'btn primary', onclick: () => P.playQueue(tracks, 0, t0.album) }, '▶ Play'),

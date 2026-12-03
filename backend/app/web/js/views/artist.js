@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { h, toast } from '../ui.js';
-import { tile, albumMenu, artistTracks, shuffle, go, trackTable } from '../components.js';
+import { tile, albumMenu, artistTracks, shuffle, go, trackTable, groupBadge } from '../components.js';
 import * as P from '../player.js';
 
 export default async function ({ params: [id] }) {
@@ -13,7 +13,7 @@ export default async function ({ params: [id] }) {
     try { const t = await artistTracks(id); P.playQueue(sh ? shuffle(t) : t, 0, name); } catch (e) { toast(e.message, 'error'); }
   };
   const albumTile = (a, sub) => tile({ thumb: a.thumb, title: a.title, sub, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y) });
-  root.append(h('h2', null, name),
+  root.append(h('h2', null, groupBadge('artist', id), name),
     h('div', { class: 'row', style: { marginBottom: '8px' } },
       h('button', { class: 'btn primary', onclick: play(false) }, '▶ Play all'),
       h('button', { class: 'btn', onclick: play(true) }, 'Shuffle'),

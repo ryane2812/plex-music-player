@@ -19,8 +19,9 @@ export function collage(thumbs) {
 }
 
 export function tile({ thumb, title, sub, href, round, onMenu, onPlay, art }) {
+  const m = href && href.match(/^#\/(album|artist)\/(\d+)$/); // albums and artists get their ranking emoji
   const el = h('div', { class: 'tile' + (round ? ' round' : ''), onclick: () => (onPlay ? onPlay() : href && go(href)) },
-    art || artImg(thumb, 300), h('div', { class: 't ellipsis' }, title), sub ? h('div', { class: 's ellipsis' }, sub) : null);
+    art || artImg(thumb, 300), h('div', { class: 't ellipsis' }, m ? groupBadge(m[1], m[2]) : null, title), sub ? h('div', { class: 's ellipsis' }, sub) : null);
   if (onMenu) el.addEventListener('contextmenu', (e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); });
   return el;
 }
@@ -45,6 +46,38 @@ P.on('ranks', () => {
     if (!set.size) badges.delete(id);
   }
 });
+
+// ---- the emoji ranking for an album or artist (from all its songs' plays) ----
+const gcache = new Map(); // "album:12" -> { r, at }
+const gqueue = { album: new Map(), artist: new Map() };
+let gtimer = null;
+function paintGroup(el, r) {
+  if (r && r.plays > 0) { el.textContent = r.emoji + ' '; el.className = 'rank faded'; el.title = 'Suggested from your plays'; }
+  else el.textContent = '';
+}
+export function groupBadge(kind, id) {
+  const el = h('span', { class: 'rank' });
+  const hit = gcache.get(kind + ':' + id);
+  if (hit && Date.now() - hit.at < 60000) { paintGroup(el, hit.r); return el; }
+  if (!gqueue[kind].has(id)) gqueue[kind].set(id, new Set());
+  gqueue[kind].get(id).add(el);
+  clearTimeout(gtimer);
+  gtimer = setTimeout(flushGroups, 60);
+  return el;
+}
+async function flushGroups() {
+  for (const kind of ['album', 'artist']) {
+    const q = gqueue[kind]; if (!q.size) continue;
+    gqueue[kind] = new Map();
+    const ids = [...q.keys()];
+    for (let i = 0; i < ids.length; i += 500) {
+      try {
+        const r = await api.groupRanks(kind, ids.slice(i, i + 500));
+        for (const [id, v] of Object.entries(r)) { gcache.set(kind + ':' + id, { r: v, at: Date.now() }); for (const el of q.get(id) || []) paintGroup(el, v); }
+      } catch { /* optional */ }
+    }
+  }
+}
 
 // ---- menus ----
 export async function artistTracks(artistId) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ fun LibraryScreen(
 ) {
     val api = LocalApi.current
     val menu = LocalMenu.current
+    val player = LocalPlayer.current
     Column(Modifier.fillMaxWidth()) {
         TopBar("Library")
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -48,7 +50,12 @@ fun LibraryScreen(
             when (tab) {
                 0 -> Loaded({ api.artists() }, "artists") { list ->
                     val sorted = list.sortedBy { it.name.lowercase() }
-                    LazyColumn {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(listState.firstVisibleItemIndex, sorted) {
+                        val i = listState.firstVisibleItemIndex.coerceAtMost(sorted.size)
+                        player.loadGroupRanks("artist", sorted.drop(i).take(60).map { it.id })
+                    }
+                    LazyColumn(state = listState) {
                         var last = ' '
                         sorted.forEach { a ->
                             val c = a.name.firstOrNull()?.uppercaseChar()?.let { if (it.isLetter()) it else '#' } ?: '#'
@@ -63,7 +70,7 @@ fun LibraryScreen(
                                 Row(Modifier.fillMaxWidth().height(60.dp).tapOrHold({ onArtist(a) }) { menu(MenuTarget.ArtistT(a)) }.padding(horizontal = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Art(a.thumb, 44.dp, 22.dp)
-                                    Text(a.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    Text(groupEmoji("artist", a.id) + a.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
                                 }
                             }
@@ -72,13 +79,18 @@ fun LibraryScreen(
                 }
                 1 -> Loaded({ api.albums() }, "albums") { list ->
                     val sorted = list.sortedBy { it.title.lowercase() }
-                    LazyColumn {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(listState.firstVisibleItemIndex, sorted) {
+                        val i = listState.firstVisibleItemIndex.coerceAtMost(sorted.size)
+                        player.loadGroupRanks("album", sorted.drop(i).take(60).map { it.id })
+                    }
+                    LazyColumn(state = listState) {
                         items(sorted, key = { it.id }) { a ->
                             Row(Modifier.fillMaxWidth().height(68.dp).tapOrHold({ onAlbum(a) }) { menu(MenuTarget.AlbumT(a)) }.padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Art(a.thumb, 52.dp, 8.dp)
                                 Column(Modifier.padding(start = 12.dp)) {
-                                    Text(a.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(groupEmoji("album", a.id) + a.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(a.artist ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
                             }

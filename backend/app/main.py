@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from . import cleanup, db, mix_job, plex
 from .ranking import (DEFAULT_EMOJIS, Grade, Tier, TrackHistory, grade_play,
-                      learn_outro, rank)
+                      learn_outro, rank, rank_group)
 
 API_KEY = os.environ.get("API_KEY", "")
 from fastapi.middleware.gzip import GZipMiddleware
@@ -423,6 +423,28 @@ def rank_batch(b: RankBatch):
         tier = rank(TrackHistory(grades, bool(fb and fb["really_like"]), bool(fb and fb["never_play"])))
         manual = "never" if (fb and fb["never_play"]) else ("like" if (fb and fb["really_like"]) else None)
         out[tid] = {"tier": tier.value, "emoji": emojis[tier.value], "plays": len(grades), "manual": manual}
+    return out
+
+
+class GroupRankBatch(BaseModel):
+    kind: str  # "album" or "artist"
+    ids: list[str]
+
+
+@app.post("/rank/groups", dependencies=[Depends(auth)])
+def rank_groups(b: GroupRankBatch):
+    """The emoji ranking for albums or artists, worked out from the combined history of their songs."""
+    if b.kind not in ("album", "artist"):
+        raise HTTPException(400, "kind must be album or artist")
+    col = "album_id" if b.kind == "album" else "artist_id"
+    conn = db.connect()
+    emojis = _emojis(conn)
+    out = {}
+    for gid in b.ids[:500]:
+        grades = [Grade(r["grade"]) for r in conn.execute(
+            f"SELECT grade FROM plays WHERE {col}=? AND grade IS NOT NULL", (gid,))]
+        tier = rank_group([TrackHistory(grades)])
+        out[gid] = {"tier": tier.value, "emoji": emojis[tier.value], "plays": len(grades), "manual": None}
     return out
 
 

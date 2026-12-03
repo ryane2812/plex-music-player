@@ -38,6 +38,8 @@ class PlayerHolder(private val ctx: Context) {
     var previewing by mutableStateOf(false)
     var recent by mutableStateOf(prefs.recent)
     val ranks: SnapshotStateMap<String, RankInfo> = mutableStateMapOf()
+    /** Emoji rankings for albums and artists, keyed "album:ID" or "artist:ID". */
+    val groupRanks: SnapshotStateMap<String, RankInfo> = mutableStateMapOf()
     val liked: SnapshotStateMap<String, Boolean> = mutableStateMapOf()
 
     val current: Track? get() = queue.getOrNull(index)
@@ -244,6 +246,17 @@ class PlayerHolder(private val ctx: Context) {
     fun previous() { exo.seekToPreviousMediaItem() }
     fun seekTo(ms: Long) { exo.seekTo(ms) }
     fun tick() { positionMs = exo.currentPosition; if (durationMs <= 0) durationMs = exo.duration.coerceAtLeast(0) }
+
+    fun loadGroupRanks(kind: String, ids: List<String>) {
+        val need = ids.filter { "$kind:$it" !in groupRanks }
+        if (need.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val r = api().groupRanks(kind, need)
+                scope.launch { groupRanks.putAll(r.mapKeys { "$kind:${it.key}" }) }
+            }
+        }
+    }
 
     fun loadRanks(ids: List<String>) {
         val need = ids.filter { it !in ranks }
