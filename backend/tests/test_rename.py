@@ -71,3 +71,12 @@ def test_single_song_without_track_number_can_move():
     r = rename.plan_tracks([trk(1, "Intro", None)], ROOT, allow_unnumbered=True)[0]
     assert r["status"] == "ok" and r["new"].endswith("/Intro.mp3")
 
+
+
+def test_companion_files_follow_the_song(tmp_path):
+    d = tmp_path / "lib" / "Old"; d.mkdir(parents=True)
+    (d / "251 - Song.mp3").write_text("a"); (d / "251 - Song.info.json").write_text("{}"); (d / "other.txt").write_text("x")
+    rows = [{"status": "ok", "old": str(d / "251 - Song.mp3"), "new": str(tmp_path / "lib" / "A" / "B" / "01 - Song.mp3")}]
+    mv = rename.sidecar_moves(rows)
+    assert (str(d / "251 - Song.info.json"), str(tmp_path / "lib" / "A" / "B" / "01 - Song.info.json")) in mv
+    assert all(not m[0].endswith("other.txt") for m in mv)

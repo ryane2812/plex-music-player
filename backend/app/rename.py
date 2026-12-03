@@ -100,6 +100,24 @@ def plan_tracks(tracks, roots, allow_unnumbered=False):
 def sidecar_moves(rows):
     """Cover images, lyrics and the like that travel with an album when all of its songs move to one new folder."""
     moves = []
+    # Files named after the song (Song.info.json, Song.description, Song.webp...) follow it, renamed to match.
+    for r in rows:
+        if r["status"] != "ok" or not r.get("new"):
+            continue
+        d, base = os.path.split(r["old"])
+        stem = os.path.splitext(base)[0]
+        new_stem = os.path.splitext(os.path.basename(r["new"]))[0]
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            if n == base or not n.startswith(stem + ".") or os.path.splitext(n)[1].lower() in AUDIO:
+                continue
+            p = os.path.join(d, n)
+            tgt = os.path.join(os.path.dirname(r["new"]), new_stem + n[len(stem):])
+            if os.path.isfile(p) and not os.path.exists(tgt) and (p, tgt) not in moves:
+                moves.append((p, tgt))
     by_dir = {}
     for r in rows:
         by_dir.setdefault(os.path.dirname(r["old"]), []).append(r)
@@ -122,7 +140,7 @@ def sidecar_moves(rows):
             p = os.path.join(d, n)
             if not n.startswith(".") and os.path.isfile(p) and os.path.splitext(n)[1].lower() in SIDECAR:
                 tgt = os.path.join(dest, n)
-                if not os.path.exists(tgt):
+                if not os.path.exists(tgt) and all(m[0] != p for m in moves):
                     moves.append((p, tgt))
     return moves
 
