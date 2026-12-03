@@ -75,8 +75,8 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             acts += Act("Add to queue") { player.addToQueue(listOf(t)); onDismiss() }
             acts += Act(if (m == "like") "♥  Remove Really like" else "♥  Really like") { player.setFeedback(t, m != "like", false); onDismiss() }
             acts += Act(if (m == "never") "🚫  Remove Never again" else "🚫  Never again") { player.setFeedback(t, false, m != "never"); onDismiss() }
-            if (t.artist_id != null && t.artist != null) acts += Act("Go to artist") { push(Dest.ArtistD(Artist(t.artist_id, t.artist, null))); onDismiss() }
-            if (t.album_id != null && t.album != null) acts += Act("Go to album") { push(Dest.AlbumD(Album(t.album_id, t.album, t.artist, t.artist_id, null, t.thumb))); onDismiss() }
+            if (t.artist_id != null && t.artist != null) acts += Act("Go to artist  ·  ${t.artist}") { push(Dest.ArtistD(Artist(t.artist_id, t.artist, null))); onDismiss() }
+            if (t.album_id != null && t.album != null) acts += Act("Go to album  ·  ${t.album}") { push(Dest.AlbumD(Album(t.album_id, t.album, t.artist, t.artist_id, null, t.thumb))); onDismiss() }
             acts += Act("Edit tags") { push(Dest.TagEditD(t)); onDismiss() }
             acts += Act("✂  Trim / cut skits") { push(Dest.AudioEditD(t)); onDismiss() }
             acts += Act("Mark for removal") { scope.launch { runCatching { api.setFlag(t.id, "removal") } }; onDismiss() }
@@ -91,7 +91,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             acts += Act("Shuffle") { withTracks({ api.albumTracks(a.id) }) { player.playQueue(it.shuffled(), 0, a.title) } }
             acts += Act("Play next") { withTracks({ api.albumTracks(a.id) }) { player.playNext(it) } }
             acts += Act("Add to queue") { withTracks({ api.albumTracks(a.id) }) { player.addToQueue(it) } }
-            if (a.artist_id != null && a.artist != null) acts += Act("Go to artist") { push(Dest.ArtistD(Artist(a.artist_id, a.artist, null))); onDismiss() }
+            if (a.artist_id != null && a.artist != null) acts += Act("Go to artist  ·  ${a.artist}") { push(Dest.ArtistD(Artist(a.artist_id, a.artist, null))); onDismiss() }
             acts += Act("Open album") { push(Dest.AlbumD(a)); onDismiss() }
             acts += Act("Rename files…") { push(Dest.RenameD("album", a.id, a.title)); onDismiss() }
         }
