@@ -75,6 +75,8 @@ export const api = {
   setEmojis: (e) => call('PUT', '/settings/emojis', e),
   resetEmojis: () => call('DELETE', '/settings/emojis'),
   // Daily Mix
+  aiPlaylistStart: (prompt, length) => post('/playlists/ai', { prompt, length }),
+  aiPlaylistStatus: () => get('/playlists/ai/status'),
   mixLatest: () => get('/mix/latest'),
   mixSettings: () => get('/mix/settings'),
   setMixSettings: (s) => call('PUT', '/mix/settings', s),

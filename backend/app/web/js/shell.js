@@ -31,7 +31,7 @@ function buildSidebar() {
   return h('div', { class: 'sidebar' },
     h('h1', null, '▶ Prex'), search,
     h('div', { class: 'nav' },
-      link('#/home', 'Home'), link('#/library/artists', 'Library'), link('#/mix', 'Daily Mix'),
+      link('#/home', 'Home'), link('#/library/artists', 'Library'), link('#/mix', 'Daily Mix'), link('#/aiplaylist', 'AI playlist'),
       h('div', { class: 'label' }, 'Cleanup'),
       link('#/cleanup', 'Overview', 'sub'), link('#/cleanup/artists', 'Messy artists', 'sub'), link('#/checks', 'Checks', 'sub'),
       link('#/flags', 'Flagged songs', 'sub'), link('#/rename', 'Rename files', 'sub'), link('#/trash', 'Trash', 'sub'), link('#/leftovers', 'Leftover folders', 'sub'), link('#/changes', 'Changes and undo', 'sub'),

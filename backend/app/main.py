@@ -830,6 +830,28 @@ def mix_generate():
     return {"started": mix_job.start_background()}
 
 
+# ---- AI playlist from a typed request ----
+
+class PromptBody(BaseModel):
+    prompt: str
+    length: int = 40
+
+
+@app.post("/playlists/ai", dependencies=[Depends(auth)])
+def ai_playlist_start(b: PromptBody):
+    """Start building a playlist from a typed request. Poll /playlists/ai/status."""
+    from . import promptmix
+    if len(b.prompt.strip()) < 3:
+        raise HTTPException(400, "say what you want, like: mostly Logic and Eminem plus similar songs")
+    return {"started": promptmix.start(b.prompt.strip(), min(max(b.length, 10), 100))}
+
+
+@app.get("/playlists/ai/status", dependencies=[Depends(auth)])
+def ai_playlist_status():
+    from . import promptmix
+    return {"running": promptmix.state["running"], "error": promptmix.state["error"], "result": promptmix.state["result"]}
+
+
 # ---- Flags: mark songs for removal / needs explicit version / broken file ----
 
 class FlagBody(BaseModel):
