@@ -35,3 +35,15 @@ def test_validate_keep():
         audio.validate_keep(100, [(0, 60), (50, 100)])
     with pytest.raises(ValueError):
         audio.validate_keep(100, [(0, 3)])
+
+
+def test_validate_parts():
+    import pytest
+    from app import audio
+    assert audio.validate_parts(100.0, [(50, 99), (0, 49)]) == [(0.0, 49.0), (50.0, 99.0)]
+    with pytest.raises(ValueError):
+        audio.validate_parts(100.0, [(0, 60), (50, 99)])   # overlap
+    with pytest.raises(ValueError):
+        audio.validate_parts(100.0, [(0, 99)])             # only one part
+    with pytest.raises(ValueError):
+        audio.validate_parts(100.0, [(0, 0.5), (1, 50)])   # too short

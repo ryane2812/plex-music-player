@@ -240,3 +240,39 @@ def quietest(path: str, t: float, window: float, duration: float) -> float:
             zc = j
             break
     return round(lo + zc / 8000.0, 3)
+
+
+# ---- split one file into several songs ----
+
+def validate_parts(duration: float, parts):
+    """parts: [(start, end)] in seconds. Sorted, inside the file, not overlapping, each at least 1 second, at least two."""
+    out = sorted((round(float(a), 3), round(float(b), 3)) for a, b in parts)
+    if len(out) < 2:
+        raise ValueError("a split needs at least two parts")
+    last = 0.0
+    for a, b in out:
+        if a < last - 0.001 or b > duration + 0.5 or b - a < 1.0:
+            raise ValueError("parts must be inside the song, not overlap, and be at least a second long")
+        last = b
+    return out
+
+
+def cut_part(path: str, start: float, end: float, out_path: str) -> None:
+    """Write seconds start..end of the song to out_path, with the original's tags and cover. Copies the audio when it can."""
+    ext = os.path.splitext(path)[1].lower()
+    extra = ["-id3v2_version", "3"] if ext == ".mp3" else []
+    base = ["ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", path, "-t", f"{end - start:.3f}"]
+    tail = ["-map_metadata", "0", "-disposition:v:0", "attached_pic", *extra, out_path]
+    r = _run(base + ["-map", "0:a", "-map", "0:v?", "-c", "copy", *tail])
+    ok = r.returncode == 0 and os.path.exists(out_path)
+    if ok:
+        try:
+            ok = abs(duration_of(out_path) - (end - start)) < 1.5
+        except Exception:
+            ok = False
+    if not ok:
+        if ext not in _REENCODE:
+            raise RuntimeError(f"cannot split {ext} files")
+        r = _run(base + ["-map", "0:a", "-map", "0:v?", "-c:v", "copy", *_REENCODE[ext], *tail])
+        if r.returncode != 0 or not os.path.exists(out_path):
+            raise RuntimeError("ffmpeg could not write a part")

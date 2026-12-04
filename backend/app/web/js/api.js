@@ -126,6 +126,8 @@ export const api = {
   audioPeaks: (id, start, end, n) => get(`/audio/${id}/peaks?start=${start}&end=${end}&n=${n}`),
   audioSnap: async (id, t, window) => (await get(`/audio/${id}/snap?t=${t}&window=${window}`)).t,
   audioEdit: (id, keep, confirm) => post(`/audio/${id}/edit`, { keep, confirm_backup: confirm }),
+  audioSplit: (id, parts, confirm) => post(`/audio/${id}/split`, { parts, confirm_backup: confirm }),
+  audioSplitUndo: (id) => post(`/audio/split/undo/${id}`),
   audioEdits: () => get('/audio/edits'),
   audioUndo: (id) => post(`/audio/undo/${id}`),
 };

@@ -187,9 +187,52 @@ export default async function ({ params: [id] }) {
     cuts = []; drawList(); draw();
   });
 
+  // ---- split this file into separate songs ----
+  const parseT = (v) => { const m = String(v).trim().split(':').map(Number); if (!m.length || m.some((x) => Number.isNaN(x))) return null; return m.reduce((a, x) => a * 60 + x, 0); };
+  let points = [];          // split times in seconds
+  let titles = {};          // part index -> title
+  const splitList = h('div', { class: 'stack' });
+  const splitInput = h('input', { type: 'text', placeholder: 'm:ss', style: { width: '90px' } });
+  const splitResult = h('p', { class: 'ok' });
+  const partsOf = () => { const b = [0, ...points, dur]; return b.slice(0, -1).map((a, i) => ({ start: a, end: b[i + 1] })); };
+  const drawSplit = () => {
+    const parts = partsOf();
+    splitList.replaceChildren(...parts.map((p, i) => {
+      const t = h('input', { type: 'text', value: titles[i] ?? `${track.title} (part ${i + 1})`, style: { flex: '1' },
+        oninput: (e) => { titles[i] = e.target.value; } });
+      return h('div', { class: 'row' }, h('span', { class: 'muted small', style: { width: '120px' } }, `${i + 1}.  ${fmtTime(p.start)} – ${fmtTime(p.end)}`), t,
+        i > 0 ? h('button', { class: 'btn small', onclick: () => { points.splice(i - 1, 1); titles = {}; drawSplit(); } }, 'Remove split') : null);
+    }));
+  };
+  const addPoint = () => {
+    const t = parseT(splitInput.value);
+    if (t == null || t < 1 || t > dur - 1) { toast('Type a time inside the song, like 3:45.', 'error'); return; }
+    points.push(t); points.sort((a, b) => a - b); splitInput.value = ''; titles = {}; drawSplit();
+  };
+  const splitBackup = backupBox();
+  const splitBtn = h('button', { class: 'btn primary' }, 'Split into separate songs');
+  splitBtn.onclick = guard(splitBtn, async () => {
+    if (!points.length) { toast('Add at least one split time first.', 'error'); return; }
+    if (!splitBackup.checked) { toast('Tick the backup box first.', 'error'); return; }
+    const parts = partsOf().map((p, i) => ({ ...p, title: (titles[i] ?? `${track.title} (part ${i + 1})`).trim(), tracknumber: i + 1 }));
+    const r = await api.audioSplit(id, parts, true);
+    splitResult.replaceChildren(`Done: ${r.files.length} songs made next to the original. Plex is rescanning. The original is in the trash. `,
+      h('button', { class: 'btn small', onclick: async () => { await api.audioSplitUndo(r.split_id); splitResult.textContent = 'Original restored and the new songs removed.'; } }, 'Undo'));
+    api.refreshLibrary().catch(() => {});
+    points = []; titles = {}; drawSplit();
+  });
+  const splitCard = h('div', { class: 'card stack' },
+    h('h3', null, 'Split into separate songs'),
+    h('p', { class: 'muted small' }, 'For a mix, a medley, or a file with a hidden track. Type the times where a new song starts. Each part is saved next to the original, numbered in order. Edit the titles below.'),
+    h('div', { class: 'row' }, splitInput, h('button', { class: 'btn', onclick: addPoint }, 'Add split time')),
+    splitList,
+    h('label', { class: 'row' }, splitBackup, 'I have backed up my music folder'), splitBtn, splitResult);
+  splitInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') addPoint(); });
+  drawSplit();
+
   root.append(h('div', { class: 'row wrap' }, prevBtn, stopBtn, playSong, fit, h('label', { class: 'row' }, snapBox, 'Snap to quiet spot')),
     canvas, info, list, sugBox,
-    h('label', { class: 'row' }, backup, 'I have backed up my music folder'), applyBtn, result);
+    h('label', { class: 'row' }, backup, 'I have backed up my music folder'), applyBtn, result, splitCard);
   drawList();
   requestAnimationFrame(() => { draw(); loadPeaks(); });
   new MutationObserver(() => { if (!root.isConnected) { clearInterval(previewTimer); Pv.stopPreview(); } }).observe(document.body, { childList: true, subtree: true });

@@ -121,6 +121,16 @@ CREATE TABLE IF NOT EXISTS art_changes (
     applied_at TEXT NOT NULL,
     undone_at TEXT
 );
+CREATE TABLE IF NOT EXISTS audio_splits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id TEXT,
+    title TEXT,
+    path TEXT,            -- where the original was
+    trash_path TEXT,      -- where the untouched original waits
+    new_files TEXT,       -- JSON list of the files made from it
+    created_at TEXT,
+    undone_at TEXT
+);
 CREATE TABLE IF NOT EXISTS audio_edits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     track_id TEXT NOT NULL,
