@@ -13,7 +13,12 @@ from . import db, mix, mix_job, plex
 from .ranking import Tier, TrackHistory, rank
 
 FOCUS_MAX = 70
-state = {"running": False, "error": None, "result": None}
+STEPS = 5
+state = {"running": False, "error": None, "result": None, "step": 0, "steps": STEPS, "stage": "", "started": 0.0}
+
+
+def _stage(n, text):
+    state.update(step=n, stage=text)
 _lock = threading.Lock()
 
 
@@ -145,6 +150,7 @@ def _ask(base, key, model, msgs):
 def run(prompt, length, variety=50):
     """Make the playlist. Raises on failure. Returns {title, playlist_id, matched, tracks}."""
     conn = db.connect()
+    _stage(1, "Reading your library")
     base, key, model = mix_job.llm_config(conn)
     if not base:
         raise RuntimeError("LLM_BASE_URL is not set")
@@ -153,6 +159,7 @@ def run(prompt, length, variety=50):
     matched, focus, others = split_library(tracks, mix_job.load_stats(conn), prompt)
     pr = _params(variety)
     names = sample_artists(others, variety)
+    _stage(2, f"Asking the AI which of {len(names)} artists fit")
     chosen = list(names[: pr["chosen"]])          # fallback if the first pass fails: a random slice
     if len(names) > pr["chosen"]:
         try:
@@ -163,15 +170,18 @@ def run(prompt, length, variety=50):
                 chosen = list(dict.fromkeys(got))[: pr["chosen"]]
         except Exception:  # noqa: BLE001
             pass
+    _stage(3, "Gathering songs from those artists")
     pool = build_pool(focus, others, chosen, length, variety)
     if len(pool) < 10:
         raise RuntimeError("not enough songs to choose from")
     msgs = build_messages(pool, length, prompt, matched, model, variety)
+    _stage(4, f"Asking the AI to pick {length} songs from {len(pool)}")
     reply = _ask(base, key, model, msgs)
     picked = mix.validate(mix.parse_ids(reply), [{"id": str(i + 1)} for i in range(len(pool))], length)
     if picked is None:
         raise RuntimeError("the model returned too few valid songs, try again or reword the request")
     chosen = [by_id[pool[int(i) - 1]["id"]] for i in picked]
+    _stage(5, "Saving the playlist to Plex")
     srv = plex.server()
     items = [srv.fetchItem(int(t["id"])) for t in chosen]
     title = _title(prompt)
@@ -188,7 +198,7 @@ def start(prompt, length, variety=50):
         return False
 
     def go():
-        state.update(running=True, error=None, result=None)
+        state.update(running=True, error=None, result=None, step=0, stage="Starting", started=time.time())
         try:
             state["result"] = run(prompt, length, variety)
         except Exception as e:  # noqa: BLE001

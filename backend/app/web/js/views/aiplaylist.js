@@ -9,6 +9,10 @@ export default async function () {
   const len = h('input', { type: 'number', value: 40, min: 10, max: 100, style: { width: '80px' } });
   const variety = h('input', { type: 'range', min: 0, max: 100, value: 50, style: { width: '220px' } });
   const status = h('p', { class: 'muted small' });
+  const bar = h('div', { style: { height: '100%', width: '0%', background: 'var(--accent, #2dd4bf)', borderRadius: '6px', transition: 'width .6s' } });
+  const barBox = h('div', { style: { display: 'none', height: '10px', background: 'rgba(128,128,128,.25)', borderRadius: '6px', overflow: 'hidden', margin: '10px 0 4px' } }, bar);
+  const doneBox = h('div', { class: 'card', style: { display: 'none', borderLeft: '4px solid #22c55e', margin: '10px 0' } });
+  const baseTitle = document.title;
   const body = h('div');
   const go = h('button', { class: 'btn primary' }, 'Make playlist');
 
@@ -24,22 +28,32 @@ export default async function () {
   };
 
   async function poll() {
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 400; i++) {
       const r = await api.aiPlaylistStatus();
       if (!r.running) {
-        go.disabled = false;
-        if (r.error) { status.textContent = `Failed: ${r.error}`; return; }
-        if (r.result) { status.textContent = 'Done.'; show(r.result); }
+        go.disabled = false; document.title = baseTitle;
+        if (r.error) { barBox.style.display = 'none'; doneBox.style.display = 'none'; status.textContent = `Failed: ${r.error}`; return; }
+        if (r.result) {
+          bar.style.width = '100%'; barBox.style.display = 'none'; status.textContent = '';
+          doneBox.style.display = 'block';
+          doneBox.replaceChildren(h('b', null, '✓ Done. '), `"${r.result.title}" is ready with ${r.result.tracks.length} songs and saved to Plex.`);
+          document.title = '✓ Playlist ready';
+          toast('Playlist ready');
+          show(r.result);
+        }
         return;
       }
-      status.textContent = 'Working. This can take a minute or two…';
-      await new Promise((res) => setTimeout(res, 4000));
+      doneBox.style.display = 'none'; barBox.style.display = 'block';
+      bar.style.width = `${Math.max(5, Math.round((r.step / r.steps) * 100))}%`;
+      status.textContent = `Step ${r.step} of ${r.steps}: ${r.stage}… (${r.elapsed_s}s). Picking songs with the model is the slow part.`;
+      document.title = `${Math.round((r.step / r.steps) * 100)}% · AI playlist`;
+      await new Promise((res) => setTimeout(res, 1500));
     }
   }
   go.onclick = async () => {
     if (prompt.value.trim().length < 3) { toast('Say what you want first.', 'error'); return; }
     try {
-      go.disabled = true; body.replaceChildren();
+      go.disabled = true; body.replaceChildren(); doneBox.style.display = 'none'; barBox.style.display = 'block'; bar.style.width = '3%'; status.textContent = 'Starting…';
       const r = await api.aiPlaylistStart(prompt.value.trim(), Number(len.value) || 40, Number(variety.value));
       if (!r.started) toast('One is already being made. Showing it when done.');
       poll();
@@ -49,7 +63,7 @@ export default async function () {
   root.append(h('h2', null, 'AI playlist'),
     h('p', { class: 'muted small' }, 'Name the artists you want and how much of them, and what the rest should sound like. Artists named here that are in your library become the focus; the AI fills in similar songs. It is saved as a Plex playlist, so it also shows on your phone and in the car.'),
     prompt, h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('span', { class: 'muted small' }, 'Songs:'), len,
-      h('span', { class: 'muted small', style: { marginLeft: '12px' } }, 'Closer to what I like'), variety, h('span', { class: 'muted small' }, 'More variety'), go), status, body);
+      h('span', { class: 'muted small', style: { marginLeft: '12px' } }, 'Closer to what I like'), variety, h('span', { class: 'muted small' }, 'More variety'), go), barBox, status, doneBox, body);
   const cur = await api.aiPlaylistStatus().catch(() => null);
   if (cur?.running) { go.disabled = true; poll(); } else if (cur?.result) show(cur.result);
   return root;

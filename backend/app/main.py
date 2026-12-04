@@ -1,5 +1,6 @@
 """Backend API for the Plex music player (first slice: events, feedback, ranking, emojis)."""
 import os
+import time
 import re as _re
 from datetime import datetime, timezone
 
@@ -850,7 +851,9 @@ def ai_playlist_start(b: PromptBody):
 @app.get("/playlists/ai/status", dependencies=[Depends(auth)])
 def ai_playlist_status():
     from . import promptmix
-    return {"running": promptmix.state["running"], "error": promptmix.state["error"], "result": promptmix.state["result"]}
+    st = promptmix.state
+    return {"running": st["running"], "error": st["error"], "result": st["result"], "step": st["step"], "steps": st["steps"],
+            "stage": st["stage"], "elapsed_s": int(time.time() - st["started"]) if st["running"] else 0}
 
 
 # ---- Flags: mark songs for removal / needs explicit version / broken file ----
