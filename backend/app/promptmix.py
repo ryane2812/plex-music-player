@@ -13,7 +13,6 @@ from . import db, mix, mix_job, plex
 from .ranking import Tier, TrackHistory, rank
 
 FOCUS_MAX = 70
-OTHER_PER_ARTIST = 2
 state = {"running": False, "error": None, "result": None}
 _lock = threading.Lock()
 
@@ -34,8 +33,14 @@ def named_artists(prompt, artists):
     return found
 
 
-def build_pool(tracks, stats, prompt, length, rng=None):
-    """Returns (pool, matched_artist_names). Each pool item has bucket 'focus' or 'other'."""
+def _params(variety):
+    """variety 0..100 -> how wide the first pass looks and how many songs each chosen artist adds."""
+    v = min(max(int(variety), 0), 100)
+    return {"sample": 150 + v * 3, "chosen": 15 + v * 3 // 10, "per_artist": 2 + v // 40, "max_per_artist": 3 if v < 50 else 2}
+
+
+def split_library(tracks, stats, prompt, rng=None):
+    """Returns (matched_names, focus_tracks, others) where others maps artist -> eligible tracks."""
     rng = rng or random.Random()
     matched = named_artists(prompt, [t["artist"] for t in tracks])
     want = {_norm(a) for a in matched}
@@ -52,24 +57,60 @@ def build_pool(tracks, stats, prompt, length, rng=None):
             focus.append(item)
         else:
             others.setdefault(t["artist"], []).append(item)
-    order = {"loved": 0, "liked": 1, "neutral": 2, "skipped": 3}
+    return matched, focus, others
+
+
+_ORDER = {"loved": 0, "liked": 1, "neutral": 2, "skipped": 3}
+
+
+def sample_artists(others, variety, rng=None):
+    """A random slice of the other artists for pass one. Low variety leans to artists you like; high is closer to random."""
+    rng = rng or random.Random()
+    n = _params(variety)["sample"]
+    names = list(others)
+    rng.shuffle(names)
+    lean = max(0.0, 1 - variety / 100) * 0.6          # share of the sample taken from artists with liked songs
+    liked = [a for a in names if any(t["tier"] in ("loved", "liked") for t in others[a])]
+    take = liked[: int(n * lean)]
+    seen = set(take)
+    take += [a for a in names if a not in seen][: n - len(take)]
+    return take[:n]
+
+
+def build_artist_messages(names, prompt, matched, count, model=""):
+    lines = "\n".join(f"{i}|{mix._clip(a, 30)}" for i, a in enumerate(names, 1))
+    named = ", ".join(matched) if matched else "none"
+    system = (
+        f'A playlist is being built from this request: "{prompt}". The named artists ({named}) are already included. '
+        f"Each line is: number|artist. Choose up to {count} artists from the list whose sound best fits the request "
+        "and the named artists, including less obvious fits. "
+        'Use only the numbers shown. Reply with ONLY JSON like {"ids":[12,5,88]} and nothing else.'
+    )
+    if "qwen3" in (model or "").lower():
+        system += " /no_think"
+    return [{"role": "system", "content": system}, {"role": "user", "content": lines}]
+
+
+def build_pool(focus, others, chosen, length, variety, rng=None):
+    """Pass two: the focus songs plus a few songs from each chosen artist. Items get bucket 'focus' or 'other'."""
+    rng = rng or random.Random()
+    pr = _params(variety)
     rng.shuffle(focus)
-    focus.sort(key=lambda t: order.get(t["tier"], 2))
-    focus = focus[: min(FOCUS_MAX, max(length * 2, length))]
+    focus = sorted(focus, key=lambda t: _ORDER.get(t["tier"], 2))[: min(FOCUS_MAX, max(length * 2, length))]
     room = max(mix.POOL_MAX - len(focus), 30)
     picks = []
-    for lst in others.values():
+    for a in chosen:
+        lst = list(others.get(a, []))
         rng.shuffle(lst)
-        lst.sort(key=lambda t: order.get(t["tier"], 2))
-        picks += lst[:OTHER_PER_ARTIST]
+        lst.sort(key=lambda t: _ORDER.get(t["tier"], 2))
+        picks += lst[: pr["per_artist"]]
     rng.shuffle(picks)
-    picks.sort(key=lambda t: order.get(t["tier"], 2) > 1)   # liked and loved first, still random within
     pool = [dict(t, bucket="focus") for t in focus] + [dict(t, bucket="other") for t in picks[:room]]
     rng.shuffle(pool)
-    return pool, matched
+    return pool
 
 
-def build_messages(pool, length, prompt, matched, model=""):
+def build_messages(pool, length, prompt, matched, model="", variety=50):
     lines = "\n".join(
         f'{i}|{mix._clip(t.get("artist"), 24)} - {mix._clip(t["title"], 36)} [{"f" if t["bucket"] == "focus" else "o"}]'
         for i, t in enumerate(pool, 1))
@@ -79,6 +120,7 @@ def build_messages(pool, length, prompt, matched, model=""):
         f"f = by an artist the request names ({named}). o = another artist. "
         f"Choose exactly {length} tracks. Follow the request's balance (for example 'mostly' means about 70% f). "
         "Pick the o tracks that best match the sound and style of the named artists and the request. "
+        f"Use at most {_params(variety)['max_per_artist']} songs from any one artist that is not named, so the playlist stays varied. "
         "Order them for a good flow and avoid the same artist back to back. "
         'Use only the numbers shown. Reply with ONLY JSON like {"ids":[12,5,88]} and nothing else.'
     )
@@ -92,7 +134,15 @@ def _title(prompt):
     return "Prex: " + (t if len(t) <= 50 else t[:49] + "…")
 
 
-def run(prompt, length):
+def _ask(base, key, model, msgs):
+    try:
+        return mix.call_model(base, key, model, msgs)
+    except Exception:
+        time.sleep(15)   # the model may have been loading
+        return mix.call_model(base, key, model, msgs)
+
+
+def run(prompt, length, variety=50):
     """Make the playlist. Raises on failure. Returns {title, playlist_id, matched, tracks}."""
     conn = db.connect()
     base, key, model = mix_job.llm_config(conn)
@@ -100,15 +150,24 @@ def run(prompt, length):
         raise RuntimeError("LLM_BASE_URL is not set")
     tracks = mix_job.all_tracks()
     by_id = {t["id"]: t for t in tracks}
-    pool, matched = build_pool(tracks, mix_job.load_stats(conn), prompt, length)
+    matched, focus, others = split_library(tracks, mix_job.load_stats(conn), prompt)
+    pr = _params(variety)
+    names = sample_artists(others, variety)
+    chosen = list(names[: pr["chosen"]])          # fallback if the first pass fails: a random slice
+    if len(names) > pr["chosen"]:
+        try:
+            ids = mix.parse_ids(_ask(base, key, model, build_artist_messages(names, prompt, matched, pr["chosen"], model)))
+            ok = mix.validate(ids, [{"id": str(i + 1)} for i in range(len(names))], pr["chosen"])
+            got = [names[int(i) - 1] for i in (ok or ids) if i.isdigit() and 1 <= int(i) <= len(names)]
+            if len(got) >= 5:
+                chosen = list(dict.fromkeys(got))[: pr["chosen"]]
+        except Exception:  # noqa: BLE001
+            pass
+    pool = build_pool(focus, others, chosen, length, variety)
     if len(pool) < 10:
         raise RuntimeError("not enough songs to choose from")
-    msgs = build_messages(pool, length, prompt, matched, model)
-    try:
-        reply = mix.call_model(base, key, model, msgs)
-    except Exception:
-        time.sleep(15)
-        reply = mix.call_model(base, key, model, msgs)
+    msgs = build_messages(pool, length, prompt, matched, model, variety)
+    reply = _ask(base, key, model, msgs)
     picked = mix.validate(mix.parse_ids(reply), [{"id": str(i + 1)} for i in range(len(pool))], length)
     if picked is None:
         raise RuntimeError("the model returned too few valid songs, try again or reword the request")
@@ -120,17 +179,18 @@ def run(prompt, length):
         if old.title == title:
             old.delete()
     pl = srv.createPlaylist(title, items=items)
-    return {"title": title, "playlist_id": str(pl.ratingKey), "matched": matched, "model": model, "tracks": chosen}
+    return {"title": title, "playlist_id": str(pl.ratingKey), "matched": matched, "model": model, "tracks": chosen,
+            "artists_considered": len(names), "artists_chosen": len(chosen)}
 
 
-def start(prompt, length):
+def start(prompt, length, variety=50):
     if not _lock.acquire(blocking=False):
         return False
 
     def go():
         state.update(running=True, error=None, result=None)
         try:
-            state["result"] = run(prompt, length)
+            state["result"] = run(prompt, length, variety)
         except Exception as e:  # noqa: BLE001
             state["error"] = str(e)
         finally:

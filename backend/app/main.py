@@ -835,6 +835,7 @@ def mix_generate():
 class PromptBody(BaseModel):
     prompt: str
     length: int = 40
+    variety: int = 50     # 0 stay closer to artists you like .. 100 widest mix
 
 
 @app.post("/playlists/ai", dependencies=[Depends(auth)])
@@ -843,7 +844,7 @@ def ai_playlist_start(b: PromptBody):
     from . import promptmix
     if len(b.prompt.strip()) < 3:
         raise HTTPException(400, "say what you want, like: mostly Logic and Eminem plus similar songs")
-    return {"started": promptmix.start(b.prompt.strip(), min(max(b.length, 10), 100))}
+    return {"started": promptmix.start(b.prompt.strip(), min(max(b.length, 10), 100), min(max(b.variety, 0), 100))}
 
 
 @app.get("/playlists/ai/status", dependencies=[Depends(auth)])

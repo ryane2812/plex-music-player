@@ -16,16 +16,24 @@ def test_named_artists_whole_words():
     assert promptmix.named_artists("logical choices", ["Logic"]) == []
 
 
-def test_pool_focus_and_others():
-    pool, matched = promptmix.build_pool(_tracks(), {}, "mostly Logic and Eminem", 10, random.Random(1))
+def test_split_and_pool():
+    matched, focus, others = promptmix.split_library(_tracks(), {}, "mostly Logic and Eminem")
     assert set(matched) == {"Logic", "Eminem"}
-    focus = [t for t in pool if t["bucket"] == "focus"]
     assert focus and all(t["artist"] in ("Logic", "Eminem") for t in focus)
-    assert any(t["bucket"] == "other" for t in pool)
-    assert all(t["artist"] not in ("Logic", "Eminem") for t in pool if t["bucket"] == "other")
+    assert "Logic" not in others and "Drake" in others
+    pool = promptmix.build_pool(focus, others, ["Drake", "Nas"], 10, 50, random.Random(1))
+    assert {t["artist"] for t in pool if t["bucket"] == "other"} <= {"Drake", "Nas"}
+    assert any(t["bucket"] == "focus" for t in pool)
 
 
 def test_never_excluded():
     stats = {"Logic0": {"grades": [], "never": True}}
-    pool, _ = promptmix.build_pool(_tracks(), stats, "Logic", 10, random.Random(1))
-    assert all(t["id"] != "Logic0" for t in pool)
+    _m, focus, _o = promptmix.split_library(_tracks(), stats, "Logic")
+    assert all(t["id"] != "Logic0" for t in focus)
+
+
+def test_variety_params_and_sample():
+    assert promptmix._params(0)["per_artist"] == 2 and promptmix._params(100)["per_artist"] == 4
+    assert promptmix._params(100)["sample"] > promptmix._params(0)["sample"]
+    _m, _f, others = promptmix.split_library(_tracks(), {}, "Logic")
+    assert set(promptmix.sample_artists(others, 100, random.Random(2))) <= set(others)
