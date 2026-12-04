@@ -4,7 +4,7 @@ import json
 import os
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
 from . import db, mix, plex
@@ -70,6 +70,36 @@ def latest(conn):
         return None
     return {"id": r["id"], "created_at": r["created_at"], "day": r["day"], "style": r["style"], "length": r["length"],
             "source": r["source"], "model": r["model"], "note": r["note"], "tracks": json.loads(r["tracks"])}
+
+
+def heard_today(conn):
+    """Track ids played (not an error) since local midnight."""
+    from datetime import datetime, timedelta
+    start = now_local().replace(hour=0, minute=0, second=0, microsecond=0)
+    since = (start - timedelta(hours=14)).astimezone(timezone.utc).isoformat()   # generous; filtered exactly below
+    out = set()
+    for r in conn.execute("SELECT track_id, started_at FROM plays WHERE end_reason != 'error' AND started_at >= ?", (since[:10],)):
+        try:
+            t = datetime.fromisoformat(r["started_at"].replace("Z", "+00:00"))
+            if t.tzinfo is None:
+                t = t.replace(tzinfo=timezone.utc)
+            if t.astimezone(TZ) >= start:
+                out.add(r["track_id"])
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+def unheard_first(mix_row, heard):
+    """Put the songs not yet played today first, in the mix's own order; heard ones follow. Returns (mix, heard_count)."""
+    if not mix_row:
+        return mix_row, 0
+    tracks = [dict(t, heard=t["id"] in heard) for t in mix_row["tracks"]]
+    fresh = [t for t in tracks if not t["heard"]]
+    done = [t for t in tracks if t["heard"]]
+    if not fresh:      # everything was heard: start over in the original order
+        return dict(mix_row, tracks=tracks), len(done)
+    return dict(mix_row, tracks=fresh + done), len(done)
 
 
 def fallback_tracks(conn, length):

@@ -48,3 +48,13 @@ def test_validate_drops_invalid_dupes_and_fails_when_too_few():
     pool = [{"id": str(i)} for i in range(10)]
     assert mix.validate(["1", "1", "2", "99", "3"], pool, 4) == ["1", "2", "3"]
     assert mix.validate(["99", "98", "1"], pool, 10) is None
+
+
+def test_unheard_first():
+    from app import mix_job
+    m = {"tracks": [{"id": "1"}, {"id": "2"}, {"id": "3"}, {"id": "4"}]}
+    out, n = mix_job.unheard_first(m, {"1", "3"})
+    assert [t["id"] for t in out["tracks"]] == ["2", "4", "1", "3"] and n == 2
+    out, n = mix_job.unheard_first(m, {"1", "2", "3", "4"})   # all heard: original order again
+    assert [t["id"] for t in out["tracks"]] == ["1", "2", "3", "4"]
+    assert mix_job.unheard_first(None, set()) == (None, 0)

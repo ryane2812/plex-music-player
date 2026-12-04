@@ -23,6 +23,7 @@ export default async function () {
     body.replaceChildren(h('div', { class: 'hero' }, collage(m.tracks.map((t) => t.thumb)),
       h('div', null, h('div', { class: 'muted small' }, `${m.style} · ${m.length} songs · made ${when(m.created_at)}`),
         h('div', { class: 'muted small' }, m.note || ''),
+        r.heard_today ? h('div', { class: 'muted small' }, `${r.heard_today} already heard today, moved to the end. Unheard songs come first.`) : null,
         h('div', { class: 'row', style: { marginTop: '14px' } },
           h('button', { class: 'btn primary', onclick: () => P.playQueue(m.tracks, 0, 'Daily Mix') }, '▶ Play'),
           h('button', { class: 'btn', onclick: () => P.playQueue(shuffle(m.tracks), 0, 'Daily Mix') }, 'Shuffle')))),
