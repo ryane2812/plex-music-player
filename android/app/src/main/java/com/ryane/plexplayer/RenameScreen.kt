@@ -44,7 +44,7 @@ fun RenameScreen(scope0: String, id0: String?, name0: String?, onBack: () -> Uni
     var preview by remember { mutableStateOf<RenamePreview?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var backedUp by remember { mutableStateOf(false) }
+    var backedUp by rememberBackup()
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
@@ -91,7 +91,7 @@ fun RenameScreen(scope0: String, id0: String?, name0: String?, onBack: () -> Uni
                 }
                 items(results, key = { it.first }) { r ->
                     Text(r.second, modifier = Modifier.fillMaxWidth().background(cs.surface, RoundedCornerShape(12.dp))
-                        .clickable { pick = r; msg = ""; backedUp = false }.padding(14.dp))
+                        .clickable { pick = r; msg = "" }.padding(14.dp))
                 }
             } else {
                 item {

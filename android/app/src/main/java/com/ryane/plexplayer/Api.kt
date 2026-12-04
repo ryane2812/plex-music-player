@@ -178,6 +178,9 @@ class Api(val base: String, val key: String) {
         return out
     }
 
+    /** Remove the old Plex entries that moved files leave behind. Returns how many were removed. */
+    suspend fun purgeOld(): Int = Regex("\"removed\"\\s*:\\s*(\\d+)").find(call("POST", "/rename/purge_old", "{}"))?.groupValues?.get(1)?.toInt() ?: 0
+
     suspend fun feedback(trackId: String, like: Boolean, never: Boolean) {
         call("PUT", "/feedback/$trackId", "{\"really_like\":$like,\"never_play\":$never}")
     }

@@ -1,6 +1,11 @@
 package com.ryane.plexplayer
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -186,5 +191,40 @@ fun Collage(thumbs: List<String?>, size: Dp, radius: Dp = 14.dp) {
     Column(Modifier.size(size).clip(RoundedCornerShape(radius))) {
         Row { Art(t[0], half, 0.dp); Art(t[1], half, 0.dp) }
         Row { Art(t[2], half, 0.dp); Art(t[3], half, 0.dp) }
+    }
+}
+
+
+/** The "I have backed up my music folder" tick, remembered on the phone so it only needs ticking once. */
+class BackupTick(private val sp: android.content.SharedPreferences) {
+    private val st = mutableStateOf(sp.getBoolean("backup_ok", false))
+    var value: Boolean
+        get() = st.value
+        set(v) { st.value = v; sp.edit().putBoolean("backup_ok", v).apply() }
+    operator fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): Boolean = value
+    operator fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, v: Boolean) { value = v }
+}
+
+@Composable
+fun rememberBackup(): BackupTick {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    return remember { BackupTick(ctx.getSharedPreferences("pmp_state", android.content.Context.MODE_PRIVATE)) }
+}
+
+/** A thin A–Z strip down the right edge. Tap or drag on it to jump to a letter. */
+@Composable
+fun LetterRail(letters: List<Char>, modifier: Modifier = Modifier, onPick: (Char) -> Unit) {
+    if (letters.size < 2) return
+    var h by remember { mutableStateOf(1) }
+    val pick = { y: Float -> onPick(letters[(y / h * letters.size).toInt().coerceIn(0, letters.size - 1)]) }
+    Column(
+        modifier.fillMaxHeight().padding(vertical = 8.dp).width(22.dp)
+             { h = it.height.coerceAtLeast(1) }
+            (letters) { androidx.compose.foundation.gestures.detectTapGestures { pick(it.y) } }
+            (letters) { androidx.compose.foundation.gestures.detectVerticalDragGestures { c, _ -> pick(c.position.y) } },
+        verticalArrangement = Arrangement.SpaceEvenly,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        letters.forEach { Text(it.toString(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = LocalAccentText.current) }
     }
 }

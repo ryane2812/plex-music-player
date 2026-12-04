@@ -88,6 +88,7 @@ export const api = {
   rescan: () => post('/plex/rescan'),
   deleteFiles: (ids) => post('/files/delete', { track_ids: ids, confirm: true }),
   trash: () => get('/files/trash'),
+  purgeOld: () => post('/rename/purge_old'),
   leftovers: () => get('/folders/leftovers'),
   removeLeftovers: (paths) => post('/folders/leftovers/remove', { paths, confirm: true }),
   restore: (id) => post(`/files/restore/${id}`),

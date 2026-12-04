@@ -209,7 +209,7 @@ fun FixArtistScreen(artist: SuspArtist, onBack: () -> Unit) {
             val albums = rows.map { it.suggested.str("album") }.filterNotNull().distinct()
             var album by remember { mutableStateOf(if (albums.size == 1) albums[0] else "") }
             var clean by remember { mutableStateOf(true) }
-            var backedUp by remember { mutableStateOf(false) }
+            var backedUp by rememberBackup()
             var result by remember { mutableStateOf<String?>(null) }
             var batch by remember { mutableStateOf<String?>(null) }
             var busy by remember { mutableStateOf(false) }
@@ -328,6 +328,11 @@ private fun TrashTab() {
                 Text("Deleted files wait here and are still on your server. Plex no longer shows them.", fontSize = 13.sp, color = cs.onSurfaceVariant)
             }
             if (msg.isNotEmpty()) item { Text(msg, color = LocalAccentText.current) }
+            item {
+                PillChip("Clear old Plex entries left by moved files", false, Modifier.fillMaxWidth()) {
+                    scope.launch { msg = runCatching { api.purgeOld() }.map { if (it > 0) "Removed $it old Plex entries." else "No old Plex entries to remove." }.getOrElse { "Failed: ${it.message}" } }
+                }
+            }
             if (items.isNotEmpty()) item { PillChip("Empty trash (erase ${items.size} files for good)", false, Modifier.fillMaxWidth()) { confirmEmpty = true } }
             if (items.isEmpty()) item { Text("Trash is empty.", color = cs.onSurfaceVariant) }
             items(items, key = { it.id }) { t ->
@@ -375,7 +380,7 @@ fun TagEditScreen(track: Track, onBack: () -> Unit) {
             var num by remember { mutableStateOf((t.tags.str("tracknumber") ?: "").substringBefore("/")) }
             var disc by remember { mutableStateOf((t.tags.str("discnumber") ?: "1").substringBefore("/")) }
             var move by remember { mutableStateOf(true) }
-            var backedUp by remember { mutableStateOf(false) }
+            var backedUp by rememberBackup()
             var saving by remember { mutableStateOf(false) }
             var result by remember { mutableStateOf<String?>(null) }
             var undo by remember { mutableStateOf<Pair<String?, String?>?>(null) }

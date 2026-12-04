@@ -3,7 +3,13 @@ import { h, toast, guard, confirmDialog } from '../ui.js';
 
 export default async function () {
   const rows = await api.leftovers();
+  const purge = h('button', { class: 'btn' }, 'Clear old Plex entries');
+  purge.onclick = guard(purge, async () => {
+    const r = await api.purgeOld();
+    toast(r.removed ? `Removed ${r.removed} old Plex entr${r.removed > 1 ? 'ies' : 'y'}.` : 'No old Plex entries to remove.');
+  });
   const root = h('div', { class: 'stack' }, h('h2', null, 'Leftover folders'),
+    h('div', { class: 'card stack' }, h('div', null, 'After a move, Plex can keep the old song listed even though its file is gone. This removes those old entries, only when the old file is really gone and the new one is there.'), purge),
     h('p', { class: 'muted' }, 'Folders in your music library with no songs anywhere inside. Empty ones are deleted. Ones holding only covers or other files go to the hidden .pmp-trash folder, not erased.'));
   if (!rows.length) { root.append(h('p', { class: 'muted' }, 'No leftover folders.')); return root; }
   const boxes = rows.map((r) => {

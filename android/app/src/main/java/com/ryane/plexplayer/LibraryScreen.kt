@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +59,17 @@ fun LibraryScreen(
                         val i = listState.firstVisibleItemIndex.coerceAtMost(sorted.size)
                         player.loadGroupRanks("artist", sorted.drop(i).take(60).map { it.id })
                     }
+                    val scope = rememberCoroutineScope()
+                    val firstIndex = remember(sorted) {
+                        val m = LinkedHashMap<Char, Int>(); var idx = 0; var last = ' '
+                        sorted.forEach { a ->
+                            val c = a.name.firstOrNull()?.uppercaseChar()?.let { if (it.isLetter()) it else '#' } ?: '#'
+                            if (c != last) { last = c; m[c] = idx; idx++ }
+                            idx++
+                        }
+                        m
+                    }
+                    Box(Modifier.fillMaxSize()) {
                     LazyColumn(state = listState) {
                         var last = ' '
                         sorted.forEach { a ->
@@ -76,6 +91,8 @@ fun LibraryScreen(
                             }
                         }
                     }
+                    LetterRail(firstIndex.keys.toList(), Modifier.align(Alignment.CenterEnd)) { c -> firstIndex[c]?.let { scope.launch { listState.scrollToItem(it) } } }
+                    }
                 }
                 1 -> Loaded({ api.albums() }, "albums") { list ->
                     val sorted = list.sortedBy { it.title.lowercase() }
@@ -84,6 +101,13 @@ fun LibraryScreen(
                         val i = listState.firstVisibleItemIndex.coerceAtMost(sorted.size)
                         player.loadGroupRanks("album", sorted.drop(i).take(60).map { it.id })
                     }
+                    val scope = rememberCoroutineScope()
+                    val firstIndex = remember(sorted) {
+                        val m = LinkedHashMap<Char, Int>()
+                        sorted.forEachIndexed { i, a -> m.getOrPut(a.title.firstOrNull()?.uppercaseChar()?.let { if (it.isLetter()) it else '#' } ?: '#') { i } }
+                        m
+                    }
+                    Box(Modifier.fillMaxSize()) {
                     LazyColumn(state = listState) {
                         items(sorted, key = { it.id }) { a ->
                             Row(Modifier.fillMaxWidth().height(68.dp).tapOrHold({ onAlbum(a) }) { menu(MenuTarget.AlbumT(a)) }.padding(horizontal = 16.dp),
@@ -95,6 +119,8 @@ fun LibraryScreen(
                                 }
                             }
                         }
+                    }
+                    LetterRail(firstIndex.keys.toList(), Modifier.align(Alignment.CenterEnd)) { c -> firstIndex[c]?.let { scope.launch { listState.scrollToItem(it) } } }
                     }
                 }
                 2 -> SongsTab(onPlayTracks)

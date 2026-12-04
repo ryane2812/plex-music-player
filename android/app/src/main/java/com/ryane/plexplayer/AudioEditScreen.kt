@@ -106,7 +106,7 @@ fun AudioEditScreen(track: Track, onBack: () -> Unit) {
     var widthPx by remember { mutableStateOf(1f) }
     var autoSnap by remember { mutableStateOf(true) }
     val cuts = remember { mutableStateListOf<CutSpan>() }
-    var backedUp by remember { mutableStateOf(false) }
+    var backedUp by rememberBackup()
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("") }
     var editId by remember { mutableStateOf<Int?>(null) }
