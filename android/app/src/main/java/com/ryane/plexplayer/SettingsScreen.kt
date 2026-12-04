@@ -159,6 +159,20 @@ fun SettingsScreen(
             if (refreshMsg.isNotEmpty()) Text(refreshMsg, fontSize = 12.sp, color = cs.onSurfaceVariant)
         }
 
+        SectionTitle("Playback log")
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        var logText by remember { mutableStateOf(PlayLog.text(ctx)) }
+        val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("If playback pauses by itself, open this right after and it shows what the player was told and why. Copy it and send it over.",
+                fontSize = 12.sp, color = cs.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillChip("Refresh", false, Modifier.weight(1f)) { logText = PlayLog.text(ctx) }
+                PillChip("Copy", false, Modifier.weight(1f)) { clip.setText(androidx.compose.ui.text.AnnotatedString(logText)) }
+                PillChip("Clear", false, Modifier.weight(1f)) { PlayLog.clear(ctx); logText = "" }
+            }
+            Text(logText.split('\n').takeLast(40).joinToString("\n").ifEmpty { "Nothing logged yet." }, fontSize = 10.sp, color = cs.onSurfaceVariant)
+        }
         SectionTitle("Ranking emojis")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Shown next to songs, albums and artists, and in Android Auto.", fontSize = 12.sp, color = cs.onSurfaceVariant)

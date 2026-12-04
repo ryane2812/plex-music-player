@@ -23,6 +23,19 @@ import java.util.UUID
  * App-wide player state, queue, play/skip logging and the ranking cache.
  * It lives for the whole process (not the screen), so plays are still logged with the screen off.
  */
+/** The last 150 playback events (why it paused, errors, stalls), kept on the phone so a mysterious pause can be explained. */
+object PlayLog {
+    private const val KEY = "playlog"
+    private val fmt = java.text.SimpleDateFormat("MMM d HH:mm:ss", java.util.Locale.US)
+    fun add(ctx: Context, msg: String) {
+        val sp = ctx.getSharedPreferences("pmp_state", Context.MODE_PRIVATE)
+        val lines = (sp.getString(KEY, "") ?: "").split('\n').filter { it.isNotEmpty() }.takeLast(149)
+        sp.edit().putString(KEY, (lines + "${fmt.format(java.util.Date())}  $msg").joinToString("\n")).apply()
+    }
+    fun text(ctx: Context): String = ctx.getSharedPreferences("pmp_state", Context.MODE_PRIVATE).getString(KEY, "") ?: ""
+    fun clear(ctx: Context) { ctx.getSharedPreferences("pmp_state", Context.MODE_PRIVATE).edit().remove(KEY).apply() }
+}
+
 class PlayerHolder(private val ctx: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = Prefs(ctx)
@@ -48,6 +61,21 @@ class PlayerHolder(private val ctx: Context) {
     private var errorItem: String? = null
     private var errorRetried = false
     private var errorSkips = 0
+
+    // If the next song sits in "loading" for too long, try again, and after a while move on, instead of leaving it looking paused.
+    private val stallRetry = Runnable {
+        if (exo.playbackState == Player.STATE_BUFFERING && exo.playWhenReady) {
+            PlayLog.add(ctx, "stuck loading for 15s: trying again")
+            exo.prepare(); exo.play()
+            handler.postDelayed(stallSkip, 20_000)
+        }
+    }
+    private val stallSkip = Runnable {
+        if (exo.playbackState == Player.STATE_BUFFERING && exo.playWhenReady && exo.hasNextMediaItem()) {
+            PlayLog.add(ctx, "still stuck after 35s: skipping to the next song")
+            exo.seekToNextMediaItem(); exo.prepare(); exo.play()
+        }
+    }
 
     private fun api() = ApiProvider.get(ctx)
 
@@ -114,9 +142,27 @@ class PlayerHolder(private val ctx: Context) {
                 PlayerWidget.update(ctx)
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                val why = when (reason) {
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> "you or a button"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> "another app took the audio"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> "headphones or Bluetooth disconnected"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "a remote control (car, watch, headset)"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "end of the song"
+                    else -> "reason $reason"
+                }
+                PlayLog.add(ctx, (if (playWhenReady) "play" else "PAUSE") + " requested by: $why")
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) exo.play()
+            }
+
+            override fun onPlaybackSuppressionReasonChanged(reason: Int) {
+                PlayLog.add(ctx, "playback held back, reason $reason" + if (reason == 1) " (audio focus is held by another app)" else "")
+            }
+
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { syncQueue() }
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                PlayLog.add(ctx, "next song started (" + (if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) "automatic" else "reason $reason") + "): " + (item?.mediaMetadata?.title ?: "?"))
                 syncQueue()
                 saveProgress()
                 PlayerWidget.update(ctx)
@@ -130,6 +176,7 @@ class PlayerHolder(private val ctx: Context) {
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                PlayLog.add(ctx, "ERROR ${error.errorCodeName}: ${error.cause?.message ?: error.message}")
                 // A song that will not load (bad file, an old Plex id after a move, Plex waking up) must not stop the queue:
                 // try it once more, then log the error and go on to the next song.
                 val i = exo.currentMediaItemIndex
@@ -151,6 +198,9 @@ class PlayerHolder(private val ctx: Context) {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                PlayLog.add(ctx, "state " + when (state) { Player.STATE_IDLE -> "idle"; Player.STATE_BUFFERING -> "loading"; Player.STATE_READY -> "ready"; else -> "ended" })
+                handler.removeCallbacks(stallRetry); handler.removeCallbacks(stallSkip)
+                if (state == Player.STATE_BUFFERING && exo.playWhenReady) handler.postDelayed(stallRetry, 15_000)
                 if (state == Player.STATE_READY) errorSkips = 0
                 durationMs = exo.duration.coerceAtLeast(0)
                 if (state == Player.STATE_ENDED) {
