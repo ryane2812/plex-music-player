@@ -60,12 +60,27 @@ def suggest(plex_path: str, current: dict) -> dict:
     return out
 
 
+# WAV and AIFF files keep plain ID3 tags, which mutagen's "easy" mode does not wrap, so they are handled by frame.
+_ID3_FRAMES = {"artist": "TPE1", "albumartist": "TPE2", "album": "TALB", "title": "TIT2",
+               "tracknumber": "TRCK", "discnumber": "TPOS"}
+
+
+def _is_raw_id3(f) -> bool:
+    from mutagen.id3 import ID3
+    return isinstance(getattr(f, "tags", None), ID3) or (f.tags is None and type(f).__name__ in ("WAVE", "AIFF"))
+
+
 def read_tags(path: str) -> dict:
     import mutagen
     f = mutagen.File(path, easy=True)
     if f is None:
         raise ValueError("unsupported file type")
     out = {}
+    if _is_raw_id3(f):
+        for k in FIELDS:
+            fr = f.tags.get(_ID3_FRAMES[k]) if f.tags is not None else None
+            out[k] = str(fr.text[0]) if fr is not None and fr.text else None
+        return out
     for k in FIELDS:
         try:
             v = f.get(k)
@@ -92,6 +107,17 @@ def write_tags(path: str, values: dict) -> None:
         raise ValueError("unsupported file type")
     if f.tags is None:
         f.add_tags()
+    if _is_raw_id3(f):
+        from mutagen import id3
+        for k, v in values.items():
+            if k not in FIELDS:
+                continue
+            name = _ID3_FRAMES[k]
+            f.tags.delall(name)
+            if v is not None and v != "":
+                f.tags.add(getattr(id3, name)(encoding=3, text=[str(v)]))
+        f.save()
+        return
     for k, v in values.items():
         if k not in FIELDS:
             continue
