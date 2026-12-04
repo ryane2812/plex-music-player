@@ -18,10 +18,32 @@ export default async function () {
   const aa = field('Album artist', 'same for every song, e.g. Action Bronson & The Alchemist');
   const ar = field('Artist', 'leave blank to keep each song\'s own');
   const al = field('Album', 'same for every song, e.g. Rare Chandeliers');
-  al.i.removeAttribute('list');
+  al.i.setAttribute('list', 'bulk-albums');
   const disc = h('input', { type: 'number', min: 1, placeholder: 'blank = leave', style: { maxWidth: '120px' } });
   const dl = h('datalist', { id: 'bulk-artists' });
-  api.artists().then((l) => dl.append(...l.slice(0, 3000).map((a) => h('option', { value: a.name })))).catch(() => {});
+  const dlAl = h('datalist', { id: 'bulk-albums' });
+  let allArtists = [];
+  api.artists().then((l) => { allArtists = l; dl.append(...l.slice(0, 3000).map((a) => h('option', { value: a.name }))); }).catch(() => {});
+  // the album box offers the albums of the artist typed above, plus matches for what is typed in it
+  const fillAlbums = (titles) => dlAl.replaceChildren(...[...new Set(titles)].map((t) => h('option', { value: t })));
+  const albumsFor = async (name) => {
+    const n = (name || '').trim().toLowerCase();
+    if (!n) return;
+    try {
+      const a = allArtists.find((x) => x.name.toLowerCase() === n);
+      if (a) fillAlbums((await api.artistAlbums(a.id)).map((x) => x.title));
+    } catch { /* optional */ }
+  };
+  const albumsSoon = debounce(() => albumsFor(aa.i.value || ar.i.value), 400);
+  aa.i.addEventListener('input', albumsSoon); ar.i.addEventListener('input', albumsSoon);
+  aa.i.addEventListener('change', () => albumsFor(aa.i.value || ar.i.value));
+  al.i.addEventListener('focus', () => { if (!al.i.value) albumsFor(aa.i.value || ar.i.value); });
+  al.i.addEventListener('input', debounce(async () => {
+    const q = al.i.value.trim();
+    if (q.length < 2) return;
+    try { fillAlbums((await api.search(q)).albums.map((x) => x.title)); } catch { /* optional */ }
+  }, 250));
+  fillAlbums(picked.filter((p) => p.kind === 'album').map((p) => p.label).filter(Boolean));
   const cb = (label, on) => { const c = h('input', { type: 'checkbox' }); c.checked = on; return { c, row: h('label', { class: 'row' }, c, h('span', null, label)) }; };
   const num = cb('Read the track number from the start of the title ("4. Name" → track 4, title "Name")', true);
   const strip = cb('Remove the artist name from the end of the title ("Name - Artist" → "Name")', true);
@@ -32,7 +54,7 @@ export default async function () {
   const overrides = {}; // song id -> { title, tracknumber } typed by hand
   const table = h('div');
   const summary = h('p', { class: 'muted' }, 'Loading the songs…');
-  root.append(dl, h('p', { class: 'muted small' }, 'Artists and albums mean all of their songs. Fill in only what should be the same for every song. The list below updates as you type.'),
+  root.append(dl, dlAl, h('p', { class: 'muted small' }, 'Artists and albums mean all of their songs. Fill in only what should be the same for every song. The list below updates as you type.'),
     h('div', { class: 'row wrap' }, h('div', { class: 'grow' }, aa.row), h('div', { class: 'grow' }, ar.row)),
     h('div', { class: 'row wrap' }, h('div', { class: 'grow' }, al.row), h('label', { class: 'stack' }, h('span', { class: 'muted small' }, 'Disc'), disc)),
     num.row, strip.row, move.row, summary, table);
