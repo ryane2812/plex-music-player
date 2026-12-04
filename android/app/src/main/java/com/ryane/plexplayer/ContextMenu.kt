@@ -94,6 +94,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             if (a.artist_id != null && a.artist != null) acts += Act("Go to artist  ·  ${a.artist}") { push(Dest.ArtistD(Artist(a.artist_id, a.artist, null))); onDismiss() }
             acts += Act("Open album") { push(Dest.AlbumD(a)); onDismiss() }
             acts += Act("Rename files…") { push(Dest.RenameD("album", a.id, a.title)); onDismiss() }
+            acts += Act("Bulk edit songs…") { push(Dest.BulkD("album", a.id, a.title)); onDismiss() }
         }
         is MenuTarget.PlaylistT -> {
             val p = target.p
@@ -111,6 +112,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             acts += Act("Shuffle all songs") { withTracks(all) { player.playQueue(it.shuffled(), 0, a.name) } }
             acts += Act("Add all to queue") { withTracks(all) { player.addToQueue(it) } }
             acts += Act("Open artist") { push(Dest.ArtistD(a)); onDismiss() }
+            acts += Act("Bulk edit songs…") { push(Dest.BulkD("artist", a.id, a.name)); onDismiss() }
         }
     }
 

@@ -50,6 +50,7 @@ sealed interface Dest {
     data object ChecksD : Dest
     data object FlagsD : Dest
     data class RenameD(val scope: String = "album", val id: String? = null, val name: String? = null) : Dest
+    data class BulkD(val kind: String, val id: String, val name: String) : Dest
     data class CheckListD(val kind: String) : Dest
     data object MixD : Dest
     data class FixD(val a: SuspArtist) : Dest
@@ -133,6 +134,7 @@ fun Root(prefs: Prefs) {
                         is Dest.AlbumD -> AlbumScreen(d.a) { stack = stack.dropLast(1) }
                         is Dest.PlaylistD -> PlaylistScreen(d.p) { stack = stack.dropLast(1) }
                         Dest.MixD -> MixScreen { stack = stack.dropLast(1) }
+                        is Dest.BulkD -> BulkScreen(d.kind, d.id, d.name) { stack = stack.dropLast(1) }
                         is Dest.RenameD -> RenameScreen(d.scope, d.id, d.name) { stack = stack.dropLast(1) }
                         Dest.FlagsD -> FlagsScreen({ stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) })
                         Dest.ChecksD -> ChecksScreen({ stack = stack.dropLast(1) }, { push(Dest.CheckListD(it)) })

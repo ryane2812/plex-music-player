@@ -258,6 +258,14 @@ class Api(val base: String, val key: String) {
         json.decodeFromString(call("POST", "/rename/preview", json.encodeToString(RenameBody.serializer(), RenameBody(scope, id, false))))
     suspend fun renameApply(scope: String, id: String, backedUp: Boolean): RenameResult =
         json.decodeFromString(call("POST", "/rename/apply", json.encodeToString(RenameBody.serializer(), RenameBody(scope, id, backedUp))))
+    suspend fun bulkPreview(b: BulkBody): BulkPreview =
+        json.decodeFromString(call("POST", "/edit/bulk/preview", json.encodeToString(BulkBody.serializer(), b)))
+    suspend fun bulkApply(b: BulkBody): BulkResult =
+        json.decodeFromString(call("POST", "/edit/bulk/apply", json.encodeToString(BulkBody.serializer(), b)))
+    suspend fun bulkUndo(tagBatch: String?, renameBatch: String?) {
+        val q = listOfNotNull(tagBatch?.let { "tag_batch=${enc(it)}" }, renameBatch?.let { "rename_batch=${enc(it)}" }).joinToString("&")
+        call("POST", "/edit/undo?$q")
+    }
     suspend fun renameLog(): List<RenameLogItem> = json.decodeFromString(call("GET", "/rename/log"))
     suspend fun renameUndo(batch: String) { call("POST", "/rename/undo/$batch") }
     suspend fun trackFresh(id: String): Track = json.decodeFromString(call("GET", "/track/$id"))
@@ -479,3 +487,46 @@ data class AudioEditItem(
 object DiskCache { var dir: java.io.File? = null }
 
 private val mem = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+
+@Serializable
+data class BulkItem(val kind: String, val id: String)
+
+@Serializable
+data class BulkBody(
+    val items: List<BulkItem>,
+    val artist: String? = null,
+    val albumartist: String? = null,
+    val album: String? = null,
+    val discnumber: Int? = null,
+    val number_from_title: Boolean = false,
+    val strip_artist_from_title: Boolean = false,
+    val exclude: List<String> = emptyList(),
+    val move: Boolean = true,
+    val confirm_backup: Boolean = false,
+)
+
+@Serializable
+data class BulkRow(
+    val track_id: String,
+    val title: String = "",
+    val excluded: Boolean = false,
+    val status: String = "",
+    val now: Map<String, String?> = emptyMap(),
+    @kotlinx.serialization.SerialName("final") val after: Map<String, String?> = emptyMap(),
+    val from_full: String? = null,
+    val to_full: String? = null,
+    val move_status: String? = null,
+)
+
+@Serializable
+data class BulkPreview(val count: Int = 0, val rows: List<BulkRow> = emptyList())
+
+@Serializable
+data class BulkResult(
+    val tag_batch: String? = null,
+    val written: Int = 0,
+    val errors: List<ArtErr> = emptyList(),
+    val rename_batch: String? = null,
+    val moved: Int = 0,
+)
