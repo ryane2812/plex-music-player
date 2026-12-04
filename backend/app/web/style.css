@@ -145,3 +145,6 @@ table.tracks td a:hover, table.tracks td.link:hover a { color: var(--accent); te
 /* player bar heart / never again: lit when set */
 .icon.on-like { color: #ff5d8f; background: rgba(255,93,143,.16); }
 .icon.on-never { background: rgba(255,107,107,.2); box-shadow: inset 0 0 0 1px var(--danger); }
+
+.backlink { display: inline-block; margin: 0 0 10px; color: var(--muted); text-decoration: none; font-size: 14px; }
+.backlink:hover { color: var(--text); }

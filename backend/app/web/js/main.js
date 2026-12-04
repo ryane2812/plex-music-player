@@ -44,7 +44,9 @@ async function render() {
       const mod = await loader();
       const el = await mod.default({ params: m.slice(1).map(decodeURIComponent), main });
       if (token !== renderToken) return;
-      main.replaceChildren(el);
+      // pages opened from another page get a Back link (the edit and trim pages have their own)
+      const needsBack = /^#\/(album|artist|playlist|mix|cleanup\/|checks|flags|rename|trash|leftovers|changes)/.test(hash);
+      main.replaceChildren(needsBack ? h('a', { href: '#/home', class: 'backlink', onclick: (e) => { e.preventDefault(); if (history.length > 1) history.back(); else location.hash = '#/home'; } }, '‹ Back') : null, el);
     } catch (e) {
       if (token !== renderToken) return;
       if (e instanceof ApiError && e.status === 401) { showLogin(); return; }
