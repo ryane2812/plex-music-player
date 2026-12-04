@@ -148,3 +148,11 @@ table.tracks td a:hover, table.tracks td.link:hover a { color: var(--accent); te
 
 .backlink { display: inline-block; margin: 0 0 10px; color: var(--muted); text-decoration: none; font-size: 14px; }
 .backlink:hover { color: var(--text); }
+
+/* picking items to edit together */
+.tile.picked .art { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tile.picked .t { color: var(--accent); }
+table.tracks tr.picked { background: rgba(61, 214, 196, .16); }
+.selectbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 96px; z-index: 30; display: flex; gap: 10px; align-items: center;
+  background: var(--surface2); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+.btn.sel { border-color: var(--accent); color: var(--accent); }

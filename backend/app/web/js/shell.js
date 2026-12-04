@@ -2,12 +2,13 @@
 import { api, artUrl, clearKey, streamUrl } from './api.js';
 import { h, fmtTime, openMenu, debounce, toast } from './ui.js';
 import * as P from './player.js';
+import { sel, onSelect, clearAll, done } from './selection.js';
 import { go, artImg, trackMenu } from './components.js';
 
 export function buildShell() {
   const main = h('div', { class: 'main', id: 'main' });
   const queuePanel = h('div', { class: 'queue', id: 'queue' });
-  const shell = h('div', { class: 'shell' }, buildSidebar(), main, h('div', { class: 'playerbar' }, ...buildPlayerBar(shell0 => shell0)));
+  const shell = h('div', { class: 'shell' }, buildSidebar(), main, buildSelectBar(), h('div', { class: 'playerbar' }, ...buildPlayerBar(shell0 => shell0)));
   // queue panel toggling
   let open = false;
   const toggleQueue = () => {
@@ -161,3 +162,18 @@ P.on('error', async () => {
   } catch (e) { why = ' (cannot reach the server)'; }
   toast(`Could not play "${t.title}"${why}`, 'error');
 });
+
+// The bar that appears while picking items to edit together.
+function buildSelectBar() {
+  const count = h('span', null, '');
+  const edit = h('button', { class: 'btn primary', onclick: () => go('#/bulk') }, 'Edit selected');
+  const bar = h('div', { class: 'selectbar', style: { display: 'none' } }, count, edit,
+    h('button', { class: 'btn', onclick: () => clearAll() }, 'Clear'), h('button', { class: 'btn', onclick: () => done() }, 'Done'));
+  onSelect(() => {
+    bar.style.display = sel.active || sel.items.size ? 'flex' : 'none';
+    const n = sel.items.size;
+    count.textContent = n ? `${n} selected` : 'Click items to select them';
+    edit.disabled = !n;
+  });
+  return bar;
+}

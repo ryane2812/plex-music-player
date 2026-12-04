@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { h, debounce } from '../ui.js';
-import { tile, trackTable, albumMenu, artistMenu, go } from '../components.js';
+import { tile, trackTable, albumMenu, artistMenu, go, selectButton } from '../components.js';
 
 const TABS = [['artists', 'Artists'], ['albums', 'Albums'], ['playlists', 'Playlists'], ['songs', 'Songs']];
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
@@ -51,7 +51,7 @@ export default async function ({ params: [tab] }) {
   root.append(h('h2', null, 'Library'),
     h('div', { class: 'row wrap', style: { marginBottom: '16px' } },
       h('div', { class: 'tabs', style: { margin: 0 } }, TABS.map(([k, label]) => h('button', { class: 'btn' + (k === tab ? ' sel' : ''), onclick: () => go('#/library/' + k) }, label))),
-      tab === 'artists' || tab === 'albums' ? filter : null));
+      tab === 'artists' || tab === 'albums' ? filter : null, tab !== 'playlists' ? selectButton() : null));
   const body = h('div'); root.append(body);
   let io = null;
   const stop = () => { if (io) io.disconnect(); io = null; };

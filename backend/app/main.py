@@ -1,5 +1,6 @@
 """Backend API for the Plex music player (first slice: events, feedback, ranking, emojis)."""
 import os
+import re as _re
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -1269,6 +1270,9 @@ def _roots_with(items):
 
 
 def _tracks_for(scope: str, item_id: str):
+    if scope == "tracks":  # an explicit list of song ids, comma separated (bulk edit)
+        srv = plex.server()
+        return [srv.fetchItem(int(i)) for i in item_id.split(",") if i.strip()], "selection"
     item = plex.server().fetchItem(int(item_id))
     if scope == "album":
         return item.tracks(), item.title
@@ -1276,7 +1280,7 @@ def _tracks_for(scope: str, item_id: str):
         return item.tracks(), item.title
     if scope == "track":
         return [item], item.title
-    raise HTTPException(400, "scope must be album, artist or track")
+    raise HTTPException(400, "scope must be album, artist, track or tracks")
 
 
 def _rename_plan(scope: str, item_id: str):
@@ -1309,7 +1313,7 @@ def _rename_plan(scope: str, item_id: str):
     roots = _roots_with([(i["plex_path"], i["path"]) for i in infos])
     if not roots:
         raise HTTPException(409, "the music folder is not visible to the backend (check MUSIC_HOST_PATH)")
-    rows = _rename.plan_tracks(infos, [c for c, _ in roots], allow_unnumbered=(scope == "track")) + rows_missing
+    rows = _rename.plan_tracks(infos, [c for c, _ in roots], allow_unnumbered=(scope in ("track", "tracks"))) + rows_missing
     by_id = {i["track_id"]: i for i in infos}
     for r in rows:
         r["plex_path"] = by_id.get(r["track_id"], {}).get("plex_path")
@@ -1429,6 +1433,115 @@ def edit_apply(b: EditBody):
         out["track_id"] = row["cur_id"]
         out["settled"] = row["cur_id"] != b.track_id
         out["to"] = _rel(row["new_path"], _roots_with([(plex_path_new, row["new_path"])] if plex_path_new else []))
+    return out
+
+
+# ---- Bulk edit: change several songs, albums or artists at once ----
+
+class BulkItem(BaseModel):
+    kind: str  # "artist", "album" or "track"
+    id: str
+
+
+class BulkBody(BaseModel):
+    items: list[BulkItem]
+    artist: str | None = None
+    albumartist: str | None = None
+    album: str | None = None
+    discnumber: int | None = None
+    number_from_title: bool = False      # "4. Name" -> track 4, title "Name"
+    strip_artist_from_title: bool = False  # "Name - Artist" -> "Name"
+    move: bool = True
+    confirm_backup: bool = False
+
+
+_LEAD_NUM = _re.compile(r"^\s*(\d{1,3})\s*[.\-):]\s*(.+)$")
+
+
+def _bulk_tracks(items: list[BulkItem]):
+    srv = plex.server()
+    out, seen = [], set()
+    for it in items:
+        if it.kind not in ("artist", "album", "track"):
+            raise HTTPException(400, "kind must be artist, album or track")
+        obj = srv.fetchItem(int(it.id))
+        for t in ([obj] if it.kind == "track" else obj.tracks()):
+            if t.ratingKey not in seen:
+                seen.add(t.ratingKey)
+                out.append(t)
+    if len(out) > 500:
+        raise HTTPException(400, f"{len(out)} songs selected; at most 500 at a time")
+    return out
+
+
+def _bulk_changes(b: BulkBody, tracks) -> list[TagChange]:
+    changes = []
+    for t in tracks:
+        title, num = None, None
+        if b.number_from_title or b.strip_artist_from_title:
+            cur = t.title or ""
+            if b.number_from_title:
+                m = _LEAD_NUM.match(cur)
+                if m:
+                    num, cur = int(m.group(1)), m.group(2).strip()
+            if b.strip_artist_from_title:
+                for name in (b.artist, b.albumartist):
+                    if name and cur.lower().endswith(" - " + name.lower()):
+                        cur = cur[: -(len(name) + 3)].strip()
+                        break
+            if cur != (t.title or ""):
+                title = cur
+        changes.append(TagChange(track_id=str(t.ratingKey), artist=b.artist, albumartist=b.albumartist, album=b.album,
+                                 discnumber=b.discnumber, title=title, tracknumber=num))
+    return changes
+
+
+@app.post("/edit/bulk/preview", dependencies=[Depends(auth)])
+def edit_bulk_preview(b: BulkBody):
+    """For every selected song: what changes and where the file would go. Writes nothing."""
+    def go():
+        tracks = _bulk_tracks(b.items)
+        out = []
+        for ch in _bulk_changes(b, tracks):
+            row, path = _plan(ch)
+            res = {"track_id": ch.track_id, "title": row["plex_title"], "status": row["status"], "after": row["after"],
+                   "from_full": None, "to_full": None, "move_status": None}
+            if row["status"] in ("ok", "no change") and path:
+                _t, plex_path, _p = _track_file(ch.track_id)
+                roots = _roots_with([(plex_path, path)])
+                merged = {**_tags.read_tags(path), **row["after"]}
+                plan = _rename.plan_tracks([{"track_id": ch.track_id, "title": row["plex_title"], "path": path, "tags": merged}],
+                                           [c for c, _ in roots], allow_unnumbered=True)[0]
+                res["move_status"] = plan["status"]
+                pairs = dict(roots)
+                croot = next((c for c in pairs if path.startswith(c + "/")), None)
+                if croot:
+                    res["from_full"] = _rename.to_plex_path(path, croot, pairs[croot])
+                    if plan["new"]:
+                        res["to_full"] = _rename.to_plex_path(plan["new"], croot, pairs[croot])
+            out.append(res)
+        return {"count": len(out), "rows": out}
+    return _plex(go)
+
+
+@app.post("/edit/bulk/apply", dependencies=[Depends(auth)])
+def edit_bulk_apply(b: BulkBody):
+    """Write the tags for every selected song, then (unless move is false) move the files and re-link history."""
+    if not b.confirm_backup:
+        raise HTTPException(400, "confirm that the music folder is backed up first")
+    tracks = _plex(lambda: _bulk_tracks(b.items))
+    ids = [str(t.ratingKey) for t in tracks]
+    res = tags_apply(ApplyBody(changes=_plex(lambda: _bulk_changes(b, tracks)), confirm_backup=True))
+    out = {"tag_batch": res["batch_id"], "written": res["written"], "errors": res["errors"], "rename_batch": None, "moved": 0}
+    if not b.move or not ids:
+        return out
+    try:
+        mv = rename_apply(RenameBody(scope="tracks", id=",".join(ids), confirm_backup=True))
+    except HTTPException as e:
+        out["errors"].append({"track_id": "", "error": e.detail})
+        return out
+    out["errors"] += mv.get("errors", [])
+    out["rename_batch"], out["moved"] = mv.get("batch_id"), mv.get("moved", 0)
     return out
 
 

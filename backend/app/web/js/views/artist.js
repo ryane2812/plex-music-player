@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { h, toast } from '../ui.js';
-import { tile, albumMenu, artistTracks, shuffle, go, trackTable, groupBadge } from '../components.js';
+import { tile, albumMenu, artistTracks, shuffle, go, trackTable, groupBadge, selectButton } from '../components.js';
 import * as P from '../player.js';
 
 export default async function ({ params: [id] }) {
@@ -17,7 +17,7 @@ export default async function ({ params: [id] }) {
     h('div', { class: 'row', style: { marginBottom: '8px' } },
       h('button', { class: 'btn primary', onclick: play(false) }, '▶ Play all'),
       h('button', { class: 'btn', onclick: play(true) }, 'Shuffle'),
-      h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…')),
+      h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'), selectButton()),
     h('h3', null, 'Albums'),
     h('div', { class: 'grid' }, own.map((a) => albumTile(a, a.year ? String(a.year) : '')),
       shared.map((a) => albumTile(a, a.artist || 'Shared album'))));

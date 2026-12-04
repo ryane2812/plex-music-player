@@ -1,6 +1,7 @@
 import { api, artUrl } from './api.js';
 import { h, fmtTime, openMenu, confirmDialog, toast } from './ui.js';
 import * as P from './player.js';
+import { sel, toggle, isPicked, onSelect } from './selection.js';
 
 export const go = (hash) => { location.hash = hash; };
 
@@ -20,9 +21,17 @@ export function collage(thumbs) {
 
 export function tile({ thumb, title, sub, href, round, onMenu, onPlay, art }) {
   const m = href && href.match(/^#\/(album|artist)\/(\d+)$/); // albums and artists get their ranking emoji
-  const el = h('div', { class: 'tile' + (round ? ' round' : ''), onclick: () => (onPlay ? onPlay() : href && go(href)) },
+  const el = h('div', { class: 'tile' + (round ? ' round' : ''), onclick: () => {
+    if (sel.active && m) { toggle(m[1], m[2], title); return; } // picking items to edit together
+    return onPlay ? onPlay() : href && go(href);
+  } },
     art || artImg(thumb, 300), h('div', { class: 't ellipsis' }, m ? groupBadge(m[1], m[2]) : null, title), sub ? h('div', { class: 's ellipsis' }, sub) : null);
   if (onMenu) el.addEventListener('contextmenu', (e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); });
+  if (m) {
+    const paint = () => el.classList.toggle('picked', isPicked(m[1], m[2]));
+    paint();
+    const off = onSelect(() => { if (el.isConnected) paint(); else off(); });
+  }
   return el;
 }
 
@@ -152,7 +161,7 @@ export function shuffle(list) {
 export function trackTable(tracks, { source = '', art = false, album = true, afterChange } = {}) {
   P.ensureRanks(tracks.slice(0, 300).map((t) => t.id));
   const rows = tracks.map((t, i) => {
-    const tr = h('tr', { class: 'clickable', onclick: (e) => { if (e.target.closest('a,button,input')) return; P.playQueue(tracks, i, source); } },
+    const tr = h('tr', { class: 'clickable', onclick: (e) => { if (e.target.closest('a,button,input')) return; if (sel.active) { toggle('track', t.id, t.title); return; } P.playQueue(tracks, i, source); } },
       h('td', { class: 'num' }, t.number || i + 1),
       art ? h('td', null, artImg(t.thumb, 80, '')) : null,
       h('td', null, h('div', { class: 'ellipsis' }, t.title), h('div', { class: 'muted small ellipsis' },
@@ -164,6 +173,9 @@ export function trackTable(tracks, { source = '', art = false, album = true, aft
       h('td', { class: 'act' }, h('button', { class: 'icon', title: 'More', onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 200, r.bottom, afterChange); } }, '⋮')));
     tr.addEventListener('contextmenu', (e) => { e.preventDefault(); trackMenu(t, e.clientX, e.clientY, afterChange); });
     tr.dataset.id = t.id;
+    const paintPick = () => tr.classList.toggle('picked', isPicked('track', t.id));
+    paintPick();
+    const off = onSelect(() => { if (tr.isConnected) paintPick(); else off(); });
     return tr;
   });
   const table = h('table', { class: 'tracks' },
@@ -173,4 +185,15 @@ export function trackTable(tracks, { source = '', art = false, album = true, aft
   mark();
   P.on('track', () => { if (table.isConnected) mark(); });
   return table;
+}
+
+/** The "Select" button for a page: turns picking on or off. */
+import { setActive } from './selection.js';
+export function selectButton() {
+  const b = h('button', { class: 'btn' }, 'Select');
+  const paint = () => { b.textContent = sel.active ? 'Selecting…' : 'Select'; b.classList.toggle('sel', sel.active); };
+  paint();
+  b.onclick = () => setActive(!sel.active);
+  const off = onSelect(() => { if (b.isConnected) paint(); else off(); });
+  return b;
 }
