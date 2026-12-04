@@ -1451,6 +1451,8 @@ class BulkBody(BaseModel):
     discnumber: int | None = None
     number_from_title: bool = False      # "4. Name" -> track 4, title "Name"
     strip_artist_from_title: bool = False  # "Name - Artist" -> "Name"
+    exclude: list[str] = []               # song ids left out of the edit
+    overrides: dict[str, dict] = {}       # per-song title / tracknumber typed in by hand
     move: bool = True
     confirm_backup: bool = False
 
@@ -1477,6 +1479,8 @@ def _bulk_tracks(items: list[BulkItem]):
 def _bulk_changes(b: BulkBody, tracks) -> list[TagChange]:
     changes = []
     for t in tracks:
+        if str(t.ratingKey) in b.exclude:
+            continue
         title, num = None, None
         if b.number_from_title or b.strip_artist_from_title:
             cur = t.title or ""
@@ -1491,6 +1495,11 @@ def _bulk_changes(b: BulkBody, tracks) -> list[TagChange]:
                         break
             if cur != (t.title or ""):
                 title = cur
+        ov = b.overrides.get(str(t.ratingKey)) or {}
+        if str(ov.get("title") or "").strip():
+            title = str(ov["title"]).strip()
+        if str(ov.get("tracknumber") or "").strip().isdigit():
+            num = int(ov["tracknumber"])
         changes.append(TagChange(track_id=str(t.ratingKey), artist=b.artist, albumartist=b.albumartist, album=b.album,
                                  discnumber=b.discnumber, title=title, tracknumber=num))
     return changes
@@ -1498,19 +1507,30 @@ def _bulk_changes(b: BulkBody, tracks) -> list[TagChange]:
 
 @app.post("/edit/bulk/preview", dependencies=[Depends(auth)])
 def edit_bulk_preview(b: BulkBody):
-    """For every selected song: what changes and where the file would go. Writes nothing."""
+    """Every selected song: how it is now, how it will be, and where the file would go. Writes nothing."""
     def go():
         tracks = _bulk_tracks(b.items)
+        by_id = {c.track_id: c for c in _bulk_changes(b, tracks)}
         out = []
-        for ch in _bulk_changes(b, tracks):
+        for t in tracks:
+            tid = str(t.ratingKey)
+            res = {"track_id": tid, "title": t.title, "excluded": tid in b.exclude, "status": "left alone",
+                   "now": {}, "final": {}, "from_full": None, "to_full": None, "move_status": None}
+            ch = by_id.get(tid)
+            if ch is None:
+                out.append(res)
+                continue
             row, path = _plan(ch)
-            res = {"track_id": ch.track_id, "title": row["plex_title"], "status": row["status"], "after": row["after"],
-                   "from_full": None, "to_full": None, "move_status": None}
-            if row["status"] in ("ok", "no change") and path:
-                _t, plex_path, _p = _track_file(ch.track_id)
+            res["status"] = row["status"]
+            if path and row["status"] in ("ok", "no change"):
+                before = _tags.read_tags(path)
+                merged = {**before, **row["after"]}
+                keys = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber")
+                res["now"] = {k: before.get(k) for k in keys}
+                res["final"] = {k: merged.get(k) for k in keys}
+                _t, plex_path, _p = _track_file(tid)
                 roots = _roots_with([(plex_path, path)])
-                merged = {**_tags.read_tags(path), **row["after"]}
-                plan = _rename.plan_tracks([{"track_id": ch.track_id, "title": row["plex_title"], "path": path, "tags": merged}],
+                plan = _rename.plan_tracks([{"track_id": tid, "title": t.title, "path": path, "tags": merged}],
                                            [c for c, _ in roots], allow_unnumbered=True)[0]
                 res["move_status"] = plan["status"]
                 pairs = dict(roots)
@@ -1530,7 +1550,7 @@ def edit_bulk_apply(b: BulkBody):
     if not b.confirm_backup:
         raise HTTPException(400, "confirm that the music folder is backed up first")
     tracks = _plex(lambda: _bulk_tracks(b.items))
-    ids = [str(t.ratingKey) for t in tracks]
+    ids = [str(t.ratingKey) for t in tracks if str(t.ratingKey) not in b.exclude]
     res = tags_apply(ApplyBody(changes=_plex(lambda: _bulk_changes(b, tracks)), confirm_backup=True))
     out = {"tag_batch": res["batch_id"], "written": res["written"], "errors": res["errors"], "rename_batch": None, "moved": 0}
     if not b.move or not ids:

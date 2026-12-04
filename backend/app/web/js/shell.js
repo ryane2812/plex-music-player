@@ -169,11 +169,13 @@ function buildSelectBar() {
   const edit = h('button', { class: 'btn primary', onclick: () => go('#/bulk') }, 'Edit selected');
   const bar = h('div', { class: 'selectbar', style: { display: 'none' } }, count, edit,
     h('button', { class: 'btn', onclick: () => clearAll() }, 'Clear'), h('button', { class: 'btn', onclick: () => done() }, 'Done'));
-  onSelect(() => {
-    bar.style.display = sel.active || sel.items.size ? 'flex' : 'none';
+  const paint = () => {
+    bar.style.display = (sel.active || sel.items.size) && !location.hash.startsWith('#/bulk') ? 'flex' : 'none';
     const n = sel.items.size;
     count.textContent = n ? `${n} selected` : 'Click items to select them';
     edit.disabled = !n;
-  });
+  };
+  onSelect(paint);
+  window.addEventListener('hashchange', paint);
   return bar;
 }
