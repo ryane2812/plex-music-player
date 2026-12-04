@@ -35,6 +35,8 @@ export default async function ({ params: [id] }) {
   const [fArtist, iArtist] = field('Artist', tags.artist, 'text', 'dl-artist');
   if (sug.title && !tags.title) iTitle.value = sug.title;
 
+  // one entry per name, sorted, so a title that appears on several albums is listed once
+  const opts = (names) => [...new Set(names.map((n) => String(n || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((n) => h('option', { value: n }));
   let curId = id; // changes if saving moves the file (Plex gives it a new id)
   let albums = [], artists = [], artistAlbums = [];
   // once an artist from your library is typed or picked, the album box offers that artist's albums
@@ -46,7 +48,7 @@ export default async function ({ params: [id] }) {
       if (!a && n.length >= 2) a = (await api.search(n)).artists.find((x) => x.name.toLowerCase() === n.toLowerCase());
       if (!a) return;
       artistAlbums = await api.artistAlbums(a.id);
-      dlAlbum.replaceChildren(...artistAlbums.map((x) => h('option', { value: x.title })));
+      dlAlbum.replaceChildren(...opts(artistAlbums.map((x) => x.title)));
     } catch { /* optional */ }
   }
   const loadArtistAlbumsSoon = debounce(loadArtistAlbums, 400);
@@ -54,8 +56,8 @@ export default async function ({ params: [id] }) {
     if (q.trim().length < 2) return;
     try {
       const r = await api.search(q.trim());
-      if (kind === 'artist') { artists = r.artists; dlArtist.replaceChildren(...r.artists.map((a) => h('option', { value: a.name }))); }
-      else { albums = r.albums; dlAlbum.replaceChildren(...r.albums.map((a) => h('option', { value: a.title }))); }
+      if (kind === 'artist') { artists = r.artists; dlArtist.replaceChildren(...opts(r.artists.map((a) => a.name))); }
+      else { albums = r.albums; dlAlbum.replaceChildren(...opts(r.albums.map((a) => a.title))); }
     } catch { /* suggestions are optional */ }
   }, 200);
   iAA.addEventListener('input', () => { suggest('artist', iAA.value); loadArtistAlbumsSoon(iAA.value); });
