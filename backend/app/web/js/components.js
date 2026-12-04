@@ -1,5 +1,5 @@
 import { api, artUrl } from './api.js';
-import { h, fmtTime, openMenu, confirmDialog, toast } from './ui.js';
+import { h, fmtTime, openMenu, confirmDialog, inputDialog, toast } from './ui.js';
 import * as P from './player.js';
 import { sel, toggle, isPicked, onSelect } from './selection.js';
 
@@ -96,7 +96,7 @@ export async function artistTracks(artistId) {
   return out;
 }
 
-export function trackMenu(t, x, y, afterChange, above = false) {
+export function trackMenu(t, x, y, afterChange, above = false, creditArtist = null) {
   const m = P.state.ranks.get(t.id)?.manual;
   const items = [
     { label: '▶  Play now', run: () => P.playQueue([t], 0, 'Song') },
@@ -112,6 +112,10 @@ export function trackMenu(t, x, y, afterChange, above = false) {
   ];
   if (t.artist_id && t.artist) items.push({ label: `Go to artist  ·  ${t.artist}`, run: () => go(`#/artist/${t.artist_id}`) });
   if (t.album_id && t.album) items.push({ label: `Go to album  ·  ${t.album}`, run: () => go(`#/album/${t.album_id}`) });
+  items.push('-', { label: 'Also credit to another artist…', run: () => creditTo('song', t.id, t.title) });
+  if (creditArtist) items.push({ label: 'Remove from this artist\'s features', run: async () => {
+    try { await api.creditOverride('song', t.id, creditArtist, 'remove'); toast('Removed. It will not show under this artist.'); afterChange?.(); } catch (e) { toast(e.message, 'error'); }
+  } });
   items.push('-',
     { label: 'Edit tags and cover', run: () => go(`#/tags/${t.id}`) },
     { label: '✂  Trim / cut skits', run: () => go(`#/trim/${t.id}`) },
@@ -121,11 +125,20 @@ export function trackMenu(t, x, y, afterChange, above = false) {
     } });
   openMenu(x, y, items, above);
 }
+// show a song or album under another artist too (fixes a missed feature or shared album by hand)
+async function creditTo(kind, id, title) {
+  const names = (await api.artists().catch(() => [])).map((a) => a.name);
+  const name = await inputDialog('Also show under another artist', `Type the artist who should also list "${title}". It stays filed where it is.`, names, 'Add');
+  if (!name) return;
+  const a = (await api.artists()).find((x) => x.name.toLowerCase() === name.toLowerCase());
+  if (!a) { toast(`No artist named "${name}" in your library`, 'error'); return; }
+  try { await api.creditOverride(kind, id, a.id, 'add'); toast(`Now also shown under ${a.name}.`); } catch (e) { toast(e.message, 'error'); }
+}
 async function flag(t, f) {
   try { await api.setFlag(t.id, f); toast('Flagged'); } catch (e) { toast(e.message, 'error'); }
 }
 
-export function albumMenu(a, x, y) {
+export function albumMenu(a, x, y, creditArtist = null, afterChange) {
   const tracks = () => api.albumTracks(a.id);
   const run = (fn) => async () => { try { fn(await tracks()); } catch (e) { toast(e.message, 'error'); } };
   const items = [
@@ -136,7 +149,11 @@ export function albumMenu(a, x, y) {
     '-',
   ];
   if (a.artist_id && a.artist) items.push({ label: `Go to artist  ·  ${a.artist}`, run: () => go(`#/artist/${a.artist_id}`) });
-  items.push({ label: 'Open album', run: () => go(`#/album/${a.id}`) }, { label: 'Rename files…', run: () => go(`#/rename/album/${a.id}`) });
+  items.push({ label: 'Open album', run: () => go(`#/album/${a.id}`) }, { label: 'Rename files…', run: () => go(`#/rename/album/${a.id}`) },
+    { label: 'Also show under another artist…', run: () => creditTo('album', a.id, a.title) });
+  if (creditArtist) items.push({ label: 'Remove from this artist\'s page', run: async () => {
+    try { await api.creditOverride('album', a.id, creditArtist, 'remove'); toast('Removed from this artist.'); afterChange?.(); } catch (e) { toast(e.message, 'error'); }
+  } });
   openMenu(x, y, items);
 }
 
@@ -158,7 +175,7 @@ export function shuffle(list) {
 }
 
 // ---- song table ----
-export function trackTable(tracks, { source = '', art = false, album = true, afterChange } = {}) {
+export function trackTable(tracks, { source = '', art = false, album = true, afterChange, creditArtist = null } = {}) {
   P.ensureRanks(tracks.slice(0, 300).map((t) => t.id));
   const rows = tracks.map((t, i) => {
     const tr = h('tr', { class: 'clickable', onclick: (e) => { if (e.target.closest('a,button,input')) return; if (sel.active) { toggle('track', t.id, t.title); return; } P.playQueue(tracks, i, source); } },
@@ -170,8 +187,8 @@ export function trackTable(tracks, { source = '', art = false, album = true, aft
         t.album_id ? h('a', { href: `#/album/${t.album_id}`, onclick: (e) => e.stopPropagation() }, t.album) : t.album) : null,
       h('td', null, rankBadge(t.id)),
       h('td', { class: 'time' }, fmtTime(t.duration_s)),
-      h('td', { class: 'act' }, h('button', { class: 'icon', title: 'More', onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 200, r.bottom, afterChange); } }, '⋮')));
-    tr.addEventListener('contextmenu', (e) => { e.preventDefault(); trackMenu(t, e.clientX, e.clientY, afterChange); });
+      h('td', { class: 'act' }, h('button', { class: 'icon', title: 'More', onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 200, r.bottom, afterChange, false, creditArtist); } }, '⋮')));
+    tr.addEventListener('contextmenu', (e) => { e.preventDefault(); trackMenu(t, e.clientX, e.clientY, afterChange, false, creditArtist); });
     tr.dataset.id = t.id;
     const paintPick = () => tr.classList.toggle('picked', isPicked('track', t.id));
     paintPick();

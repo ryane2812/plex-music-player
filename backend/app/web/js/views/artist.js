@@ -12,7 +12,7 @@ export default async function ({ params: [id] }) {
   const play = (sh) => async () => {
     try { const t = await artistTracks(id); P.playQueue(sh ? shuffle(t) : t, 0, name); } catch (e) { toast(e.message, 'error'); }
   };
-  const albumTile = (a, sub) => tile({ thumb: a.thumb, title: a.title, sub, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y) });
+  const albumTile = (a, sub) => tile({ thumb: a.thumb, title: a.title, sub, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y, shared.includes(a) ? id : null, () => location.reload()) });
   root.append(h('h2', null, groupBadge('artist', id), name),
     h('div', { class: 'row', style: { marginBottom: '8px' } },
       h('button', { class: 'btn primary', onclick: play(false) }, '▶ Play all'),
@@ -24,7 +24,7 @@ export default async function ({ params: [id] }) {
   if (features.length) {
     root.append(h('h3', null, `Features (${features.length})`),
       h('p', { class: 'muted small' }, 'Songs where this artist is a guest or collaborator. They are filed under another artist.'),
-      trackTable(features, { source: `${name}: features`, art: true }));
+      trackTable(features, { source: `${name}: features`, art: true, creditArtist: id, afterChange: () => location.reload() }));
   } else if (cr && !cr.ready) {
     root.append(h('p', { class: 'muted small' }, 'Still working out features and shared albums. Reload in a minute.'));
   }

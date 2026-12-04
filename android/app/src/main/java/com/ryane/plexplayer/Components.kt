@@ -219,9 +219,9 @@ fun LetterRail(letters: List<Char>, modifier: Modifier = Modifier, onPick: (Char
     val pick = { y: Float -> onPick(letters[(y / h * letters.size).toInt().coerceIn(0, letters.size - 1)]) }
     Column(
         modifier.fillMaxHeight().padding(vertical = 8.dp).width(22.dp)
-             { h = it.height.coerceAtLeast(1) }
-            (letters) { androidx.compose.foundation.gestures.detectTapGestures { pick(it.y) } }
-            (letters) { androidx.compose.foundation.gestures.detectVerticalDragGestures { c, _ -> pick(c.position.y) } },
+            .onSizeChanged { h = it.height.coerceAtLeast(1) }
+            .pointerInput(letters) { detectTapGestures { pick(it.y) } }
+            .pointerInput(letters) { detectVerticalDragGestures { c, _ -> pick(c.position.y) } },
         verticalArrangement = Arrangement.SpaceEvenly,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

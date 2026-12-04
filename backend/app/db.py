@@ -89,6 +89,15 @@ CREATE TABLE IF NOT EXISTS rename_moves (
     undone_at TEXT,
     purged_at TEXT                    -- when the stale Plex entry for the old file was removed
 );
+CREATE TABLE IF NOT EXISTS credit_overrides (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,               -- 'song' or 'album'
+    item_id TEXT NOT NULL,
+    artist_id TEXT NOT NULL,          -- the artist it should (add) or should not (remove) appear under
+    action TEXT NOT NULL,             -- 'add' or 'remove'
+    created_at TEXT,
+    UNIQUE(kind, item_id, artist_id)
+);
 CREATE TABLE IF NOT EXISTS check_tracks (
     track_id TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, number INTEGER, duration_ms INTEGER,
     bitrate INTEGER, codec TEXT, path TEXT, size INTEGER, artist_id TEXT, album_id TEXT, thumb TEXT

@@ -55,6 +55,23 @@ export function confirmDialog(title, text, okLabel = 'OK') {
   });
 }
 
+/** Ask for one line of text, with optional suggestions. Resolves to the text, or null if cancelled. */
+export function inputDialog(title, text, suggestions = [], okLabel = 'OK') {
+  return new Promise((resolve) => {
+    const done = (v) => { bg.remove(); resolve(v); };
+    const input = h('input', { type: 'text', list: 'dlg-list', style: { width: '100%' } });
+    const dl = h('datalist', { id: 'dlg-list' }, ...suggestions.slice(0, 3000).map((n) => h('option', { value: n })));
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(input.value.trim() || null); });
+    const bg = h('div', { class: 'dialog-bg', onclick: (e) => { if (e.target === bg) done(null); } },
+      h('div', { class: 'dialog' }, h('h3', null, title), h('p', { class: 'muted' }, text), dl, input,
+        h('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '12px' } },
+          h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+          h('button', { class: 'btn primary', onclick: () => done(input.value.trim() || null) }, okLabel))));
+    document.body.append(bg);
+    input.focus();
+  });
+}
+
 let openMenuEl = null;
 export function closeMenu() { if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; } }
 document.addEventListener('click', closeMenu);

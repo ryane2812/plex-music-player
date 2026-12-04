@@ -234,13 +234,59 @@ def _credits_startup():
         pass
 
 
+class CreditOverride(BaseModel):
+    kind: str          # "song" or "album"
+    item_id: str
+    artist_id: str
+    action: str        # "add", "remove" or "clear" (back to what the automatic index says)
+
+
+@app.post("/credits/override", dependencies=[Depends(auth)])
+def credits_override(b: CreditOverride):
+    """Fix the features and shared albums by hand: show a song or album under another artist, or hide it from one."""
+    if b.kind not in ("song", "album") or b.action not in ("add", "remove", "clear"):
+        raise HTTPException(400, "kind must be song or album; action add, remove or clear")
+    conn = db.connect()
+    if b.action == "clear":
+        conn.execute("DELETE FROM credit_overrides WHERE kind=? AND item_id=? AND artist_id=?", (b.kind, b.item_id, b.artist_id))
+    else:
+        conn.execute("INSERT INTO credit_overrides(kind,item_id,artist_id,action,created_at) VALUES(?,?,?,?,?) "
+                     "ON CONFLICT(kind,item_id,artist_id) DO UPDATE SET action=excluded.action, created_at=excluded.created_at",
+                     (b.kind, b.item_id, b.artist_id, b.action, now()))
+    conn.commit()
+    return {"ok": True}
+
+
 @app.get("/credits/artist/{artist_id}", dependencies=[Depends(auth)])
 def credits_for_artist(artist_id: str):
-    """Songs this artist is a guest or collaborator on (filed under someone else), and shared albums."""
+    """Songs this artist is a guest or collaborator on (filed under someone else), and shared albums.
+    The automatic index is adjusted by the hand-made overrides."""
     _start_credits()
     s = _credits.state
+    features = list(s["features"].get(artist_id, []))
+    shared = list(s["shared"].get(artist_id, []))
+    rows = db.connect().execute("SELECT kind, item_id, action FROM credit_overrides WHERE artist_id=?", (artist_id,)).fetchall()
+    hide_songs = {r["item_id"] for r in rows if r["kind"] == "song" and r["action"] == "remove"}
+    hide_albums = {r["item_id"] for r in rows if r["kind"] == "album" and r["action"] == "remove"}
+    features = [t for t in features if t["id"] not in hide_songs]
+    shared = [a for a in shared if a["id"] not in hide_albums]
+    have_t, have_a = {t["id"] for t in features}, {a["id"] for a in shared}
+    for r in rows:
+        if r["action"] != "add":
+            continue
+        try:
+            if r["kind"] == "song" and r["item_id"] not in have_t:
+                t = plex.track_dict(plex.server().fetchItem(int(r["item_id"])))
+                if t["artist_id"] != artist_id:
+                    features.append(t)
+            elif r["kind"] == "album" and r["item_id"] not in have_a:
+                a = plex.album_dict(plex.server().fetchItem(int(r["item_id"])))
+                if a["artist_id"] != artist_id:
+                    shared.append(a)
+        except Exception:  # noqa: BLE001  (the song or album is gone)
+            pass
     return {"ready": s["ready"], "building": s["building"], "error": s["error"],
-            "features": s["features"].get(artist_id, []), "shared_albums": s["shared"].get(artist_id, [])}
+            "features": features, "shared_albums": shared}
 
 
 @app.post("/credits/rebuild", dependencies=[Depends(auth)])
