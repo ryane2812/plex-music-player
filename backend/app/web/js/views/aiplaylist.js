@@ -15,6 +15,8 @@ export default async function () {
   const baseTitle = document.title;
   const body = h('div');
   const go = h('button', { class: 'btn primary' }, 'Make playlist');
+  const stop = h('button', { class: 'btn', style: { display: 'none' } }, 'Cancel');
+  stop.onclick = async () => { try { await api.aiPlaylistCancel(); } catch (e) { toast(e.message, 'error'); } };
 
   const show = (r) => {
     const tracks = r.tracks;
@@ -31,7 +33,7 @@ export default async function () {
     for (let i = 0; i < 400; i++) {
       const r = await api.aiPlaylistStatus();
       if (!r.running) {
-        go.disabled = false; document.title = baseTitle;
+        go.disabled = false; stop.style.display = 'none'; document.title = baseTitle;
         if (r.error) { barBox.style.display = 'none'; doneBox.style.display = 'none'; status.textContent = `Failed: ${r.error}`; return; }
         if (r.result) {
           bar.style.width = '100%'; barBox.style.display = 'none'; status.textContent = '';
@@ -43,9 +45,9 @@ export default async function () {
         }
         return;
       }
-      doneBox.style.display = 'none'; barBox.style.display = 'block';
+      stop.style.display = 'inline-block'; doneBox.style.display = 'none'; barBox.style.display = 'block';
       bar.style.width = `${Math.max(5, Math.round((r.step / r.steps) * 100))}%`;
-      status.textContent = `Step ${r.step} of ${r.steps}: ${r.stage}… (${r.elapsed_s}s). Picking songs with the model is the slow part.`;
+      status.textContent = `Step ${r.step} of ${r.steps}: ${r.stage}… (${r.elapsed_s}s). ${r.elapsed_s > 90 ? 'The model is taking long. Check Ollama is running, or cancel.' : ''}`;
       document.title = `${Math.round((r.step / r.steps) * 100)}% · AI playlist`;
       await new Promise((res) => setTimeout(res, 1500));
     }
@@ -63,7 +65,7 @@ export default async function () {
   root.append(h('h2', null, 'AI playlist'),
     h('p', { class: 'muted small' }, 'Name the artists you want and how much of them, and what the rest should sound like. Artists named here that are in your library become the focus; the AI fills in similar songs. It is saved as a Plex playlist, so it also shows on your phone and in the car.'),
     prompt, h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('span', { class: 'muted small' }, 'Songs:'), len,
-      h('span', { class: 'muted small', style: { marginLeft: '12px' } }, 'Closer to what I like'), variety, h('span', { class: 'muted small' }, 'More variety'), go), barBox, status, doneBox, body);
+      h('span', { class: 'muted small', style: { marginLeft: '12px' } }, 'Closer to what I like'), variety, h('span', { class: 'muted small' }, 'More variety'), go, stop), barBox, status, doneBox, body);
   const cur = await api.aiPlaylistStatus().catch(() => null);
   if (cur?.running) { go.disabled = true; poll(); } else if (cur?.result) show(cur.result);
   return root;

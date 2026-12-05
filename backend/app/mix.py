@@ -125,9 +125,17 @@ def validate(ids, pool, length):
     return kept if len(kept) >= min(need, len(pool)) else None
 
 
-def call_model(base_url, api_key, model, messages, timeout=600):
-    """One chat completion on any OpenAI-compatible endpoint (Ollama, Hermes Agent, ...)."""
-    body = json.dumps({"model": model, "messages": messages, "temperature": 0.7, "stream": False}).encode()
+def call_model(base_url, api_key, model, messages, timeout=600, max_tokens=None, no_think=False):
+    """One chat completion on any OpenAI-compatible endpoint (Ollama, Hermes Agent, ...).
+
+    max_tokens caps the reply length (a list of numbers needs few). no_think asks reasoning models to skip their long
+    "thinking" phase, which is what makes a small model look stuck."""
+    payload = {"model": model, "messages": messages, "temperature": 0.7, "stream": False}
+    if max_tokens:
+        payload["max_tokens"] = max_tokens
+    if no_think:
+        payload["reasoning_effort"] = "none"
+    body = json.dumps(payload).encode()
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"

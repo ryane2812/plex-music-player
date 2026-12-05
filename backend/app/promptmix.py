@@ -14,10 +14,18 @@ from .ranking import Tier, TrackHistory, rank
 
 FOCUS_MAX = 70
 STEPS = 5
-state = {"running": False, "error": None, "result": None, "step": 0, "steps": STEPS, "stage": "", "started": 0.0}
+ARTIST_TIMEOUT = 180     # seconds for the first model call; if it fails we carry on with a random slice
+SONG_TIMEOUT = 300
+state = {"running": False, "error": None, "result": None, "step": 0, "steps": STEPS, "stage": "", "started": 0.0, "gen": 0}
 
 
-def _stage(n, text):
+class Cancelled(Exception):
+    pass
+
+
+def _stage(n, text, gen=None):
+    if gen is not None and gen != state["gen"]:
+        raise Cancelled()
     state.update(step=n, stage=text)
 _lock = threading.Lock()
 
@@ -93,7 +101,7 @@ def build_artist_messages(names, prompt, matched, count, model=""):
     )
     if "qwen3" in (model or "").lower():
         system += " /no_think"
-    return [{"role": "system", "content": system}, {"role": "user", "content": lines}]
+    return [{"role": "system", "content": system}, {"role": "user", "content": lines + ("\n/no_think" if "qwen3" in (model or "").lower() else "")}]
 
 
 def build_pool(focus, others, chosen, length, variety, rng=None):
@@ -131,7 +139,7 @@ def build_messages(pool, length, prompt, matched, model="", variety=50):
     )
     if "qwen3" in (model or "").lower():
         system += " /no_think"
-    return [{"role": "system", "content": system}, {"role": "user", "content": lines}]
+    return [{"role": "system", "content": system}, {"role": "user", "content": lines + ("\n/no_think" if "qwen3" in (model or "").lower() else "")}]
 
 
 def _title(prompt):
@@ -139,18 +147,23 @@ def _title(prompt):
     return "Prex: " + (t if len(t) <= 50 else t[:49] + "…")
 
 
-def _ask(base, key, model, msgs):
-    try:
-        return mix.call_model(base, key, model, msgs)
-    except Exception:
-        time.sleep(15)   # the model may have been loading
-        return mix.call_model(base, key, model, msgs)
+def _ask(base, key, model, msgs, timeout, max_tokens, retry=True):
+    """Ask the model. Reasoning is switched off and the reply capped so a small model cannot spend minutes thinking."""
+    last_ex = None
+    for attempt in range(2 if retry else 1):
+        try:
+            return mix.call_model(base, key, model, msgs, timeout=timeout, max_tokens=max_tokens, no_think="qwen3" in (model or "").lower())
+        except Exception as e:  # noqa: BLE001
+            last_ex = e
+            if attempt == 0 and retry:
+                time.sleep(5)       # the model may have been loading
+    raise RuntimeError(f"the model did not answer ({type(last_ex).__name__}: {last_ex}). Check that Ollama is running and the model is loaded.")
 
 
-def run(prompt, length, variety=50):
+def run(prompt, length, variety=50, gen=None):
     """Make the playlist. Raises on failure. Returns {title, playlist_id, matched, tracks}."""
     conn = db.connect()
-    _stage(1, "Reading your library")
+    _stage(1, "Reading your library", gen)
     base, key, model = mix_job.llm_config(conn)
     if not base:
         raise RuntimeError("LLM_BASE_URL is not set")
@@ -159,29 +172,29 @@ def run(prompt, length, variety=50):
     matched, focus, others = split_library(tracks, mix_job.load_stats(conn), prompt)
     pr = _params(variety)
     names = sample_artists(others, variety)
-    _stage(2, f"Asking the AI which of {len(names)} artists fit")
+    _stage(2, f"Asking the AI which of {len(names)} artists fit (up to {ARTIST_TIMEOUT}s)", gen)
     chosen = list(names[: pr["chosen"]])          # fallback if the first pass fails: a random slice
     if len(names) > pr["chosen"]:
         try:
-            ids = mix.parse_ids(_ask(base, key, model, build_artist_messages(names, prompt, matched, pr["chosen"], model)))
+            ids = mix.parse_ids(_ask(base, key, model, build_artist_messages(names, prompt, matched, pr["chosen"], model), ARTIST_TIMEOUT, 400, retry=False))
             ok = mix.validate(ids, [{"id": str(i + 1)} for i in range(len(names))], pr["chosen"])
             got = [names[int(i) - 1] for i in (ok or ids) if i.isdigit() and 1 <= int(i) <= len(names)]
             if len(got) >= 5:
                 chosen = list(dict.fromkeys(got))[: pr["chosen"]]
         except Exception:  # noqa: BLE001
             pass
-    _stage(3, "Gathering songs from those artists")
+    _stage(3, "Gathering songs from those artists", gen)
     pool = build_pool(focus, others, chosen, length, variety)
     if len(pool) < 10:
         raise RuntimeError("not enough songs to choose from")
     msgs = build_messages(pool, length, prompt, matched, model, variety)
-    _stage(4, f"Asking the AI to pick {length} songs from {len(pool)}")
-    reply = _ask(base, key, model, msgs)
+    _stage(4, f"Asking the AI to pick {length} songs from {len(pool)} (up to {SONG_TIMEOUT}s)", gen)
+    reply = _ask(base, key, model, msgs, SONG_TIMEOUT, 700)
     picked = mix.validate(mix.parse_ids(reply), [{"id": str(i + 1)} for i in range(len(pool))], length)
     if picked is None:
         raise RuntimeError("the model returned too few valid songs, try again or reword the request")
     chosen = [by_id[pool[int(i) - 1]["id"]] for i in picked]
-    _stage(5, "Saving the playlist to Plex")
+    _stage(5, "Saving the playlist to Plex", gen)
     srv = plex.server()
     items = [srv.fetchItem(int(t["id"])) for t in chosen]
     title = _title(prompt)
@@ -194,17 +207,31 @@ def run(prompt, length, variety=50):
 
 
 def start(prompt, length, variety=50):
-    if not _lock.acquire(blocking=False):
+    if state["running"]:
         return False
+    state["gen"] += 1
+    gen = state["gen"]
 
     def go():
         state.update(running=True, error=None, result=None, step=0, stage="Starting", started=time.time())
         try:
-            state["result"] = run(prompt, length, variety)
+            res = run(prompt, length, variety, gen)
+            if gen == state["gen"]:
+                state["result"] = res
+        except Cancelled:
+            pass
         except Exception as e:  # noqa: BLE001
-            state["error"] = str(e)
+            if gen == state["gen"]:
+                state["error"] = str(e)
         finally:
-            state["running"] = False
-            _lock.release()
+            if gen == state["gen"]:
+                state["running"] = False
+    state.update(running=True, error=None, result=None, step=0, stage="Starting", started=time.time())
     threading.Thread(target=go, daemon=True).start()
     return True
+
+
+def cancel():
+    """Stop waiting. A model call already in flight finishes in the background and its answer is thrown away."""
+    state["gen"] += 1
+    state.update(running=False, error="Cancelled.", stage="")

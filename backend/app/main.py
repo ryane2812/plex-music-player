@@ -851,6 +851,13 @@ def ai_playlist_start(b: PromptBody):
     return {"started": promptmix.start(b.prompt.strip(), min(max(b.length, 10), 100), min(max(b.variety, 0), 100))}
 
 
+@app.post("/playlists/ai/cancel", dependencies=[Depends(auth)])
+def ai_playlist_cancel():
+    from . import promptmix
+    promptmix.cancel()
+    return {"ok": True}
+
+
 @app.get("/playlists/ai/status", dependencies=[Depends(auth)])
 def ai_playlist_status():
     from . import promptmix
