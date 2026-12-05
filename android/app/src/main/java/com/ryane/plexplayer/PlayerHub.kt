@@ -61,8 +61,11 @@ object PlayerHub {
             if (parent != null) putString("parent", parent)
         }
         val meta = MediaMetadata.Builder()
-            .setTitle(titleShown ?: t.title).setArtist(t.artist).setAlbumTitle(t.album)
-            .setArtworkUri(artUrlWithKey(api, t.thumb))
+            .setTitle(titleShown ?: t.title).setDisplayTitle(titleShown ?: t.title)
+            .setArtist(t.artist).setAlbumArtist(t.artist).setAlbumTitle(t.album)
+            // Android Auto and the car show these two lines under the title, so give it artist and album explicitly
+            .setSubtitle(listOfNotNull(t.artist, t.album).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null })
+            .setArtworkUri(artUrlWithKey(api, t.thumb, 800))
             .setIsBrowsable(false).setIsPlayable(true)
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
             .setExtras(extras).build()
