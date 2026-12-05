@@ -185,7 +185,10 @@ def list_tracks(offset: int = 0, limit: int = 200):
 
 @app.get("/library/random", dependencies=[Depends(auth)])
 def random_tracks(limit: int = 300):
-    """A random slice of the whole library, for the Shuffle library tile."""
+    """A random slice of the whole library, for the Shuffle library tile.
+
+    KEEP THIS PURELY RANDOM (the user's rule): no ranking, no skip history, no never-play filter, no "heard today".
+    Hearing songs Plex would never pick is the point of this button."""
     limit = max(1, min(limit, 1000))
     def go():
         try:
