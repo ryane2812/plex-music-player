@@ -232,6 +232,11 @@ class Api(val base: String, val key: String) {
     suspend fun restore(id: Int) { call("POST", "/files/restore/$id") }
     suspend fun emptyTrash() { call("POST", "/files/trash/empty", json.encodeToString(DeleteBody.serializer(), DeleteBody(emptyList(), true))) }
     suspend fun waveform(id: String, points: Int = 120): List<Float> = json.decodeFromString<WaveResp>(call("GET", "/waveform/$id?points=$points")).points
+    suspend fun aiStart(prompt: String, length: Int, variety: Int, save: Boolean): AiStart =
+        json.decodeFromString(call("POST", "/playlists/ai", json.encodeToString(AiBody.serializer(), AiBody(prompt, length, variety, save))))
+    suspend fun aiStatus(): AiStatus = json.decodeFromString(call("GET", "/playlists/ai/status"))
+    suspend fun aiCancel() { call("POST", "/playlists/ai/cancel") }
+    suspend fun aiSave() { call("POST", "/playlists/ai/save") }
     suspend fun mixLatest(): MixResp = json.decodeFromString(call("GET", "/mix/latest"))
     suspend fun mixGenerate() { call("POST", "/mix/generate") }
     suspend fun mixSettings(): MixSettings = json.decodeFromString(call("GET", "/mix/settings"))
@@ -529,4 +534,30 @@ data class BulkResult(
     val errors: List<ArtErr> = emptyList(),
     val rename_batch: String? = null,
     val moved: Int = 0,
+)
+
+
+@Serializable
+data class AiBody(val prompt: String, val length: Int = 40, val variety: Int = 50, val save: Boolean = true)
+
+@Serializable
+data class AiStart(val started: Boolean = false)
+
+@Serializable
+data class AiResult(
+    val title: String = "",
+    val saved: Boolean = false,
+    val matched: List<String> = emptyList(),
+    val tracks: List<Track> = emptyList(),
+)
+
+@Serializable
+data class AiStatus(
+    val running: Boolean = false,
+    val error: String? = null,
+    val result: AiResult? = null,
+    val step: Int = 0,
+    val steps: Int = 5,
+    val stage: String = "",
+    val elapsed_s: Int = 0,
 )

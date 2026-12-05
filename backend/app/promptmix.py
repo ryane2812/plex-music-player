@@ -160,7 +160,7 @@ def _ask(base, key, model, msgs, timeout, max_tokens, retry=True):
     raise RuntimeError(f"the model did not answer ({type(last_ex).__name__}: {last_ex}). Check that Ollama is running and the model is loaded.")
 
 
-def run(prompt, length, variety=50, gen=None):
+def run(prompt, length, variety=50, gen=None, save=True):
     """Make the playlist. Raises on failure. Returns {title, playlist_id, matched, tracks}."""
     conn = db.connect()
     _stage(1, "Reading your library", gen)
@@ -194,19 +194,35 @@ def run(prompt, length, variety=50, gen=None):
     if picked is None:
         raise RuntimeError("the model returned too few valid songs, try again or reword the request")
     chosen = [by_id[pool[int(i) - 1]["id"]] for i in picked]
-    _stage(5, "Saving the playlist to Plex", gen)
-    srv = plex.server()
-    items = [srv.fetchItem(int(t["id"])) for t in chosen]
     title = _title(prompt)
+    out = {"title": title, "playlist_id": None, "saved": False, "matched": matched, "model": model, "tracks": chosen,
+           "artists_considered": len(names), "artists_chosen": len(chosen)}
+    if save:
+        _stage(5, "Saving the playlist to Plex", gen)
+        out.update(save_playlist(title, chosen))
+    return out
+
+
+def save_playlist(title, tracks):
+    """Create (or replace) the Plex playlist. Returns {playlist_id, saved: True}."""
+    srv = plex.server()
+    items = [srv.fetchItem(int(t["id"])) for t in tracks]
     for old in srv.playlists(playlistType="audio"):      # re-running the same request replaces it
         if old.title == title:
             old.delete()
     pl = srv.createPlaylist(title, items=items)
-    return {"title": title, "playlist_id": str(pl.ratingKey), "matched": matched, "model": model, "tracks": chosen,
-            "artists_considered": len(names), "artists_chosen": len(chosen)}
+    return {"playlist_id": str(pl.ratingKey), "saved": True}
 
 
-def start(prompt, length, variety=50):
+def save_last():
+    r = state.get("result")
+    if not r:
+        raise RuntimeError("nothing to save yet")
+    r.update(save_playlist(r["title"], r["tracks"]))
+    return r
+
+
+def start(prompt, length, variety=50, save=True):
     if state["running"]:
         return False
     state["gen"] += 1
@@ -215,7 +231,7 @@ def start(prompt, length, variety=50):
     def go():
         state.update(running=True, error=None, result=None, step=0, stage="Starting", started=time.time())
         try:
-            res = run(prompt, length, variety, gen)
+            res = run(prompt, length, variety, gen, save)
             if gen == state["gen"]:
                 state["result"] = res
         except Cancelled:

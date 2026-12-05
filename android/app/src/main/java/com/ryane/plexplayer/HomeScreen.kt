@@ -163,6 +163,7 @@ fun HomeScreen(
             ) {
                 if (mixResp?.generating != true) scope.launch { runCatching { api.mixGenerate() }; reloadTick++ }
             }
+            AskAiCard { tracks, title -> if (tracks.isNotEmpty()) player.playQueue(tracks, 0, title) }
         }
         if (recent.isNotEmpty()) {
             item { SectionTitle("Recently played") }

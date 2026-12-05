@@ -15,6 +15,7 @@ export default async function () {
   const baseTitle = document.title;
   const body = h('div');
   const go = h('button', { class: 'btn primary' }, 'Make playlist');
+  const saveBox = h('input', { type: 'checkbox' });
   const stop = h('button', { class: 'btn', style: { display: 'none' } }, 'Cancel');
   stop.onclick = async () => { try { await api.aiPlaylistCancel(); } catch (e) { toast(e.message, 'error'); } };
 
@@ -22,10 +23,11 @@ export default async function () {
     const tracks = r.tracks;
     body.replaceChildren(h('div', { class: 'hero' }, collage(tracks.map((t) => t.thumb)),
       h('div', null, h('div', { style: { fontWeight: 600 } }, r.title),
-        h('div', { class: 'muted small' }, `${tracks.length} songs · saved to Plex · looked at ${r.artists_considered} artists, used ${r.artists_chosen} · ${r.matched.length ? 'focus: ' + r.matched.join(', ') : 'no artist in your request matched the library'}`),
+        h('div', { class: 'muted small' }, `${tracks.length} songs · ${r.saved ? 'saved to Plex' : 'not saved'} · looked at ${r.artists_considered} artists, used ${r.artists_chosen} · ${r.matched.length ? 'focus: ' + r.matched.join(', ') : 'no artist in your request matched the library'}`),
         h('div', { class: 'row', style: { marginTop: '14px' } },
           h('button', { class: 'btn primary', onclick: () => P.playQueue(tracks, 0, r.title) }, '▶ Play'),
-          h('button', { class: 'btn', onclick: () => P.playQueue(shuffle(tracks), 0, r.title) }, 'Shuffle')))),
+          h('button', { class: 'btn', onclick: () => P.playQueue(shuffle(tracks), 0, r.title) }, 'Shuffle'),
+          r.saved ? null : h('button', { class: 'btn', onclick: async (e) => { try { await api.aiPlaylistSave(); e.target.replaceWith('Saved to Plex'); } catch (x) { toast(x.message, 'error'); } } }, 'Save to Plex')))),
       trackTable(tracks, { source: r.title, art: true }));
   };
 
@@ -38,7 +40,7 @@ export default async function () {
         if (r.result) {
           bar.style.width = '100%'; barBox.style.display = 'none'; status.textContent = '';
           doneBox.style.display = 'block';
-          doneBox.replaceChildren(h('b', null, '✓ Done. '), `"${r.result.title}" is ready with ${r.result.tracks.length} songs and saved to Plex.`);
+          doneBox.replaceChildren(h('b', null, '✓ Done. '), `"${r.result.title}" is ready with ${r.result.tracks.length} songs${r.result.saved ? ' and saved to Plex' : ''}.`);
           document.title = '✓ Playlist ready';
           toast('Playlist ready');
           show(r.result);
@@ -56,7 +58,7 @@ export default async function () {
     if (prompt.value.trim().length < 3) { toast('Say what you want first.', 'error'); return; }
     try {
       go.disabled = true; body.replaceChildren(); doneBox.style.display = 'none'; barBox.style.display = 'block'; bar.style.width = '3%'; status.textContent = 'Starting…';
-      const r = await api.aiPlaylistStart(prompt.value.trim(), Number(len.value) || 40, Number(variety.value));
+      const r = await api.aiPlaylistStart(prompt.value.trim(), Number(len.value) || 40, Number(variety.value), saveBox.checked);
       if (!r.started) toast('One is already being made. Showing it when done.');
       poll();
     } catch (e) { go.disabled = false; toast(e.message, 'error'); }
@@ -65,7 +67,8 @@ export default async function () {
   root.append(h('h2', null, 'AI playlist'),
     h('p', { class: 'muted small' }, 'Name the artists you want and how much of them, and what the rest should sound like. Artists named here that are in your library become the focus; the AI fills in similar songs. It is saved as a Plex playlist, so it also shows on your phone and in the car.'),
     prompt, h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('span', { class: 'muted small' }, 'Songs:'), len,
-      h('span', { class: 'muted small', style: { marginLeft: '12px' } }, 'Closer to what I like'), variety, h('span', { class: 'muted small' }, 'More variety'), go, stop), barBox, status, doneBox, body);
+      h('span', { class: 'muted small', style: { marginLeft: '12px' } }, 'Closer to what I like'), variety, h('span', { class: 'muted small' }, 'More variety'),
+      h('label', { class: 'row small' }, saveBox, 'Save to Plex'), go, stop), barBox, status, doneBox, body);
   const cur = await api.aiPlaylistStatus().catch(() => null);
   if (cur?.running) { go.disabled = true; poll(); } else if (cur?.result) show(cur.result);
   return root;

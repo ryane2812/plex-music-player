@@ -840,6 +840,7 @@ class PromptBody(BaseModel):
     prompt: str
     length: int = 40
     variety: int = 50     # 0 stay closer to artists you like .. 100 widest mix
+    save: bool = True     # False: just play it, do not create a Plex playlist
 
 
 @app.post("/playlists/ai", dependencies=[Depends(auth)])
@@ -848,7 +849,17 @@ def ai_playlist_start(b: PromptBody):
     from . import promptmix
     if len(b.prompt.strip()) < 3:
         raise HTTPException(400, "say what you want, like: mostly Logic and Eminem plus similar songs")
-    return {"started": promptmix.start(b.prompt.strip(), min(max(b.length, 10), 100), min(max(b.variety, 0), 100))}
+    return {"started": promptmix.start(b.prompt.strip(), min(max(b.length, 10), 100), min(max(b.variety, 0), 100), b.save)}
+
+
+@app.post("/playlists/ai/save", dependencies=[Depends(auth)])
+def ai_playlist_save():
+    """Save the last AI playlist that was only played, as a Plex playlist."""
+    from . import promptmix
+    try:
+        return _plex(promptmix.save_last)
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.post("/playlists/ai/cancel", dependencies=[Depends(auth)])
