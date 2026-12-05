@@ -84,6 +84,10 @@ fun Root(prefs: Prefs) {
     var stack by remember { mutableStateOf(listOf<Dest>(if (prefs.baseUrl.isBlank()) Dest.Settings else Dest.Home)) }
 
     val player = remember { PlayerHub.holder(ctx) }
+    val isTv = remember {
+        (ctx.getSystemService(android.content.Context.UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    }
 
     val loader = remember(api) {
         val client = api.client.newBuilder().addInterceptor { chain ->
@@ -106,6 +110,9 @@ fun Root(prefs: Prefs) {
                 Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground,
             ) {
+            if (isTv) {
+                TvShell(prefs, light, accent, { light = it; prefs.light = it }, { accent = it; prefs.accentIndex = it }, { u, k -> api = Api(u, k) })
+            } else
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (val d = dest) {

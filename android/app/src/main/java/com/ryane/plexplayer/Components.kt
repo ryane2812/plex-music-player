@@ -7,6 +7,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,10 +74,12 @@ fun Art(thumb: String?, size: Dp, radius: Dp = 12.dp, modifier: Modifier = Modif
 fun PillChip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(22.dp)
+    var focused by remember { mutableStateOf(false) }
     Box(
         modifier.height(44.dp).alpha(if (enabled) 1f else 0.4f).clip(shape)
             .background(if (selected) cs.primary else Color.Transparent)
-            .border(1.dp, if (selected) cs.primary else cs.outline, shape)
+            .border(if (focused) 3.dp else 1.dp, if (focused) cs.tertiary else if (selected) cs.primary else cs.outline, shape)
+            .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
