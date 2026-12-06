@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -40,6 +41,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,11 +90,11 @@ fun TvTile(thumb: String?, title: String, sub: String?, onClick: () -> Unit) {
 }
 
 @Composable
-fun TvButton(text: String, big: Boolean = false, selected: Boolean = false, pad: Int = 0, onClick: () -> Unit) {
+fun TvButton(text: String, big: Boolean = false, selected: Boolean = false, pad: Int = 0, w: Int = 0, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.height(if (big) 72.dp else 56.dp).background(if (selected) cs.primary else cs.surfaceVariant, RoundedCornerShape(36.dp))
-            .tvFocus(onClick, RoundedCornerShape(36.dp)).padding(horizontal = if (pad > 0) pad.dp else if (big) 36.dp else 26.dp),
+        Modifier.height(if (big) 72.dp else 56.dp).then(if (w > 0) Modifier.width(w.dp) else Modifier).background(if (selected) cs.primary else cs.surfaceVariant, RoundedCornerShape(36.dp))
+            .tvFocus(onClick, RoundedCornerShape(36.dp)).padding(horizontal = if (w > 0) 0.dp else if (pad > 0) pad.dp else if (big) 36.dp else 26.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, fontSize = if (big) 26.sp else 18.sp, fontWeight = FontWeight.SemiBold, color = if (selected) DarkInk else cs.onSurface) }
 }
@@ -122,20 +127,34 @@ fun TvShell(
     BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
     val play: (List<Track>, Int, String) -> Unit = { l, i, s -> if (l.isNotEmpty()) { player.playQueue(l, i, s) } }
 
+    val d0 = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d0.density * 0.82f, d0.fontScale)) {
     Column(Modifier.fillMaxSize()) {
         UpdateBanner()
         Row(Modifier.weight(1f).fillMaxWidth()) {
-            // left rail
-            Column(Modifier.width(210.dp).fillMaxHeight().background(cs.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Prex", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = cs.primary, modifier = Modifier.padding(12.dp))
-                listOf<Pair<String, TvDest>>(
-                    "Home" to TvDest.Home, "Artists" to TvDest.Artists, "Albums" to TvDest.Albums,
-                    "Playlists" to TvDest.Playlists, "Search" to TvDest.Search, "Now playing" to TvDest.NowPlaying, "Settings" to TvDest.Settings,
-                ).forEach { (name, d) ->
-                    Box(
-                        Modifier.fillMaxWidth().background(if (dest == d) cs.surfaceVariant else Color.Transparent, RoundedCornerShape(10.dp))
-                            .tvFocus({ top(d) }, RoundedCornerShape(10.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
-                    ) { Text(name, fontSize = 20.sp, fontWeight = if (dest == d) FontWeight.Bold else FontWeight.Medium) }
+            // left rail: a slim icon bar that opens out while the remote is on it
+            var railOpen by remember { mutableStateOf(false) }
+            Box(Modifier.width(64.dp).fillMaxHeight().zIndex(1f)) {
+                Column(
+                    Modifier.requiredWidth(if (railOpen) 200.dp else 64.dp).fillMaxHeight().background(cs.surface)
+                        .onFocusChanged { railOpen = it.hasFocus }.padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(if (railOpen) "Prex" else "♪", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = cs.primary, modifier = Modifier.padding(10.dp))
+                    listOf(
+                        Triple("🏠", "Home", TvDest.Home), Triple("🎤", "Artists", TvDest.Artists), Triple("💿", "Albums", TvDest.Albums),
+                        Triple("📃", "Playlists", TvDest.Playlists), Triple("🔍", "Search", TvDest.Search),
+                        Triple("▶", "Now playing", TvDest.NowPlaying), Triple("⚙", "Settings", TvDest.Settings),
+                    ).forEach { (icon, name, d) ->
+                        Row(
+                            Modifier.fillMaxWidth().background(if (dest == d) cs.surfaceVariant else Color.Transparent, RoundedCornerShape(10.dp))
+                                .tvFocus({ top(d) }, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(icon, fontSize = 20.sp, modifier = Modifier.width(28.dp))
+                            if (railOpen) Text(name, fontSize = 18.sp, fontWeight = if (dest == d) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
             }
             Box(Modifier.weight(1f).fillMaxHeight().padding(24.dp)) {
@@ -160,18 +179,27 @@ fun TvShell(
                     Art(cur.thumb, 226.dp, 12.dp)
                     Text(cur.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(cur.artist ?: "", fontSize = 14.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TvButton("⏮", pad = 18) { player.previous() }
-                        TvButton(if (player.isPlaying) "⏸" else "▶", selected = true, pad = 18) { player.toggle() }
-                        TvButton("⏭", pad = 18) { player.next() }
+                    val rk = player.ranks[cur.id]
+                    val like = rk?.manual == "like"
+                    val never = rk?.manual == "never"
+                    // every row is centred on the play button
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                        TvButton("⏮", w = 64) { player.previous() }
+                        TvButton(if (player.isPlaying) "⏸" else "▶", selected = true, w = 64) { player.toggle() }
+                        TvButton("⏭", w = 64) { player.next() }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TvButton("Queue", pad = 14) { go(TvDest.Queue) }
-                        TvButton("Open", pad = 14) { go(TvDest.NowPlaying) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                        TvButton("Queue", w = 104) { go(TvDest.Queue) }
+                        TvButton("Open", w = 104) { go(TvDest.NowPlaying) }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                        TvButton("♥ Like", selected = like, w = 104) { player.setFeedback(cur, !like, false) }
+                        TvButton("🚫 Never", selected = never, w = 104) { player.setFeedback(cur, false, !never); if (!never) player.next() }
                     }
                 }
             }
         }
+    }
     }
 }
 
