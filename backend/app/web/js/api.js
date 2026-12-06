@@ -50,7 +50,7 @@ async function allPages(path) {
 
 export const api = {
   status: () => get('/plex/status'),
-  updateCheck: () => get('/update/check'),
+  updateCheck: (fresh = false) => get('/update/check' + (fresh ? '?fresh=true' : '')),
   artists: () => cached('artists', 600000, () => allPages('/library/artists')),
   albums: () => cached('albums', 600000, () => allPages('/library/albums')),
   letters: (kind) => get(`/library/letters?kind=${kind}`),

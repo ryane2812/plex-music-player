@@ -26,6 +26,20 @@ export default async function () {
   look.append(row, h('div', { class: 'row' }, resetL));
   root.append(look);
 
+  // Updates: always here, even when no bar is showing
+  const upBox = h('div', { class: 'card stack' }, h('b', null, 'Updates'));
+  const upMsg = h('p', { class: 'muted' }, 'Press the button to see if GitHub has a newer version than the one running.');
+  const upBtn = h('button', { class: 'btn primary' }, 'Check for updates');
+  upBtn.onclick = guard(upBtn, async () => {
+    const r = await api.updateCheck(true);
+    const built = r.built_at ? new Date(r.built_at * 1000).toLocaleString() : 'unknown';
+    if (!r.reachable) upMsg.textContent = `This server was built ${built}. It could not reach GitHub to compare.`;
+    else if (r.available) upMsg.textContent = `Update available: ${r.latest.message} (${r.latest.sha}). In Dockge press Redeploy on the Prex stack, then reload this page. Running build: ${built}.`;
+    else upMsg.textContent = `Up to date. Running build: ${built}.`;
+  });
+  upBox.append(upMsg, h('div', { class: 'row' }, upBtn, h('button', { class: 'btn', onclick: () => location.reload() }, 'Reload this page')));
+  root.append(upBox);
+
   // Plex
   const plexBox = h('div', { class: 'card' }, h('b', null, 'Plex'), h('p', { class: 'muted' }, 'Checking…'));
   api.status().then((s) => plexBox.replaceChildren(h('b', null, 'Plex'), h('p', null, `${s.server} · ${s.library}`),

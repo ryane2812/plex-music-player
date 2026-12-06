@@ -60,9 +60,11 @@ class Emojis(BaseModel):
 
 
 @app.get("/update/check", dependencies=[Depends(auth)])
-def update_check():
+def update_check(fresh: bool = False):
     """Tells the web app whether GitHub has a newer version than this running one (see updatecheck.py)."""
     from . import updatecheck
+    if fresh:
+        updatecheck._cache.update(at=0.0)
     return updatecheck.check()
 
 
