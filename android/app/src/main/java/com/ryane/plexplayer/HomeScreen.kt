@@ -72,11 +72,7 @@ fun HomeScreen(
     LazyColumn(Modifier.fillMaxWidth()) {
         item {
             TopBar("Home", trailing = {
-                Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, cs.outlineVariant, RoundedCornerShape(22.dp))
-                        .background(cs.surface).clickable(onClick = onSettings),
-                    contentAlignment = Alignment.Center,
-                ) { Text("⚙", fontSize = 20.sp) }
+                PrexIcon(Ic.Settings, 44.dp, Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onSettings))
             })
         }
         item {
@@ -106,10 +102,7 @@ fun HomeScreen(
                     Text("Shuffle library", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                     Text(if (shuffling) "Picking songs…" else "A random mix of all your music", fontSize = 12.sp, color = cs.onSurfaceVariant)
                 }
-                Box(
-                    Modifier.align(Alignment.BottomStart).size(56.dp).clip(RoundedCornerShape(28.dp)).background(cs.primary),
-                    contentAlignment = Alignment.Center,
-                ) { Text("⇄", color = ink, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                PrexIcon(Ic.Shuffle, 56.dp, Modifier.align(Alignment.BottomStart))
             }
             Box(
                 Modifier.weight(1.2f).height(184.dp)
@@ -122,11 +115,11 @@ fun HomeScreen(
                 }
                 val playable = mix != null && mix.tracks.isNotEmpty()
                 Row(Modifier.align(Alignment.BottomStart), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(48.dp).alpha(if (playable) 1f else 0.45f).clip(RoundedCornerShape(28.dp)).background(ink)
+                    PrexIcon(
+                        Ic.Play, 48.dp,
+                        Modifier.alpha(if (playable) 1f else 0.45f).clip(RoundedCornerShape(24.dp))
                             .clickable(enabled = playable) { mix?.let { player.playQueue(it.tracks, 0, "Daily Mix") } },
-                        contentAlignment = Alignment.Center,
-                    ) { Text("▶\uFE0E", color = cs.primary, fontSize = 22.sp) }
+                    )
                     Spacer(Modifier.width(10.dp))
                     Box(
                         Modifier.height(44.dp).alpha(if (playable || !busy) 1f else 0.45f).clip(RoundedCornerShape(22.dp))

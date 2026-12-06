@@ -71,7 +71,7 @@ fun Art(thumb: String?, size: Dp, radius: Dp = 12.dp, modifier: Modifier = Modif
 }
 
 @Composable
-fun PillChip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+fun PillChip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, icon: Ic? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(22.dp)
     var focused by remember { mutableStateOf(false) }
@@ -83,11 +83,13 @@ fun PillChip(text: String, selected: Boolean, modifier: Modifier = Modifier, ena
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text, color = if (selected) DarkInk else cs.onSurface, fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
-            modifier = Modifier.padding(horizontal = 14.dp),
-        )
+        androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) { PrexIcon(icon, 24.dp, active = selected); androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp)) }
+            Text(
+                text, color = if (selected) DarkInk else cs.onSurface, fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
+            )
+        }
     }
 }
 

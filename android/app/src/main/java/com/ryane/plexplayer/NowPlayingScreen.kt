@@ -94,18 +94,16 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph("⏮\uFE0E", 56) { player.previous() }
-            Box(Modifier.size(72.dp).clip(RoundedCornerShape(36.dp)).background(cs.primary).clickable { player.toggle() }, contentAlignment = Alignment.Center) {
-                Text(if (player.isPlaying) "⏸\uFE0E" else "▶\uFE0E", color = DarkInk, fontSize = 28.sp)
-            }
-            Glyph("⏭\uFE0E", 56) { player.next() }
+            PrexIcon(Ic.Prev, 56.dp, Modifier.clip(RoundedCornerShape(28.dp)).clickable { player.previous() })
+            PrexIcon(if (player.isPlaying) Ic.Pause else Ic.Play, 76.dp, Modifier.clip(RoundedCornerShape(38.dp)).clickable { player.toggle() })
+            PrexIcon(Ic.Next, 56.dp, Modifier.clip(RoundedCornerShape(28.dp)).clickable { player.next() })
         }
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val isLike = rank?.manual == "like"
             val isNever = rank?.manual == "never"
-            PillChip("♥ Really like", isLike) { player.setFeedback(t, !isLike, false) }
-            PillChip("🚫 Never again", isNever) { player.setFeedback(t, false, !isNever); if (!isNever) player.next() }
+            PillChip("Really like", isLike, icon = Ic.Heart) { player.setFeedback(t, !isLike, false) }
+            PillChip("Never again", isNever, icon = Ic.Block) { player.setFeedback(t, false, !isNever); if (!isNever) player.next() }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -129,7 +127,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
                 }
                 if (i > player.index + 1) Box(Modifier.size(36.dp).clickable { player.moveItem(i, i - 1) }, contentAlignment = Alignment.Center) { Text("▲", fontSize = 13.sp) }
                 if (i < player.queue.size - 1) Box(Modifier.size(36.dp).clickable { player.moveItem(i, i + 1) }, contentAlignment = Alignment.Center) { Text("▼", fontSize = 13.sp) }
-                Box(Modifier.size(36.dp).clickable { player.removeAt(i) }, contentAlignment = Alignment.Center) { Text("✕", fontSize = 15.sp) }
+                Box(Modifier.size(36.dp).clickable { player.removeAt(i) }, contentAlignment = Alignment.Center) { PrexIcon(Ic.Close, 26.dp) }
             }
         }
         Spacer(Modifier.height(24.dp))

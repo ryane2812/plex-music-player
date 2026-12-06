@@ -90,13 +90,24 @@ fun TvTile(thumb: String?, title: String, sub: String?, onClick: () -> Unit) {
 }
 
 @Composable
-fun TvButton(text: String, big: Boolean = false, selected: Boolean = false, pad: Int = 0, w: Int = 0, onClick: () -> Unit) {
+fun TvButton(text: String, big: Boolean = false, selected: Boolean = false, pad: Int = 0, w: Int = 0, icon: Ic? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Box(
         Modifier.height(if (big) 72.dp else 56.dp).then(if (w > 0) Modifier.width(w.dp) else Modifier).background(if (selected) cs.primary else cs.surfaceVariant, RoundedCornerShape(36.dp))
             .tvFocus(onClick, RoundedCornerShape(36.dp)).padding(horizontal = if (w > 0) 0.dp else if (pad > 0) pad.dp else if (big) 36.dp else 26.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, fontSize = if (big) 26.sp else 18.sp, fontWeight = FontWeight.SemiBold, color = if (selected) DarkInk else cs.onSurface) }
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) { PrexIcon(icon, if (big) 40.dp else 32.dp, active = selected); Spacer(Modifier.width(10.dp)) }
+            Text(text, fontSize = if (big) 26.sp else 18.sp, fontWeight = FontWeight.SemiBold, color = if (selected) DarkInk else cs.onSurface)
+        }
+    }
+}
+
+/** A round icon-only control. */
+@Composable
+fun TvIconButton(ic: Ic, size: Int = 56, active: Boolean = false, onClick: () -> Unit) {
+    PrexIcon(ic, size.dp, Modifier.tvFocus(onClick, RoundedCornerShape((size / 2).dp)), active)
 }
 
 @Composable
@@ -140,19 +151,22 @@ fun TvShell(
                         .onFocusChanged { railOpen = it.hasFocus }.padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(if (railOpen) "Prex" else "♪", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = cs.primary, modifier = Modifier.padding(10.dp))
+                    Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PrexIcon(Ic.Music, 32.dp)
+                        if (railOpen) Text("  Prex", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = cs.primary)
+                    }
                     listOf(
-                        Triple("🏠", "Home", TvDest.Home), Triple("🎤", "Artists", TvDest.Artists), Triple("💿", "Albums", TvDest.Albums),
-                        Triple("📃", "Playlists", TvDest.Playlists), Triple("🔍", "Search", TvDest.Search),
-                        Triple("▶", "Now playing", TvDest.NowPlaying), Triple("⚙", "Settings", TvDest.Settings),
+                        Triple(Ic.Home, "Home", TvDest.Home), Triple(Ic.Artist, "Artists", TvDest.Artists), Triple(Ic.Album, "Albums", TvDest.Albums),
+                        Triple(Ic.List, "Playlists", TvDest.Playlists), Triple(Ic.Search, "Search", TvDest.Search),
+                        Triple(Ic.Music, "Now playing", TvDest.NowPlaying), Triple(Ic.Settings, "Settings", TvDest.Settings),
                     ).forEach { (icon, name, d) ->
                         Row(
                             Modifier.fillMaxWidth().background(if (dest == d) cs.surfaceVariant else Color.Transparent, RoundedCornerShape(10.dp))
                                 .tvFocus({ top(d) }, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(icon, fontSize = 20.sp, modifier = Modifier.width(28.dp))
-                            if (railOpen) Text(name, fontSize = 18.sp, fontWeight = if (dest == d) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
+                            PrexIcon(icon, 32.dp)
+                            if (railOpen) Text("  " + name, fontSize = 18.sp, fontWeight = if (dest == d) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -184,17 +198,17 @@ fun TvShell(
                     val never = rk?.manual == "never"
                     // every row is centred on the play button
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                        TvButton("⏮", w = 64) { player.previous() }
-                        TvButton(if (player.isPlaying) "⏸" else "▶", selected = true, w = 64) { player.toggle() }
-                        TvButton("⏭", w = 64) { player.next() }
+                        TvIconButton(Ic.Prev, 56) { player.previous() }
+                        TvIconButton(if (player.isPlaying) Ic.Pause else Ic.Play, 56) { player.toggle() }
+                        TvIconButton(Ic.Next, 56) { player.next() }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                        TvButton("Queue", w = 104) { go(TvDest.Queue) }
-                        TvButton("Open", w = 104) { go(TvDest.NowPlaying) }
+                        TvButton("Queue", w = 108, icon = Ic.List) { go(TvDest.Queue) }
+                        TvButton("Open", w = 108, icon = Ic.Music) { go(TvDest.NowPlaying) }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                        TvButton("♥ Like", selected = like, w = 104) { player.setFeedback(cur, !like, false) }
-                        TvButton("🚫 Never", selected = never, w = 104) { player.setFeedback(cur, false, !never); if (!never) player.next() }
+                        TvButton("Like", selected = like, w = 108, icon = Ic.Heart) { player.setFeedback(cur, !like, false) }
+                        TvButton("Never", selected = never, w = 108, icon = Ic.Block) { player.setFeedback(cur, false, !never); if (!never) player.next() }
                     }
                 }
             }
@@ -226,7 +240,7 @@ fun TvTrackList(title: String, sub: String?, thumb: String?, numbered: Boolean, 
                 Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
                 if (!sub.isNullOrBlank()) Text(sub, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(18.dp))
-                TvButton("▶  Play", big = true, selected = true) { play(tracks, 0, title) }
+                TvButton("Play", big = true, selected = true, icon = Ic.Play) { play(tracks, 0, title) }
                 Spacer(Modifier.height(12.dp))
                 TvButton("Shuffle") { play(tracks.shuffled(), 0, title) }
             }
@@ -252,7 +266,7 @@ fun TvHome(play: (List<Track>, Int, String) -> Unit, onAlbum: (Album) -> Unit, o
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(bottom = 18.dp)) {
-                TvButton("⇄  Shuffle library", big = true, selected = true) {
+                TvButton("Shuffle library", big = true, selected = true, icon = Ic.Shuffle) {
                     scope.launch { runCatching { api.randomTracks() }.onSuccess { play(it, 0, "Shuffle library") }.onFailure { msg = "Could not reach the server: ${it.message}" } }
                 }
                 TvButton("Daily Mix", big = true) {
@@ -309,14 +323,14 @@ fun TvNowPlaying(onQueue: () -> Unit = {}) {
             }
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                TvButton("⏮") { player.previous() }
-                TvButton(if (player.isPlaying) "⏸" else "▶", big = true, selected = true) { player.toggle() }
-                TvButton("⏭") { player.next() }
+                TvIconButton(Ic.Prev, 56) { player.previous() }
+                TvIconButton(if (player.isPlaying) Ic.Pause else Ic.Play, 76) { player.toggle() }
+                TvIconButton(Ic.Next, 56) { player.next() }
             }
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                TvButton("♥", selected = isLike) { player.setFeedback(t, !isLike, false) }
-                TvButton("🚫", selected = isNever) { player.setFeedback(t, false, !isNever); if (!isNever) player.next() }
-                TvButton("Queue") { onQueue() }
+                TvIconButton(Ic.Heart, 56, active = isLike) { player.setFeedback(t, !isLike, false) }
+                TvIconButton(Ic.Block, 56, active = isNever) { player.setFeedback(t, false, !isNever); if (!isNever) player.next() }
+                TvButton("Queue", icon = Ic.List) { onQueue() }
             }
         }
     }

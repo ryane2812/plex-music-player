@@ -185,10 +185,10 @@ private fun MiniPlayer(onOpen: () -> Unit) {
             Text(t.artist ?: "", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
         }
         Box(Modifier.width(44.dp).height(44.dp).clickable { player.toggle() }, contentAlignment = Alignment.Center) {
-            Text(if (player.isPlaying) "⏸\uFE0E" else "▶\uFE0E", fontSize = 22.sp)
+            PrexIcon(if (player.isPlaying) Ic.Pause else Ic.Play, 34.dp)
         }
         Box(Modifier.width(44.dp).height(44.dp).clickable { player.next() }, contentAlignment = Alignment.Center) {
-            Text("⏭\uFE0E", fontSize = 22.sp)
+            PrexIcon(Ic.Next, 34.dp)
         }
     }
 }
