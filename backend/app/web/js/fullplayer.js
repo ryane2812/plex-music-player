@@ -48,8 +48,8 @@ export function openFullPlayer(renderQueue) {
   });
   const paintLike = () => {
     const t = P.current(), m = t ? P.state.ranks.get(t.id)?.manual : null;
-    like.replaceChildren(icon('heart', 28, m === 'like'), ' Really like'); like.classList.toggle('sel', m === 'like');
-    never.replaceChildren(icon('block', 28, m === 'never'), ' Never again'); never.classList.toggle('sel', m === 'never');
+    like.replaceChildren(icon('heart', 28, m === 'like'), 'Really like'); like.classList.toggle('sel', m === 'like');
+    never.replaceChildren(icon('block', 28, m === 'never'), 'Never again'); never.classList.toggle('sel', m === 'never');
   };
   const refresh = async () => {
     if (!overlay) return;
