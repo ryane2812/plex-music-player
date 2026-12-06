@@ -6,6 +6,7 @@ import { sel, onSelect, clearAll, done } from './selection.js';
 import { go, artImg, trackMenu } from './components.js';
 import { icon, setIcon } from './icons.js';
 import { updateNow } from './updater.js';
+import { openFullPlayer } from './fullplayer.js';
 
 export function buildShell() {
   const main = h('div', { class: 'main', id: 'main' });
@@ -18,6 +19,11 @@ export function buildShell() {
     shell.classList.toggle('queue-open', open);
     if (open) { shell.insertBefore(queuePanel, shell.querySelector('.playerbar')); renderQueue(queuePanel); } else queuePanel.remove();
   };
+  // clicking empty space in the player bar opens the full player
+  shell.querySelector('.playerbar').addEventListener('click', (e) => {
+    if (e.target.closest('button,a,input,canvas')) return;
+    openFullPlayer(renderQueue);
+  });
   shell.toggleQueue = toggleQueue;
   window.__toggleQueue = toggleQueue;
   P.on('queue', () => { if (open) renderQueue(queuePanel); });

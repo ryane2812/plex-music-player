@@ -5,6 +5,7 @@ const audio = new Audio();
 audio.preload = 'auto';
 const bus = new EventTarget();
 export const on = (ev, fn) => bus.addEventListener(ev, fn);
+export const off = (ev, fn) => bus.removeEventListener(ev, fn);
 const emit = (ev) => bus.dispatchEvent(new Event(ev));
 
 export const state = {
