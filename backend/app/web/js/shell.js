@@ -21,7 +21,33 @@ export function buildShell() {
   window.__toggleQueue = toggleQueue;
   P.on('queue', () => { if (open) renderQueue(queuePanel); });
   P.on('track', () => { if (open) renderQueue(queuePanel); });
+  watchForUpdates(shell);
   return { shell, main };
+}
+
+// A slim bar when GitHub has a newer server than the one running, or when the server was just updated.
+function watchForUpdates(shell) {
+  let first = null, dismissed = '';
+  const bar = h('div', { class: 'updatebar', hidden: true });
+  document.body.append(bar);
+  const show = (text, ...btns) => {
+    bar.replaceChildren(icon('settings', 24), h('span', { class: 'grow' }, text), ...btns,
+      h('button', { class: 'btn small', onclick: () => { dismissed = text; bar.hidden = true; } }, 'Hide'));
+    bar.hidden = false;
+  };
+  const check = async () => {
+    try {
+      const r = await api.updateCheck();
+      if (first === null) first = r.built_at;
+      let text = '';
+      if (r.built_at && first && r.built_at !== first) text = 'Prex was updated. Reload to use the new version.';
+      else if (r.available && r.latest) text = `Update available: ${r.latest.message} (${r.latest.sha}). In Dockge, press Redeploy on the Prex stack, then Reload.`;
+      if (!text) { bar.hidden = true; return; }
+      if (text !== dismissed) show(text, h('button', { class: 'btn primary small', onclick: () => location.reload() }, 'Reload'));
+    } catch (e) { /* offline or not signed in: say nothing */ }
+  };
+  check();
+  setInterval(check, 10 * 60 * 1000);
 }
 
 function buildSidebar() {

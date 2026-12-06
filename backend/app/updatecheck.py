@@ -1,0 +1,52 @@
+"""Is there a newer version of this server on GitHub than the one running?
+
+The server is rebuilt from GitHub in Dockge. The image records when it was built (BUILT_AT_FILE,
+written by the Dockerfile); GitHub says when the backend folder last changed. If GitHub is newer,
+an update is waiting. Nothing here changes anything: the web app just shows a banner.
+"""
+import os
+import time
+from datetime import datetime
+
+import requests
+
+BUILT_AT_FILE = os.environ.get("BUILT_AT_FILE", "/srv/built_at")
+REPO = os.environ.get("UPDATE_REPO", "ryane2812/plex-music-player")
+URL = f"https://api.github.com/repos/{REPO}/commits"
+_cache: dict = {"at": 0.0, "data": None}
+TTL = 600
+
+
+def built_at() -> int | None:
+    try:
+        return int(open(BUILT_AT_FILE).read().strip())
+    except Exception:
+        return None
+
+
+def _latest():
+    r = requests.get(URL, params={"path": "backend", "per_page": 1}, timeout=6,
+                     headers={"Accept": "application/vnd.github+json"})
+    r.raise_for_status()
+    c = r.json()[0]
+    when = datetime.fromisoformat(c["commit"]["committer"]["date"].replace("Z", "+00:00")).timestamp()
+    return {"sha": c["sha"][:7], "message": c["commit"]["message"].splitlines()[0], "time": int(when)}
+
+
+def compare(built: int | None, latest: dict | None) -> bool:
+    """True when GitHub has a backend change newer than this build. Unknown on either side means no."""
+    return bool(built and latest and latest["time"] > built + 60)
+
+
+def check(fetch=_latest, now=time.time):
+    """Cached for ten minutes so the web app can ask often without hitting GitHub."""
+    b = built_at()
+    if _cache["data"] is None or now() - _cache["at"] > TTL:
+        try:
+            _cache["data"] = fetch()
+        except Exception:
+            _cache["data"] = _cache["data"]  # keep the last answer if GitHub cannot be reached
+        _cache["at"] = now()
+    latest = _cache["data"]
+    return {"built_at": b, "available": compare(b, latest),
+            "latest": latest, "reachable": latest is not None}

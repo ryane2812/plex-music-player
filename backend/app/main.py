@@ -59,6 +59,13 @@ class Emojis(BaseModel):
     avoid: str
 
 
+@app.get("/update/check", dependencies=[Depends(auth)])
+def update_check():
+    """Tells the web app whether GitHub has a newer version than this running one (see updatecheck.py)."""
+    from . import updatecheck
+    return updatecheck.check()
+
+
 @app.get("/health")
 def health():
     return {"ok": True}
