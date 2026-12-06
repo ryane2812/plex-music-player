@@ -175,10 +175,10 @@ fun TvShell(
             // right panel: what's playing, with remote-friendly controls (keeps the whole height free for scrolling pages)
             val cur = player.current
             if (cur != null && dest != TvDest.NowPlaying) {
-                Column(Modifier.width(250.dp).fillMaxHeight().background(cs.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.width(250.dp).fillMaxHeight().background(cs.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Art(cur.thumb, 226.dp, 12.dp)
-                    Text(cur.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(cur.artist ?: "", fontSize = 14.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cur.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(cur.artist ?: "", fontSize = 14.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     val rk = player.ranks[cur.id]
                     val like = rk?.manual == "like"
                     val never = rk?.manual == "never"
