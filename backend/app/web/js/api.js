@@ -89,6 +89,7 @@ export const api = {
   // flags
   setFlag: (id, flag) => call('PUT', `/flags/${id}`, { flag }),
   clearFlag: (id) => call('DELETE', `/flags/${id}`),
+  flags: () => get('/flags'),
   flagsDetail: () => get('/flags/detail'),
   // library maintenance
   refreshLibrary: async () => { await post('/cache/clear'); clearCache(); },

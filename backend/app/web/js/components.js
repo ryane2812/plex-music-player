@@ -143,7 +143,7 @@ async function creditTo(kind, id, title) {
   try { await api.creditOverride(kind, id, a.id, 'add'); toast(`Now also shown under ${a.name}.`); } catch (e) { toast(e.message, 'error'); }
 }
 async function flag(t, f) {
-  try { await api.setFlag(t.id, f); toast('Flagged'); } catch (e) { toast(e.message, 'error'); }
+  try { await api.setFlag(t.id, f); flagged.set(String(t.id), f); paintFlags(); toast('Flagged'); } catch (e) { toast(e.message, 'error'); }
 }
 
 export function albumMenu(a, x, y, creditArtist = null, afterChange) {
@@ -184,14 +184,27 @@ export function shuffle(list) {
   return a;
 }
 
+// ---- 🔞 next to songs flagged "needs explicit version" ----
+const flagged = new Map();   // track id -> flag
+const flagMarks = new Set(); // the little spans on screen
+const flagSpan = (id) => { const el = h('span', { class: 'flagmark' }); el.dataset.id = id; flagMarks.add(el); paintFlag(el); return el; };
+function paintFlag(el) {
+  const f = flagged.get(String(el.dataset.id));
+  el.textContent = f === 'explicit' ? '🔞 ' : '';
+  el.title = f === 'explicit' ? 'Flagged: needs explicit version' : '';
+}
+function paintFlags() { for (const el of flagMarks) { if (!el.isConnected) flagMarks.delete(el); else paintFlag(el); } }
+async function loadFlags() { try { const r = await api.flags(); flagged.clear(); for (const x of r) flagged.set(String(x.track_id), x.flag); paintFlags(); } catch { /* flags are optional */ } }
+
 // ---- song table ----
 export function trackTable(tracks, { source = '', art = false, album = true, afterChange, creditArtist = null } = {}) {
   P.ensureRanks(tracks.slice(0, 300).map((t) => t.id));
+  loadFlags();
   const rows = tracks.map((t, i) => {
     const tr = h('tr', { class: 'clickable', onclick: (e) => { if (e.target.closest('a,button,input')) return; if (sel.active) { toggle('track', t.id, t.title); return; } P.playQueue(tracks, i, source); } },
       h('td', { class: 'num' }, t.number || i + 1),
       art ? h('td', null, artImg(t.thumb, 80, '')) : null,
-      h('td', null, h('div', { class: 'ellipsis' }, t.title), h('div', { class: 'muted small ellipsis' },
+      h('td', null, h('div', { class: 'ellipsis' }, flagSpan(t.id), t.title), h('div', { class: 'muted small ellipsis' },
         t.artist_id ? h('a', { href: `#/artist/${t.artist_id}`, onclick: (e) => e.stopPropagation() }, t.artist) : t.artist)),
       album ? h('td', { class: 'muted' + (t.album_id ? ' link' : ''), onclick: t.album_id ? (e) => { e.stopPropagation(); go(`#/album/${t.album_id}`); } : null },
         t.album_id ? h('a', { href: `#/album/${t.album_id}`, onclick: (e) => e.stopPropagation() }, t.album) : t.album) : null,
