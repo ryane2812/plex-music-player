@@ -7,7 +7,7 @@ import { updateNow } from '../updater.js';
 const TIERS = [['loved', 'Loved (you pressed Really like)'], ['liked', 'Liked'], ['neutral', 'Neutral'], ['skipped', 'Skipped a lot'], ['avoid', 'Avoid (Never again)']];
 
 export default async function () {
-  const root = h('div', { class: 'stack', style: { maxWidth: '720px' } }, h('h2', null, 'Settings'));
+  const root = h('div', { class: 'stack' }, h('h2', null, 'Settings'));
 
   // Appearance: one accent colour drives every button, icon and highlight
   const look = h('div', { class: 'card stack' }, h('b', null, 'Appearance'), h('p', { class: 'muted small' }, 'Pick the accent colour. Buttons, icons, the waveform and highlights all follow it. Saved in this browser.'));
@@ -42,6 +42,37 @@ export default async function () {
   });
   upBox.append(upMsg, h('div', { class: 'row' }, upBtn, upNow, h('button', { class: 'btn', onclick: () => location.reload() }, 'Reload this page')));
   root.append(upBox);
+
+  // YouTube Music: sign in once by pasting the headers of a request to music.youtube.com
+  const ytBox = h('div', { class: 'card stack' }, h('b', null, 'YouTube Music'), h('p', { class: 'muted' }, 'Checking…'));
+  const drawYt = async () => {
+    let s;
+    try { s = await api.ytmStatus(); } catch (e) { ytBox.replaceChildren(h('b', null, 'YouTube Music'), h('p', { class: 'err' }, e.message)); return; }
+    if (s.connected) {
+      const off = h('button', { class: 'btn' }, 'Disconnect');
+      off.onclick = guard(off, async () => { await api.ytmDisconnect(); drawYt(); });
+      ytBox.replaceChildren(h('b', null, 'YouTube Music'), h('p', { class: 'ok' }, 'Connected.'),
+        h('p', { class: 'muted small' }, `Downloads go to ${s.folder} as ${s.format.toUpperCase()}. ${s.archive_known} songs from your earlier downloads are known, so they are never fetched again.`),
+        h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/discover' }, 'Open Discover'), off));
+      return;
+    }
+    const box = h('textarea', { rows: 6, placeholder: 'Paste the request headers here', style: { width: '100%', fontFamily: 'monospace', fontSize: '12px' } });
+    const go = h('button', { class: 'btn primary' }, 'Connect');
+    const msg = h('p', { class: 'small' });
+    go.onclick = guard(go, async () => {
+      msg.textContent = ''; msg.className = 'small';
+      try { await api.ytmConnect(box.value); toast('Connected to YouTube Music.'); drawYt(); } catch (e) { msg.className = 'small err'; msg.textContent = e.message; }
+    });
+    ytBox.replaceChildren(h('b', null, 'YouTube Music'),
+      h('ol', { class: 'muted small', style: { margin: '0', paddingLeft: '18px' } },
+        h('li', null, 'Open music.youtube.com in your browser while signed in.'),
+        h('li', null, 'Press F12, open the Network tab, type "browse" in the filter, and click any song or the Home button so a "browse" request appears.'),
+        h('li', null, 'Right-click that request, Copy, then Copy as cURL (or copy its Request Headers). Paste it below.')),
+      box, h('div', { class: 'row' }, go), msg,
+      h('p', { class: 'muted small' }, 'The login is stored only on your server. It lasts until you sign out of Google or change your password.'));
+  };
+  drawYt();
+  root.append(ytBox);
 
   // Plex
   const plexBox = h('div', { class: 'card' }, h('b', null, 'Plex'), h('p', { class: 'muted' }, 'Checking…'));

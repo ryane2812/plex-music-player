@@ -50,6 +50,15 @@ async function allPages(path) {
 
 export const api = {
   status: () => get('/plex/status'),
+  ytmStatus: () => get('/ytm/status'),
+  ytmConnect: (headers) => post('/ytm/connect', { headers }),
+  ytmDisconnect: () => call('DELETE', '/ytm/connect'),
+  ytmDiscover: () => get('/ytm/discover'),
+  ytmNew: () => get('/ytm/new'),
+  ytmNewRefresh: () => post('/ytm/new/refresh'),
+  ytmDismiss: (browse_id) => post('/ytm/new/dismiss', { browse_id }),
+  ytmDownload: (item) => post('/ytm/download', item),
+  ytmJobs: () => get('/ytm/jobs'),
   forgotten: (months = 6, length = 50) => post('/forgotten', { months, length }),
   radio: (kind, id, length = 60, exclude = []) => post('/radio', { kind, id, length, exclude }),
   updateApply: () => post('/update/apply', {}),

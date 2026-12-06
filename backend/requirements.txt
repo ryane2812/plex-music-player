@@ -4,3 +4,6 @@ pydantic>=2.6
 plexapi>=4.15
 mutagen>=1.47
 tzdata
+ytmusicapi>=1.8
+yt-dlp[default]
+requests

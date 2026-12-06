@@ -1,5 +1,6 @@
 """Backend API for the Plex music player (first slice: events, feedback, ranking, emojis)."""
 import os
+import threading
 import time
 import re as _re
 from datetime import datetime, timezone
@@ -106,6 +107,120 @@ def forgotten_favorites(body: ForgottenIn):
     """Songs you loved or played a lot but have not played for `months` months."""
     from . import forgotten
     return _plex(lambda: forgotten.build(min(max(body.months, 1), 60), min(max(body.length, 10), 150)))
+
+
+# ---------- YouTube Music ----------
+
+def _library_keys():
+    from . import ytm
+    return plex.cached(("ytm-library",), lambda: ytm.library_keys(mix_job.all_tracks()), ttl=600)
+
+
+def _ytm_call(fn):
+    """YouTube answers with all kinds of errors; show them as a message instead of a crash."""
+    try:
+        return fn()
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"YouTube Music: {e}")
+
+
+class YtmConnect(BaseModel):
+    headers: str
+
+
+@app.get("/ytm/status", dependencies=[Depends(auth)])
+def ytm_status():
+    from . import ytm
+    return {**ytm.status(), "format": ytm.FORMAT, "folder": ytm.DOWNLOAD_DIR,
+            "archive_known": len(ytm.known_video_ids()), "new": ytm.NEW}
+
+
+@app.post("/ytm/connect", dependencies=[Depends(auth)])
+def ytm_connect(b: YtmConnect):
+    from . import ytm
+    try:
+        return ytm.connect(b.headers)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/ytm/connect", dependencies=[Depends(auth)])
+def ytm_disconnect():
+    from . import ytm
+    ytm.disconnect()
+    return {"connected": False}
+
+
+@app.get("/ytm/discover", dependencies=[Depends(auth)])
+def ytm_discover():
+    from . import ytm
+    return _ytm_call(lambda: {"shelves": ytm.discover(_library_keys())})
+
+
+@app.get("/ytm/new", dependencies=[Depends(auth)])
+def ytm_new():
+    from . import ytm
+    return {"items": ytm.new_releases(_library_keys()), "status": ytm.NEW}
+
+
+@app.post("/ytm/new/refresh", dependencies=[Depends(auth)])
+def ytm_new_refresh():
+    from . import ytm
+    if not ytm.connected():
+        raise HTTPException(400, "connect YouTube Music first")
+
+    def go():
+        tracks = mix_job.all_tracks()
+        names = {t["artist_id"]: t["artist"] for t in tracks if t.get("artist_id")}
+        ytm.refresh_new(ytm.top_artists(db.connect(), names), ytm.library_keys(tracks))
+    threading.Thread(target=go, daemon=True).start()
+    return {"started": True}
+
+
+class YtmDismiss(BaseModel):
+    browse_id: str
+
+
+@app.post("/ytm/new/dismiss", dependencies=[Depends(auth)])
+def ytm_new_dismiss(b: YtmDismiss):
+    from . import ytm
+    ytm.dismiss_new(b.browse_id)
+    return {"ok": True}
+
+
+class YtmDownload(BaseModel):
+    kind: str                       # song, album or playlist
+    title: str
+    artist: str = ""
+    album: str = ""
+    year: int | None = None
+    video_id: str | None = None
+    browse_id: str | None = None
+    playlist_id: str | None = None
+    thumb: str | None = None
+
+
+@app.post("/ytm/download", dependencies=[Depends(auth)])
+def ytm_download(b: YtmDownload):
+    """Queues a song, album or playlist. Anything you already have is skipped and reported."""
+    from . import ytm
+    if not ytm.connected():
+        raise HTTPException(400, "connect YouTube Music first")
+    ytm._on_idle = _rescan
+    tracks = _ytm_call(lambda: ytm.expand(b.kind, b.browse_id, b.playlist_id, b.model_dump()))
+    todo, skipped = ytm.plan(tracks, _library_keys())
+    if not todo:
+        return {"queued": 0, "skipped": [{"title": t["title"], "why": w} for t, w in skipped], "job": None}
+    job = ytm.enqueue(b.title, todo, skipped=len(skipped))
+    return {"queued": len(todo), "skipped": [{"title": t["title"], "why": w} for t, w in skipped], "job": job}
+
+
+@app.get("/ytm/jobs", dependencies=[Depends(auth)])
+def ytm_jobs():
+    from . import ytm
+    return list(reversed(ytm.JOBS))
 
 
 @app.get("/health")

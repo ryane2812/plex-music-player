@@ -1,6 +1,8 @@
 FROM python:3.12-slim
 WORKDIR /srv
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+# yt-dlp needs a JavaScript runtime to read YouTube pages; deno is a single file
+COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app

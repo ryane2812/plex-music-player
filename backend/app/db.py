@@ -147,6 +147,22 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ytm_artist (
+    name_norm TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    browse_id TEXT,
+    checked_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ytm_new (
+    browse_id TEXT PRIMARY KEY,
+    artist TEXT NOT NULL,
+    title TEXT NOT NULL,
+    year INTEGER,
+    kind TEXT NOT NULL,
+    thumb TEXT,
+    found_at TEXT NOT NULL,
+    dismissed INTEGER NOT NULL DEFAULT 0
+);
 """
 
 

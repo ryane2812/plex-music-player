@@ -1,0 +1,557 @@
+"""YouTube Music: sign in with pasted browser headers, a Discover feed, new releases from the artists you play,
+and downloads (yt-dlp) into a folder inside the music library.
+
+The pure helpers at the top are unit tested. Everything that talks to YouTube is imported lazily and wrapped,
+because it needs the real network and the signed-in cookies.
+"""
+import hashlib
+import json
+import os
+import random
+import re
+import shlex
+import threading
+import time
+from datetime import datetime, timezone
+
+from . import db
+
+MUSIC_ROOT = os.environ.get("MUSIC_ROOT", "/music")
+DOWNLOAD_DIR = os.environ.get("YTM_DOWNLOAD_DIR", os.path.join(MUSIC_ROOT, "Prex Downloads"))
+COOKIE_FILE = os.environ.get("YTM_COOKIE_FILE", "/data/ytm_cookies.txt")
+ORIGIN = "https://music.youtube.com"
+SETTING = "ytm_headers"
+FORMAT = os.environ.get("YTM_FORMAT", "m4a").lower()          # m4a (as downloaded) or mp3 (converted, like the old yt-dlp setup)
+ARCHIVE = os.environ.get("YTM_ARCHIVE", "/data/ytm_archive.txt")      # videos Prex has downloaded
+IMPORT_ARCHIVE = os.environ.get("YTM_IMPORT_ARCHIVE", "/data/import-archive.txt")  # an archive.txt from an older yt-dlp setup
+SLEEP_BETWEEN = (5, 15)   # seconds, as polite as the old setup
+CLEAN_RE = re.compile(r"\bclean\b", re.I)
+
+
+# ---------- pure helpers ----------
+
+def parse_headers(text: str) -> dict:
+    """Turn what you copy from the browser (request headers, or 'Copy as cURL') into a lowercase header dict."""
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("nothing pasted")
+    h = {}
+    if text.lower().startswith("curl"):
+        try:
+            parts = shlex.split(text.replace("\\\n", " "))
+        except ValueError:
+            parts = []
+        i = 0
+        while i < len(parts):
+            a = parts[i]
+            if a in ("-H", "--header") and i + 1 < len(parts):
+                k, _, v = parts[i + 1].partition(":")
+                h[k.strip().lower()] = v.strip()
+                i += 1
+            elif a in ("-b", "--cookie") and i + 1 < len(parts):
+                h["cookie"] = parts[i + 1].strip()
+                i += 1
+            i += 1
+    else:
+        lines = [ln.rstrip() for ln in text.splitlines() if ln.strip()]
+        if any(": " in ln or ln.endswith(":") for ln in lines if not ln.startswith(":")):
+            for ln in lines:
+                if ln.startswith(":"):          # HTTP/2 pseudo headers such as ":authority: music.youtube.com"
+                    continue
+                k, sep, v = ln.partition(":")
+                if sep:
+                    h[k.strip().lower()] = v.strip()
+        else:                                    # Chrome sometimes pastes name and value on alternate lines
+            for k, v in zip(lines[::2], lines[1::2]):
+                h[k.strip().lower().rstrip(":")] = v.strip()
+    h = {k: v for k, v in h.items() if k and not k.startswith(":")}
+    cookie = h.get("cookie", "")
+    if not cookie:
+        raise ValueError("no cookie header found. Copy the request headers of a request to music.youtube.com while signed in")
+    if "SAPISID" not in cookie:
+        raise ValueError("this cookie has no SAPISID, so it is not a signed-in YouTube Music request")
+    return h
+
+
+def cookie_value(cookie: str, name: str):
+    for part in cookie.split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == name:
+            return v
+    return None
+
+
+def build_auth(h: dict) -> dict:
+    """The headers ytmusicapi wants, including the SAPISIDHASH that proves the cookie is ours."""
+    sapisid = cookie_value(h["cookie"], "__Secure-3PAPISID") or cookie_value(h["cookie"], "SAPISID")
+    ts = str(int(time.time()))
+    digest = hashlib.sha1(f"{ts} {sapisid} {ORIGIN}".encode()).hexdigest()
+    return {
+        "accept": "*/*", "content-type": "application/json",
+        "user-agent": h.get("user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36"),
+        "cookie": h["cookie"], "x-goog-authuser": h.get("x-goog-authuser", "0"), "x-origin": ORIGIN,
+        "authorization": f"SAPISIDHASH {ts}_{digest}",
+    }
+
+
+def netscape_cookies(cookie: str) -> str:
+    """The cookie header as a Netscape cookies.txt, which is what yt-dlp reads."""
+    out = ["# Netscape HTTP Cookie File"]
+    exp = int(time.time()) + 365 * 24 * 3600
+    for part in cookie.split(";"):
+        k, sep, v = part.strip().partition("=")
+        if sep and k:
+            out.append(f".youtube.com\tTRUE\t/\tTRUE\t{exp}\t{k}\t{v}")
+    return "\n".join(out) + "\n"
+
+
+def norm(s) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
+
+
+def safe_name(s, fallback="Unknown") -> str:
+    s = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", s or "").strip(" .")
+    return s[:120] or fallback
+
+
+def best_thumb(thumbs) -> str | None:
+    if not thumbs:
+        return None
+    url = max(thumbs, key=lambda t: (t.get("width") or 0) * (t.get("height") or 0)).get("url")
+    if url and "googleusercontent" in url or url and "ggpht" in url:
+        url = re.sub(r"=w\d+-h\d+[^&]*$", "=w600-h600", url)
+    return url
+
+
+def artist_names(item) -> str:
+    a = item.get("artists") or item.get("artist")
+    if isinstance(a, list):
+        return ", ".join(x.get("name", "") for x in a if isinstance(x, dict) and x.get("name"))
+    if isinstance(a, dict):
+        return a.get("name", "")
+    return a or ""
+
+
+def normalize_item(c: dict):
+    """One card from the home feed as {kind, title, artist, ...}, or None for things we cannot get (artists, podcasts)."""
+    browse = c.get("browseId") or ""
+    if c.get("videoId"):
+        kind = "song"
+    elif browse.startswith("MPRE") or browse.startswith("OLAK"):
+        kind = "album"
+    elif c.get("playlistId"):
+        kind = "playlist"
+    else:
+        return None
+    album = c.get("album")
+    return {"kind": kind, "title": c.get("title") or "", "artist": artist_names(c) or c.get("description", "") or "",
+            "album": (album or {}).get("name") if isinstance(album, dict) else (album or ""),
+            "year": c.get("year"), "video_id": c.get("videoId"), "browse_id": browse or None, "playlist_id": c.get("playlistId"),
+            "thumb": best_thumb(c.get("thumbnails")), "explicit": bool(c.get("isExplicit"))}
+
+
+def normalize_home(shelves) -> list:
+    out = []
+    for sh in shelves or []:
+        items = [x for x in (normalize_item(c) for c in sh.get("contents") or [] if isinstance(c, dict)) if x]
+        if items:
+            out.append({"title": sh.get("title") or "", "items": items})
+    return out
+
+
+def is_recent(year, today=None) -> bool:
+    """Counts as new: released this year, or last year while it is still early in the year."""
+    if not year:
+        return False
+    today = today or datetime.now()
+    try:
+        y = int(year)
+    except (TypeError, ValueError):
+        return False
+    return y >= today.year or (today.month <= 3 and y == today.year - 1)
+
+
+def in_library(library, artist, title=None, album=None) -> bool:
+    """library: set of norm(artist)+'|'+norm(title) and norm(artist)+'||'+norm(album) keys."""
+    a = norm(artist.split(",")[0])
+    if title and f"{a}|{norm(title)}" in library:
+        return True
+    return bool(album and f"{a}||{norm(album)}" in library)
+
+
+def library_keys(tracks) -> set:
+    keys = set()
+    for t in tracks:
+        a = norm(t.get("artist"))
+        keys.add(f"{a}|{norm(t.get('title'))}")
+        if t.get("album"):
+            keys.add(f"{a}||{norm(t['album'])}")
+    return keys
+
+
+def target_path(artist, album, title, number, ext="m4a") -> str:
+    """Artist/Album/NN - Title.ext, the same layout the old yt-dlp setup used."""
+    folder = os.path.join(DOWNLOAD_DIR, safe_name(artist), safe_name(album, "Singles"))
+    prefix = f"{int(number):02d} - " if number else ""
+    return os.path.join(folder, f"{prefix}{safe_name(title)}.{ext}")
+
+
+def is_clean_edit(title) -> bool:
+    """The old setup skipped any title with the word 'clean' (you want the explicit versions)."""
+    return bool(CLEAN_RE.search(title or ""))
+
+
+def parse_archive(text) -> set:
+    """yt-dlp download-archive lines look like 'youtube dQw4w9WgXcQ'. Returns the video ids."""
+    ids = set()
+    for ln in (text or "").splitlines():
+        parts = ln.split()
+        if len(parts) == 2 and parts[0].lower() in ("youtube", "youtubemusic"):
+            ids.add(parts[1])
+    return ids
+
+
+_have_cache = {"at": 0, "ids": set()}
+
+
+def known_video_ids(force=False) -> set:
+    """Every video you already have: the old archive.txt, our own archive, and any .info.json files next to downloads."""
+    if not force and time.time() - _have_cache["at"] < 600:
+        return _have_cache["ids"]
+    ids = set()
+    for path in (IMPORT_ARCHIVE, ARCHIVE):
+        try:
+            with open(path, encoding="utf-8", errors="ignore") as f:
+                ids |= parse_archive(f.read())
+        except OSError:
+            pass
+    for root, _dirs, files in os.walk(DOWNLOAD_DIR):
+        for fn in files:
+            if fn.endswith(".info.json"):
+                try:
+                    with open(os.path.join(root, fn), encoding="utf-8") as f:
+                        vid = json.load(f).get("id")
+                    if vid:
+                        ids.add(vid)
+                except Exception:  # noqa: BLE001
+                    pass
+    _have_cache.update(at=time.time(), ids=ids)
+    return ids
+
+
+def remember(video_id):
+    try:
+        os.makedirs(os.path.dirname(ARCHIVE), exist_ok=True)
+        with open(ARCHIVE, "a") as f:
+            f.write(f"youtube {video_id}\n")
+    except OSError:
+        pass
+    _have_cache["ids"].add(video_id)
+
+
+# ---------- connection ----------
+
+def connected() -> bool:
+    return bool(db.get_setting(db.connect(), SETTING))
+
+
+def connect(text: str) -> dict:
+    h = parse_headers(text)
+    conn = db.connect()
+    db.set_setting(conn, SETTING, json.dumps(h))
+    os.makedirs(os.path.dirname(COOKIE_FILE), exist_ok=True)
+    with open(COOKIE_FILE, "w") as f:
+        f.write(netscape_cookies(h["cookie"]))
+    os.chmod(COOKIE_FILE, 0o600)
+    try:
+        return status(check=True)
+    except Exception as e:  # noqa: BLE001
+        disconnect()
+        raise ValueError(f"YouTube Music did not accept those headers: {e}")
+
+
+def disconnect():
+    conn = db.connect()
+    conn.execute("DELETE FROM settings WHERE key=?", (SETTING,))
+    conn.commit()
+    try:
+        os.remove(COOKIE_FILE)
+    except OSError:
+        pass
+
+
+def client():
+    from ytmusicapi import YTMusic
+    raw = db.get_setting(db.connect(), SETTING)
+    if not raw:
+        raise RuntimeError("not connected to YouTube Music")
+    return YTMusic(auth=json.dumps(build_auth(json.loads(raw))))
+
+
+def status(check=False) -> dict:
+    if not connected():
+        return {"connected": False}
+    out = {"connected": True}
+    if check:
+        yt = client()
+        yt.get_home(limit=1)   # raises when the cookie is not accepted
+        out["ok"] = True
+    return out
+
+
+# ---------- discover ----------
+
+def discover(library=frozenset()) -> list:
+    yt = client()
+    shelves = normalize_home(yt.get_home(limit=8))
+    for sh in shelves:
+        for it in sh["items"]:
+            it["in_library"] = in_library(library, it["artist"], it["title"] if it["kind"] == "song" else None,
+                                          it["title"] if it["kind"] == "album" else None)
+    return shelves
+
+
+# ---------- new releases from the artists you play ----------
+
+NEW = {"running": False, "done": 0, "total": 0, "error": "", "finished_at": None}
+
+
+def top_artists(conn, names, limit=40) -> list:
+    """names: artist_id -> name. The artists you played most in the last year."""
+    since = datetime.now(timezone.utc).timestamp() - 365 * 86400
+    counts = {}
+    for r in conn.execute("SELECT artist_id, started_at FROM plays WHERE artist_id IS NOT NULL AND end_reason != 'error'"):
+        try:
+            t = datetime.fromisoformat(str(r["started_at"]).replace("Z", "+00:00")).timestamp()
+        except Exception:  # noqa: BLE001
+            continue
+        if t >= since and r["artist_id"] in names:
+            counts[r["artist_id"]] = counts.get(r["artist_id"], 0) + 1
+    ranked = sorted(counts, key=lambda a: -counts[a])
+    return [names[a] for a in ranked[:limit]]
+
+
+def _browse_id(yt, conn, name):
+    key = norm(name)
+    row = conn.execute("SELECT browse_id, checked_at FROM ytm_artist WHERE name_norm=?", (key,)).fetchone()
+    if row and (row["browse_id"] or (time.time() - datetime.fromisoformat(row["checked_at"]).timestamp()) < 30 * 86400):
+        return row["browse_id"]
+    found = None
+    for r in yt.search(name, filter="artists", limit=3):
+        if norm(r.get("artist") or r.get("title")) == key and r.get("browseId"):
+            found = r["browseId"]
+            break
+    conn.execute("INSERT OR REPLACE INTO ytm_artist(name_norm, name, browse_id, checked_at) VALUES(?,?,?,?)",
+                 (key, name, found, datetime.now().isoformat(timespec="seconds")))
+    conn.commit()
+    return found
+
+
+def refresh_new(names, library):
+    """Looks through the artists you play for releases from this year that are not in your library."""
+    if NEW["running"]:
+        return
+    NEW.update(running=True, done=0, total=len(names), error="")
+    conn = db.connect()
+    try:
+        yt = client()
+        for name in names:
+            try:
+                bid = _browse_id(yt, conn, name)
+                if bid:
+                    page = yt.get_artist(bid)
+                    for kind, sect in (("album", "albums"), ("single", "singles")):
+                        for r in (page.get(sect) or {}).get("results") or []:
+                            if not r.get("browseId") or not is_recent(r.get("year")):
+                                continue
+                            if in_library(library, name, album=r.get("title")) or in_library(library, name, title=r.get("title")):
+                                continue
+                            conn.execute("INSERT OR IGNORE INTO ytm_new(browse_id, artist, title, year, kind, thumb, found_at) VALUES(?,?,?,?,?,?,?)",
+                                         (r["browseId"], name, r.get("title") or "", int(r.get("year") or 0), kind, best_thumb(r.get("thumbnails")),
+                                          datetime.now().isoformat(timespec="seconds")))
+                    conn.commit()
+            except Exception as e:  # noqa: BLE001  one bad artist must not stop the rest
+                NEW["error"] = f"{name}: {e}"
+            NEW["done"] += 1
+            time.sleep(0.4)   # gentle with YouTube
+        NEW["finished_at"] = datetime.now().isoformat(timespec="seconds")
+    except Exception as e:  # noqa: BLE001
+        NEW["error"] = str(e)
+    finally:
+        NEW["running"] = False
+
+
+def new_releases(library=frozenset()) -> list:
+    rows = db.connect().execute("SELECT * FROM ytm_new WHERE dismissed=0 ORDER BY year DESC, found_at DESC LIMIT 300").fetchall()
+    out = []
+    for r in rows:
+        if in_library(library, r["artist"], album=r["title"]) or in_library(library, r["artist"], title=r["title"]):
+            continue
+        out.append({"kind": "album", "title": r["title"], "artist": r["artist"], "year": r["year"], "browse_id": r["browse_id"],
+                    "thumb": r["thumb"], "type": r["kind"]})
+    return out
+
+
+def dismiss_new(browse_id):
+    conn = db.connect()
+    conn.execute("UPDATE ytm_new SET dismissed=1 WHERE browse_id=?", (browse_id,))
+    conn.commit()
+
+
+# ---------- downloads ----------
+
+JOBS = []          # newest last; each {id, title, state, done, total, error}
+_queue = []
+_lock = threading.Lock()
+_worker = None
+_on_idle = None    # called when the queue empties and something was downloaded (rescan Plex)
+
+
+def expand(kind, browse_id=None, playlist_id=None, item=None) -> list:
+    """The songs behind a card: [{video_id, title, artist, album, number, year, thumb}]."""
+    yt = client()
+    if kind == "song":
+        return [{"video_id": item["video_id"], "title": item["title"], "artist": item.get("artist", ""), "album": item.get("album") or "",
+                 "number": None, "year": item.get("year"), "thumb": item.get("thumb")}]
+    if kind == "album":
+        a = yt.get_album(browse_id)
+        art = artist_names(a) or (item or {}).get("artist", "")
+        thumb = best_thumb(a.get("thumbnails"))
+        return [{"video_id": t["videoId"], "title": t["title"], "artist": artist_names(t) or art, "album": a.get("title", ""),
+                 "number": t.get("trackNumber") or (i + 1), "year": a.get("year"), "album_artist": art, "thumb": thumb}
+                for i, t in enumerate(a.get("tracks") or []) if t.get("videoId") and t.get("isAvailable", True)]
+    if kind == "playlist":
+        p = yt.get_playlist(playlist_id or browse_id, limit=100)
+        return [{"video_id": t["videoId"], "title": t["title"], "artist": artist_names(t), "album": (t.get("album") or {}).get("name", "") if isinstance(t.get("album"), dict) else "",
+                 "number": None, "year": None, "thumb": best_thumb(t.get("thumbnails"))}
+                for t in p.get("tracks") or [] if t.get("videoId")]
+    raise ValueError(f"cannot download a {kind}")
+
+
+def plan(tracks, library=frozenset()):
+    """Splits tracks into those to download and those skipped, with a reason, so nothing is downloaded twice."""
+    have = known_video_ids()
+    todo, skipped = [], []
+    for t in tracks:
+        if t["video_id"] in have:
+            skipped.append((t, "already downloaded before"))
+        elif in_library(library, t["artist"], title=t["title"]):
+            skipped.append((t, "already in your library"))
+        elif is_clean_edit(t["title"]):
+            skipped.append((t, "clean edit"))
+        else:
+            todo.append(t)
+    return todo, skipped
+
+
+def enqueue(title, tracks, skipped=0) -> dict:
+    global _worker
+    job = {"id": int(time.time() * 1000), "title": title, "state": "queued", "done": 0, "total": len(tracks), "error": "", "files": 0, "skipped": skipped}
+    with _lock:
+        JOBS.append(job)
+        del JOBS[:-40]
+        _queue.append((job, tracks))
+        if _worker is None or not _worker.is_alive():
+            _worker = threading.Thread(target=_run, daemon=True)
+            _worker.start()
+    return job
+
+
+def _tag(path, t):
+    from mutagen.mp4 import MP4, MP4Cover
+    import requests
+    f = MP4(path)
+    f["\xa9nam"] = [t["title"]]
+    f["\xa9ART"] = [t["artist"]]
+    f["aART"] = [t.get("album_artist") or t["artist"]]
+    if t.get("album"):
+        f["\xa9alb"] = [t["album"]]
+    if t.get("number"):
+        f["trkn"] = [(int(t["number"]), 0)]
+    if t.get("year"):
+        f["\xa9day"] = [str(t["year"])]
+    if t.get("thumb"):
+        try:
+            r = requests.get(t["thumb"], timeout=15)
+            if r.ok:
+                fmt = MP4Cover.FORMAT_PNG if r.content[:4] == b"\x89PNG" else MP4Cover.FORMAT_JPEG
+                f["covr"] = [MP4Cover(r.content, imageformat=fmt)]
+        except Exception:  # noqa: BLE001  art is optional
+            pass
+    f.save()
+
+
+def _tag_mp3(path, t):
+    from mutagen.id3 import APIC, ID3, TALB, TDRC, TIT2, TPE1, TPE2, TRCK, ID3NoHeaderError
+    import requests
+    try:
+        f = ID3(path)
+    except ID3NoHeaderError:
+        f = ID3()
+    f.add(TIT2(encoding=3, text=t["title"]))
+    f.add(TPE1(encoding=3, text=t["artist"]))
+    f.add(TPE2(encoding=3, text=t.get("album_artist") or t["artist"]))
+    if t.get("album"):
+        f.add(TALB(encoding=3, text=t["album"]))
+    if t.get("number"):
+        f.add(TRCK(encoding=3, text=str(int(t["number"]))))
+    if t.get("year"):
+        f.add(TDRC(encoding=3, text=str(t["year"])))
+    if t.get("thumb"):
+        try:
+            r = requests.get(t["thumb"], timeout=15)
+            if r.ok:
+                f.add(APIC(encoding=3, mime="image/png" if r.content[:4] == b"\x89PNG" else "image/jpeg", type=3, desc="Cover", data=r.content))
+        except Exception:  # noqa: BLE001
+            pass
+    f.save(path)
+
+
+def _download_one(t) -> bool:
+    import yt_dlp
+    mp3 = FORMAT == "mp3"
+    ext = "mp3" if mp3 else "m4a"
+    base = target_path(t["album_artist"] if t.get("album_artist") else t["artist"], t["album"], t["title"], t.get("number"), ext)
+    if os.path.exists(base):
+        remember(t["video_id"])
+        return False
+    os.makedirs(os.path.dirname(base), exist_ok=True)
+    opts = {"format": "bestaudio/best" if mp3 else "bestaudio[ext=m4a]/bestaudio", "outtmpl": base[: -len(ext) - 1] + ".%(ext)s",
+            "quiet": True, "noprogress": True, "noplaylist": True, "retries": 3, "ratelimit": 2 * 1024 * 1024,
+            "cookiefile": COOKIE_FILE if os.path.exists(COOKIE_FILE) else None}
+    if mp3:
+        opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "0"}]
+    with yt_dlp.YoutubeDL({k: v for k, v in opts.items() if v is not None}) as y:
+        info = y.extract_info(f"{ORIGIN}/watch?v={t['video_id']}", download=True)
+    path = base[: -len(ext) - 1] + "." + ("mp3" if mp3 else (info.get("ext") or "m4a"))
+    if path.endswith(".mp3"):
+        _tag_mp3(path, t)
+    elif path.endswith(".m4a"):
+        _tag(path, t)
+    remember(t["video_id"])
+    return True
+
+
+def _run():
+    got = False
+    while True:
+        with _lock:
+            if not _queue:
+                break
+            job, tracks = _queue.pop(0)
+        job["state"] = "downloading"
+        for t in tracks:
+            try:
+                if _download_one(t):
+                    job["files"] += 1
+                    got = True
+                    time.sleep(random.uniform(*SLEEP_BETWEEN))   # be a good citizen, as the old setup was
+            except Exception as e:  # noqa: BLE001
+                job["error"] = f"{t['title']}: {str(e)[:160]}"
+            job["done"] += 1
+        job["state"] = "done" if not job["error"] or job["files"] else "error"
+    if got and _on_idle:
+        try:
+            _on_idle()
+        except Exception:  # noqa: BLE001
+            pass
