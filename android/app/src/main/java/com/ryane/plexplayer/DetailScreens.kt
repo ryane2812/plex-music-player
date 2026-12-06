@@ -27,6 +27,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** Starts endless songs that sound like an album or artist. */
+@Composable
+fun RadioPill(kind: String, id: String, modifier: Modifier = Modifier) {
+    val player = LocalPlayer.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var note by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    Column(modifier) {
+        PillChip(if (note == "…") "Starting…" else "Radio", false, Modifier.fillMaxWidth(), icon = Ic.Music) {
+            note = "…"
+            scope.launch { note = runCatching { player.startRadio(kind, id) }.fold({ "" }, { "Radio failed: ${it.message}" }) }
+        }
+        if (note.isNotEmpty() && note != "…") Text(note, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+    }
+}
+
 /** Album or playlist page: header, Play / Shuffle, and the track list with ranking emoji. */
 @Composable
 fun TrackListScreen(
@@ -40,6 +55,7 @@ fun TrackListScreen(
     reloadKey: Any = Unit,
     extraHeader: (@Composable () -> Unit)? = null,
     emoji: String = "",
+    radio: Pair<String, String>? = null,
 ) {
     val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
@@ -63,6 +79,7 @@ fun TrackListScreen(
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillChip("▶\uFE0E  Play", true, Modifier.weight(1f)) { player.playQueue(tracks, 0, from) }
                         PillChip("Shuffle", false, Modifier.weight(1f)) { player.playQueue(tracks.shuffled(), 0, from) }
+                        if (radio != null) RadioPill(radio.first, radio.second, Modifier.weight(1f))
                     }
                 }
                 itemsIndexed(tracks, key = { i, t -> "$i-${t.id}" }) { i, t ->
@@ -83,7 +100,7 @@ fun AlbumScreen(album: Album, onBack: () -> Unit) {
         title = album.title,
         subtitle = listOfNotNull(album.artist, album.year?.toString()).joinToString(" · "),
         thumb = album.thumb, from = album.title, showNumbers = true,
-        load = { api.albumTracks(album.id) }, onBack = onBack,
+        load = { api.albumTracks(album.id) }, onBack = onBack, radio = "album" to album.id,
     )
 }
 
@@ -111,6 +128,9 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
             val features = cr?.features ?: emptyList()
             LaunchedEffect(albums) { player.loadGroupRanks("album", albums.map { it.id }) }
             LazyColumn {
+                item(key = "artist-radio") {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { RadioPill("artist", artist.id, Modifier.fillMaxWidth()) }
+                }
                 items(albums, key = { "a" + it.id }) { a ->
                     Row(
                         Modifier.fillMaxWidth().height(72.dp).tapOrHold({ onAlbum(a) }) { menu(MenuTarget.AlbumT(a)) }.padding(horizontal = 16.dp),

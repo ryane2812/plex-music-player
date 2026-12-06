@@ -181,8 +181,8 @@ fun TvShell(
                     TvDest.NowPlaying -> TvNowPlaying { go(TvDest.Queue) }
                     TvDest.Queue -> TvQueue()
                     TvDest.Settings -> SettingsScreen(prefs, light, accent, onLight, onAccent, onApi, null, {}, {}, {}, {})
-                    is TvDest.ArtistD -> TvGrid({ it.artistAlbums(d.a.id) }, "artist:${d.a.id}", d.a.name) { a -> TvTile(a.thumb, a.title, a.year?.toString()) { go(TvDest.AlbumD(a)) } }
-                    is TvDest.AlbumD -> TvTrackList(d.a.title, d.a.artist, d.a.thumb, true, { it.albumTracks(d.a.id) }, "album:${d.a.id}", play)
+                    is TvDest.ArtistD -> TvGrid({ it.artistAlbums(d.a.id) }, "artist:${d.a.id}", d.a.name, "artist" to d.a.id) { a -> TvTile(a.thumb, a.title, a.year?.toString()) { go(TvDest.AlbumD(a)) } }
+                    is TvDest.AlbumD -> TvTrackList(d.a.title, d.a.artist, d.a.thumb, true, { it.albumTracks(d.a.id) }, "album:${d.a.id}", play, "album" to d.a.id)
                     is TvDest.PlaylistD -> TvTrackList(d.p.title, "${d.p.count} songs", d.p.thumb, false, { it.playlistTracks(d.p.id) }, "playlist:${d.p.id}", play)
                 }
             }
@@ -218,10 +218,11 @@ fun TvShell(
 }
 
 @Composable
-fun <T> TvGrid(load: suspend (Api) -> List<T>, key: Any, title: String? = null, tile: @Composable (T) -> Unit) {
+fun <T> TvGrid(load: suspend (Api) -> List<T>, key: Any, title: String? = null, radio: Pair<String, String>? = null, tile: @Composable (T) -> Unit) {
     val api = LocalApi.current
     Column {
         if (title != null) Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
+        if (radio != null) TvRadioButton(radio.first, radio.second, Modifier.padding(bottom = 12.dp))
         Loaded({ load(api) }, key) { list ->
             LazyVerticalGrid(GridCells.Adaptive(190.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
                 items(list.size) { i -> tile(list[i]) }
@@ -230,8 +231,23 @@ fun <T> TvGrid(load: suspend (Api) -> List<T>, key: Any, title: String? = null, 
     }
 }
 
+/** Endless songs that sound like this album or artist. */
 @Composable
-fun TvTrackList(title: String, sub: String?, thumb: String?, numbered: Boolean, load: suspend (Api) -> List<Track>, key: Any, play: (List<Track>, Int, String) -> Unit) {
+fun TvRadioButton(kind: String, id: String, modifier: Modifier = Modifier) {
+    val player = LocalPlayer.current
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf("") }
+    Column(modifier) {
+        TvButton(if (note == "…") "Starting…" else "Radio", icon = Ic.Music) {
+            note = "…"
+            scope.launch { note = runCatching { player.startRadio(kind, id) }.fold({ "" }, { "Radio failed: ${it.message}" }) }
+        }
+        if (note.isNotEmpty() && note != "…") Text(note, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+fun TvTrackList(title: String, sub: String?, thumb: String?, numbered: Boolean, load: suspend (Api) -> List<Track>, key: Any, play: (List<Track>, Int, String) -> Unit, radio: Pair<String, String>? = null) {
     val api = LocalApi.current
     Loaded({ load(api) }, key) { tracks ->
         Row(Modifier.fillMaxSize()) {
@@ -243,6 +259,7 @@ fun TvTrackList(title: String, sub: String?, thumb: String?, numbered: Boolean, 
                 TvButton("Play", big = true, selected = true, icon = Ic.Play) { play(tracks, 0, title) }
                 Spacer(Modifier.height(12.dp))
                 TvButton("Shuffle") { play(tracks.shuffled(), 0, title) }
+                if (radio != null) { Spacer(Modifier.height(12.dp)); TvRadioButton(radio.first, radio.second) }
             }
             LazyColumn(Modifier.weight(1f)) {
                 itemsIndexed(tracks) { i, t -> TvTrackRow(t, if (numbered) (t.number ?: (i + 1)) else null) { play(tracks, i, title) } }

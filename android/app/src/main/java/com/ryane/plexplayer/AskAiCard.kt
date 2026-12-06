@@ -3,6 +3,8 @@ package com.ryane.plexplayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
@@ -60,7 +62,12 @@ fun AskAiCard(onReady: () -> Unit = {}, onPlay: (List<Track>, String) -> Unit) {
     }
 
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Ask the AI what to play", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Ask the AI what to play", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            // once there is a result (or a message), a ✕ clears it away
+            if (!busy && (last != null || msg.isNotEmpty()))
+                androidx.compose.foundation.layout.Box(Modifier.size(36.dp).clickable { last = null; msg = ""; status = null }, contentAlignment = Alignment.Center) { PrexIcon(Ic.Close, 26.dp) }
+        }
         PrexTextField(
             prompt, { prompt = it }, modifier = Modifier.fillMaxWidth(), minLines = 2,
             placeholder = "mostly Logic and Eminem, plus songs like those",
