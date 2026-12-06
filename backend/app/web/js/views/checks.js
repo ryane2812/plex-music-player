@@ -6,8 +6,14 @@ export default async function () {
     h('p', { class: 'muted' }, 'Reads your library and decodes every file to find problems. It never changes or moves anything.'));
   const box = h('div', { class: 'stack' });
   root.append(box);
+  box.append(h('p', { class: 'muted' }, 'Checking the scan status…'));
   let alive = true;
-  const draw = async () => {
+  const draw = async () => { try { await drawNow(); } catch (e) {
+    // never leave the page empty: say what went wrong and still offer the button
+    box.replaceChildren(h('p', { class: 'err' }, 'Could not show the scan status: ' + (e.message || e)),
+      h('button', { class: 'btn primary', onclick: async () => { try { await api.checkStart(); } catch (x) { /* shown on retry */ } draw(); } }, 'Start scan'));
+  } };
+  const drawNow = async () => {
     if (!alive || !root.isConnected) { alive = false; return; }
     let s;
     try { s = await api.checkStatus(); } catch (e) { box.replaceChildren(h('p', { class: 'err' }, e.message)); setTimeout(draw, 4000); return; }
