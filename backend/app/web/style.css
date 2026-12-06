@@ -172,3 +172,7 @@ h1.row { gap: 8px; }
 .updatebar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 12px;
   background: var(--surface2); border: 1px solid var(--accent); border-radius: 12px; padding: 8px 14px; max-width: min(900px, 94vw); box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 .updatebar[hidden] { display: none; }
+
+.foldhead { all: unset; display: block; cursor: pointer; margin: 14px 12px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.foldhead:hover { color: var(--text); }
+.foldhead .chev { display: inline-block; width: 12px; }

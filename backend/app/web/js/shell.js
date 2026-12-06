@@ -55,6 +55,22 @@ function watchForUpdates(shell) {
   setInterval(check, 10 * 60 * 1000);
 }
 
+/** A heading that folds its links away. It remembers whether you left it open, and opens itself when you are inside it. */
+function foldGroup(title, key, links) {
+  let closed = false;
+  try { closed = localStorage.getItem(key) === '1'; } catch (e) {}
+  const body = h('div', null, ...links);
+  const arrow = h('span', { class: 'chev' }, '▾');
+  const head = h('button', { class: 'label foldhead', title: 'Show or hide' }, arrow, ' ' + title);
+  const paint = () => { body.style.display = closed ? 'none' : ''; arrow.textContent = closed ? '▸' : '▾'; };
+  head.onclick = () => { closed = !closed; try { localStorage.setItem(key, closed ? '1' : '0'); } catch (e) {} paint(); };
+  // being on one of its pages opens it
+  const inside = () => { if (closed && links.some((a) => a.dataset.href === (location.hash || '').split('?')[0])) { closed = false; paint(); } };
+  addEventListener('hashchange', inside);
+  paint();
+  return h('div', null, head, body);
+}
+
 function buildSidebar() {
   const search = h('input', { type: 'search', placeholder: 'Search', id: 'q' });
   search.addEventListener('input', debounce(() => { const q = search.value.trim(); if (q.length >= 2) go('#/search/' + encodeURIComponent(q)); }, 350));
@@ -64,9 +80,9 @@ function buildSidebar() {
     h('h1', { class: 'row' }, icon('music', 28), 'Prex'), search,
     h('div', { class: 'nav' },
       link('#/home', 'Home'), link('#/library/artists', 'Library'), link('#/mix', 'Daily Mix'), link('#/aiplaylist', 'AI playlist'),
-      h('div', { class: 'label' }, 'Cleanup'),
-      link('#/cleanup', 'Overview', 'sub'), link('#/cleanup/artists', 'Messy artists', 'sub'), link('#/checks', 'Checks', 'sub'),
-      link('#/flags', 'Flagged songs', 'sub'), link('#/rename', 'Rename files', 'sub'), link('#/trash', 'Trash', 'sub'), link('#/leftovers', 'Leftover folders', 'sub'), link('#/changes', 'Changes and undo', 'sub'),
+      foldGroup('Cleanup', 'pmp_fold_cleanup', [
+        link('#/cleanup', 'Overview', 'sub'), link('#/cleanup/artists', 'Messy artists', 'sub'), link('#/checks', 'Checks', 'sub'),
+        link('#/flags', 'Flagged songs', 'sub'), link('#/rename', 'Rename files', 'sub'), link('#/trash', 'Trash', 'sub'), link('#/leftovers', 'Leftover folders', 'sub'), link('#/changes', 'Changes and undo', 'sub')]),
       h('div', { class: 'label' }, ' '),
       link('#/settings', 'Settings')),
   );
