@@ -21,12 +21,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Outlives the card, so a mix still starts playing if you scroll or navigate away while it builds. */
+private val aiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
 /** Ask the AI what to play, e.g. "mostly Logic and Eminem plus similar". Plays it; saving to Plex is optional. */
 @Composable
-fun AskAiCard(onPlay: (List<Track>, String) -> Unit) {
+fun AskAiCard(onReady: () -> Unit = {}, onPlay: (List<Track>, String) -> Unit) {
     val api = LocalApi.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -46,7 +52,7 @@ fun AskAiCard(onPlay: (List<Track>, String) -> Unit) {
                 busy = false
                 if (s.error != null) { msg = s.error; return }
                 val r = s.result
-                if (r != null) { last = r; msg = "Ready: ${r.tracks.size} songs" + if (r.saved) ", saved to Plex." else "."; onPlay(r.tracks, r.title) }
+                if (r != null) { last = r; msg = "Ready: ${r.tracks.size} songs" + if (r.saved) ", saved to Plex." else "."; onPlay(r.tracks, r.title); onReady() }
                 return
             }
             delay(1500)
@@ -66,7 +72,7 @@ fun AskAiCard(onPlay: (List<Track>, String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PillChip(if (busy) "Working…" else "Play", true, Modifier.weight(1f), enabled = !busy && prompt.trim().length >= 3) {
                 busy = true; msg = ""; last = null
-                scope.launch {
+                aiScope.launch {
                     val ok = runCatching { api.aiStart(prompt.trim(), 40, 50, save) }
                     if (ok.isFailure) { msg = "Could not start: ${ok.exceptionOrNull()?.message}"; busy = false } else poll()
                 }

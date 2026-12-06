@@ -237,7 +237,7 @@ fun TvHome(play: (List<Track>, Int, String) -> Unit, onAlbum: (Album) -> Unit, o
             }
             if (msg.isNotEmpty()) Text(msg, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp))
         }
-        item { AskAiCard { tracks, title -> if (tracks.isNotEmpty()) play(tracks, 0, title) } }
+        item { AskAiCard(onReady = onNowPlaying) { tracks, title -> if (tracks.isNotEmpty()) play(tracks, 0, title) } }
         if (player.recent.isNotEmpty()) {
             item { Text("Recently played", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp)) }
             item { LazyRow { items(player.recent.size) { i -> val t = player.recent[i]; TvTile(t.thumb, t.title, t.artist) { play(player.recent, i, "Recently played") } } } }
