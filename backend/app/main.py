@@ -789,6 +789,7 @@ def files_delete(b: DeleteBody):
                 conn.execute(
                     "INSERT INTO trashed_files(track_id, title, original_path, trash_path, deleted_at) VALUES(?,?,?,?,?)",
                     (tid, t.title, path, dest, now()))
+                conn.execute("DELETE FROM flags WHERE track_id=?", (tid,))  # a deleted song needs no flag
                 conn.commit()
                 moved += 1
             except Exception as e:
@@ -979,13 +980,19 @@ def flags_detail():
     rows = db.connect().execute("SELECT track_id, flag, updated_at FROM flags ORDER BY updated_at DESC LIMIT 300").fetchall()
 
     def go():
+        conn = db.connect()
         out = []
         for r in rows:
             tid = r["track_id"]
             try:
                 d = plex.cached(("flagtrack", tid), lambda tid=tid: plex.track_dict(plex.server().fetchItem(int(tid))), ttl=300)
-            except Exception:
-                d = {"id": tid, "title": "(not in Plex any more)", "artist": None, "album": None, "duration_s": 0.0}
+            except Exception as e:  # noqa: BLE001
+                if type(e).__name__ == "NotFound":
+                    # the file was deleted or replaced, so its flag has nothing left to point at: drop it
+                    conn.execute("DELETE FROM flags WHERE track_id=?", (tid,))
+                    conn.commit()
+                    continue
+                d = {"id": tid, "title": "(could not read from Plex)", "artist": None, "album": None, "duration_s": 0.0}
             out.append({**d, "detail": r["flag"], "updated_at": r["updated_at"]})
         return out
     return _plex(go)
