@@ -261,7 +261,7 @@ private val FLAG_LABELS = mapOf("explicit" to "Needs explicit version", "removal
 
 /** Every song you marked from the long-press menu: needs explicit version, remove, broken file or needs attention. */
 @Composable
-fun FlagsScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
+fun FlagsScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onAlbum: (CheckItem) -> Unit = {}) {
     val api = LocalApi.current
     val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
@@ -303,6 +303,7 @@ fun FlagsScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PillChip("Listen", false, Modifier.weight(1f)) { player.playQueue(listOf(it.toTrack()), 0, "Flagged") }
                         PillChip("Edit tags", false, Modifier.weight(1f)) { onEditTags(it.toTrack()) }
+                        if (it.album_id != null) PillChip("Go to album", false, Modifier.weight(1f)) { onAlbum(it) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PillChip("Clear flag", false, Modifier.weight(1f)) { scope.launch { runCatching { api.clearFlag(it.id) }; tick++ } }

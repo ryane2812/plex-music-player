@@ -145,7 +145,7 @@ fun Root(prefs: Prefs) {
                         Dest.MixD -> MixScreen { stack = stack.dropLast(1) }
                         is Dest.BulkD -> BulkScreen(d.kind, d.id, d.name) { stack = stack.dropLast(1) }
                         is Dest.RenameD -> RenameScreen(d.scope, d.id, d.name) { stack = stack.dropLast(1) }
-                        Dest.FlagsD -> FlagsScreen({ stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) })
+                        Dest.FlagsD -> FlagsScreen({ stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) }, { c -> if (c.album_id != null) push(Dest.AlbumD(Album(c.album_id, c.album ?: "", c.artist, c.artist_id, null, c.thumb))) })
                         Dest.ChecksD -> ChecksScreen({ stack = stack.dropLast(1) }, { push(Dest.CheckListD(it)) })
                         is Dest.CheckListD -> CheckListScreen(d.kind, { stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) })
                         Dest.Cleanup -> CleanupScreen({ stack = stack.dropLast(1) }, { push(Dest.FixD(it)) })
