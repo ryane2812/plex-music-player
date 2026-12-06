@@ -6,14 +6,16 @@ export default async function () {
     h('p', { class: 'muted' }, 'Reads your library and decodes every file to find problems. It never changes or moves anything.'));
   const box = h('div', { class: 'stack' });
   root.append(box);
-  let alive = true, seen = null;
+  let alive = true, seen = null, attached = false;
+  // the page is not on screen yet while this function runs, so only stop once it was shown and then left
+  const gone = () => { if (root.isConnected) attached = true; return attached && !root.isConnected; };
   let prog = null;      // the scan's progress: answers at once
   let results = null;   // counts of duplicates etc.: slower, so they fill in when ready
   let resultsNote = 'Counting the results…';
   const n = (x) => Number(x || 0).toLocaleString();
 
   const paint = () => {
-    if (!alive || !root.isConnected) { alive = false; return; }
+    if (!alive || gone()) { alive = false; return; }
     const s = prog;
     if (!s) { box.replaceChildren(h('p', { class: 'muted' }, 'Checking the scan status…')); return; }
     const frac = s.total ? Math.min(1, s.done / s.total) : 0;
@@ -60,7 +62,7 @@ export default async function () {
 
   let wasRunning = null;
   const refresh = async () => {
-    if (!alive || !root.isConnected) { alive = false; return; }
+    if (!alive || gone()) { alive = false; return; }
     try { prog = await api.checkProgress(); } catch (e) { prog = prog || { running: false, error: 'Could not reach the server: ' + (e.message || e), done: 0, total: 0, phase: '' }; }
     if (!prog.running && (wasRunning !== false || !results)) loadResults();
     wasRunning = prog.running;
