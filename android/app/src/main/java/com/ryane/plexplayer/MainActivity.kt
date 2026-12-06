@@ -83,11 +83,12 @@ fun Root(prefs: Prefs) {
     var libTab by remember { mutableIntStateOf(0) }
     var stack by remember { mutableStateOf(listOf<Dest>(if (prefs.baseUrl.isBlank()) Dest.Settings else Dest.Home)) }
 
-    val player = remember { PlayerHub.holder(ctx) }
     val isTv = remember {
         (ctx.getSystemService(android.content.Context.UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType ==
             android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
     }
+    Relay.on = isTv
+    val player = remember { PlayerHub.holder(ctx) }
 
     val loader = remember(api) {
         val client = api.client.newBuilder().addInterceptor { chain ->

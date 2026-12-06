@@ -299,7 +299,9 @@ class Api(val base: String, val key: String) {
     fun artUrl(thumb: String?, size: Int = 300): String? =
         if (thumb.isNullOrBlank()) null else url("/art?path=${enc(thumb)}&size=$size")
 
-    fun streamUrl(trackId: String) = url("/stream/$trackId?key=${enc(key)}")
+    /** /stream redirects to Plex's own address (a Tailscale one here), which the TV cannot reach.
+     *  /play relays the song through Prex instead, so the TV only needs to reach Prex. */
+    fun streamUrl(trackId: String) = url((if (Relay.on) "/play/" else "/stream/") + "$trackId?key=${enc(key)}")
 }
 
 @Serializable
@@ -561,3 +563,6 @@ data class AiStatus(
     val stage: String = "",
     val elapsed_s: Int = 0,
 )
+
+/** True on the TV: play songs through the Prex server instead of straight from Plex. */
+object Relay { @Volatile var on = false }
