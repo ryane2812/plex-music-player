@@ -237,6 +237,8 @@ class Api(val base: String, val key: String) {
     suspend fun aiStatus(): AiStatus = json.decodeFromString(call("GET", "/playlists/ai/status"))
     suspend fun aiCancel() { call("POST", "/playlists/ai/cancel") }
     suspend fun aiSave() { call("POST", "/playlists/ai/save") }
+    suspend fun forgotten(months: Int = 6, length: Int = 50): RadioResp =
+        json.decodeFromString(call("POST", "/forgotten", json.encodeToString(ForgottenBody.serializer(), ForgottenBody(months, length))))
     suspend fun radio(kind: String, id: String, length: Int = 60, exclude: List<String> = emptyList()): RadioResp =
         json.decodeFromString(call("POST", "/radio", json.encodeToString(RadioBody.serializer(), RadioBody(kind, id, length, exclude))))
     suspend fun mixLatest(): MixResp = json.decodeFromString(call("GET", "/mix/latest"))
@@ -571,6 +573,10 @@ object Relay { @Volatile var on = false }
 
 @Serializable
 data class RadioBody(val kind: String, val id: String, val length: Int = 60, val exclude: List<String> = emptyList())
+
+@Serializable
+@Serializable
+data class ForgottenBody(val months: Int = 6, val length: Int = 50)
 
 @Serializable
 data class RadioResp(val title: String = "", val tracks: List<Track> = emptyList())

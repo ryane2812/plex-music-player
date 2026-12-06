@@ -156,6 +156,7 @@ fun HomeScreen(
             ) {
                 if (mixResp?.generating != true) scope.launch { runCatching { api.mixGenerate() }; reloadTick++ }
             }
+            ForgottenPill(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) { tracks, title -> player.playQueue(tracks, 0, title) }
             AskAiCard { tracks, title -> if (tracks.isNotEmpty()) player.playQueue(tracks, 0, title) }
         }
         if (recent.isNotEmpty()) {
@@ -197,4 +198,25 @@ fun styleName(s: String) = when (s) {
     "familiar" -> "Mostly familiar"
     "exploratory" -> "Exploratory"
     else -> "Balanced"
+}
+
+
+/** Songs you loved or played a lot but have not played in months. */
+@Composable
+fun ForgottenPill(modifier: Modifier = Modifier, onPlay: (List<Track>, String) -> Unit) {
+    val api = LocalApi.current
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf("") }
+    Column(modifier) {
+        PillChip(if (note == "…") "Finding songs…" else "Forgotten favorites", false, Modifier.fillMaxWidth(), icon = Ic.Heart) {
+            note = "…"
+            scope.launch {
+                note = runCatching { api.forgotten() }.fold(
+                    { if (it.tracks.isEmpty()) "No forgotten favorites yet. It needs songs you played a lot or liked, not played for 6 months." else { onPlay(it.tracks, it.title); "" } },
+                    { "Failed: ${it.message}" },
+                )
+            }
+        }
+        if (note.isNotEmpty() && note != "…") Text(note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

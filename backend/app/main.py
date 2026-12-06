@@ -96,6 +96,18 @@ def radio_start(body: RadioIn):
         raise HTTPException(502, str(e))
 
 
+class ForgottenIn(BaseModel):
+    months: int = 6
+    length: int = 50
+
+
+@app.post("/forgotten", dependencies=[Depends(auth)])
+def forgotten_favorites(body: ForgottenIn):
+    """Songs you loved or played a lot but have not played for `months` months."""
+    from . import forgotten
+    return _plex(lambda: forgotten.build(min(max(body.months, 1), 60), min(max(body.length, 10), 150)))
+
+
 @app.get("/health")
 def health():
     return {"ok": True}

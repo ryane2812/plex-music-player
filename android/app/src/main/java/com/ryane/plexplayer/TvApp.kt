@@ -293,6 +293,13 @@ fun TvHome(play: (List<Track>, Int, String) -> Unit, onAlbum: (Album) -> Unit, o
                             .onFailure { msg = "Could not reach the server: ${it.message}" }
                     }
                 }
+                TvButton("Forgotten favorites", big = true, icon = Ic.Heart) {
+                    scope.launch {
+                        runCatching { api.forgotten() }
+                            .onSuccess { if (it.tracks.isEmpty()) msg = "No forgotten favorites yet." else play(it.tracks, 0, it.title) }
+                            .onFailure { msg = "Could not reach the server: ${it.message}" }
+                    }
+                }
                 if (player.current != null) TvButton("Now playing", big = true) { onNowPlaying() }
             }
             if (msg.isNotEmpty()) Text(msg, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp))

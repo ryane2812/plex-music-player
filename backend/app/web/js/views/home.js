@@ -10,7 +10,9 @@ export default async function () {
   root.append(h('h2', null, 'Home'));
   const mixBox = h('div', { class: 'grid' });
   const shuf = (tile({ art: h('div', { class: 'ph', style: { display: 'grid', placeItems: 'center' } }, icon('shuffle', 72)), title: 'Shuffle library', sub: 'A random mix of everything', onPlay: async () => { try { P.playQueue(await api.randomTracks(), 0, 'Shuffle library'); } catch (e) { toast(e.message, 'error'); } } })); const recentBox = h('div'); const playedBox = h('div');
-  const top = h('div', { class: 'grid' }, shuf, mixBox);
+  const forgot = tile({ art: h('div', { class: 'ph', style: { display: 'grid', placeItems: 'center' } }, icon('heart', 72)), title: 'Forgotten favorites', sub: 'Songs you loved but have not played in 6+ months',
+    onPlay: async () => { try { toast('Finding songs…'); const r = await api.forgotten(); if (!r.tracks.length) { toast('No forgotten favorites yet. It needs songs you played a lot or liked, and not played for 6 months.'); return; } P.playQueue(r.tracks, 0, r.title); } catch (e) { toast(e.message, 'error'); } } });
+  const top = h('div', { class: 'grid' }, shuf, mixBox, forgot);
   const aiBox = h('div');
   root.append(top, aiBox, playedBox, recentBox);
   aiPanel(true).then((p) => aiBox.append(p)).catch(() => {});
