@@ -20,26 +20,33 @@ export default async function ({ params: [kind] }) {
 
   if (kind === 'duplicates') {
     for (const g of data) {
-      const maxDur = Math.max(...g.items.map((i) => i.duration_s));
       let keepId = (g.items.find((i) => i.keep) || g.items[0]).id;
-      const card = h('div', { class: 'card stack' }, h('b', null, `${g.items[0].artist || ''} — ${g.items[0].title}`));
+      const ref = g.items.find((i) => i.keep) || g.items[0];
+      const card = h('div', { class: 'card dupgroup' });
+      const trashBtn = h('button', { class: 'btn small primary' }, 'Trash the others');
+      trashBtn.onclick = guard(trashBtn, async () => { if (await trash(g.items.filter((i) => i.id !== keepId).map((i) => i.id))) card.remove(); });
+      const both = h('button', { class: 'btn small' }, 'Keep both');
+      both.onclick = guard(both, async () => { await api.checkIgnore('duplicate', g.key); card.remove(); });
+      card.append(h('div', { class: 'row duphead' }, h('b', { class: 'grow ellipsis' }, `${ref.artist || ''} — ${ref.title}`), trashBtn, both));
       const boxes = [];
-      const paint = () => boxes.forEach(({ id, box, btn }) => { box.style.background = id === keepId ? 'rgba(61,214,196,.12)' : 'var(--bg)'; btn.textContent = id === keepId ? 'Keeping' : 'Keep this'; btn.classList.toggle('sel', id === keepId); });
+      const paint = () => boxes.forEach(({ id, box, btn }) => { box.classList.toggle('keep', id === keepId); btn.textContent = id === keepId ? 'Keeping' : 'Keep this'; btn.classList.toggle('sel', id === keepId); });
+      // every copy reads Artist - Album - Song; whatever differs from the suggested copy is marked, so it is easy to see what is the same
+      const part = (v, r) => h('span', { class: (v || '') !== (r || '') ? 'differs' : '' }, v || '(none)');
       for (const it of g.items) {
-        const canvas = h('canvas', { class: 'dupwave', style: { width: (it.duration_s / maxDur * 100) + '%' } });
-        const keepItem = g.items.find((x) => x.id === keepId);
+        const canvas = h('canvas', { class: 'dupwave' });
         const btn = h('button', { class: 'btn small', onclick: () => { keepId = it.id; paint(); } }, 'Keep this');
-        const box = h('div', { class: 'pair stack' },
-          h('div', { class: 'row' }, h('b', { style: { fontSize: '18px' } }, fmtTime(it.duration_s)),
-            keepItem && it.id !== keepItem.id && Math.abs(it.duration_s - keepItem.duration_s) >= 0.5 ? h('span', { class: 'err small' }, `${it.duration_s > keepItem.duration_s ? '+' : '−'}${Math.abs(it.duration_s - keepItem.duration_s).toFixed(1)}s vs the suggested copy`) : null),
+        const diff = Math.abs(it.duration_s - ref.duration_s) >= 0.5 ? `${it.duration_s > ref.duration_s ? '+' : '−'}${Math.abs(it.duration_s - ref.duration_s).toFixed(1)}s` : '';
+        const box = h('div', { class: 'duprow' },
           canvas,
-          h('div', { class: 'small' }, [it.album, (it.codec || '').toUpperCase(), it.bitrate ? `${it.bitrate} kbps` : '', fmtMB(it.size), `${it.plays} plays`].filter(Boolean).join(' · ')),
-          it.keep ? h('div', { class: 'small ok' }, 'Suggested to keep (best quality, tags, plays)') : null,
-          h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(it)], 0, 'Check') }, 'Listen'), btn));
+          h('div', { class: 'grow dupinfo' },
+            h('div', { class: 'ellipsis' }, part(it.artist, ref.artist), ' - ', part(it.album, ref.album), ' - ', part(it.title, ref.title)),
+            h('div', { class: 'small muted' }, [fmtTime(it.duration_s), (it.codec || '').toUpperCase(), it.bitrate ? `${it.bitrate} kbps` : '', fmtMB(it.size), `${it.plays} plays`].filter(Boolean).join(' · '),
+              diff ? h('span', { class: 'err' }, `  ${diff} vs suggested`) : null, it.keep ? h('span', { class: 'ok' }, '  Suggested to keep') : null)),
+          h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(it)], 0, 'Check') }, 'Listen'), btn);
         boxes.push({ id: it.id, box, btn });
         card.append(box);
-        api.audioPeaks(it.id, 0, 0, 160).then((p) => {
-          const w = canvas.clientWidth || 400, hh = 48, dpr = devicePixelRatio || 1;
+        api.audioPeaks(it.id, 0, 0, 80).then((p) => {
+          const w = canvas.clientWidth || 160, hh = canvas.clientHeight || 28, dpr = devicePixelRatio || 1;
           canvas.width = w * dpr; canvas.height = hh * dpr;
           const c = canvas.getContext('2d'); c.scale(dpr, dpr); c.fillStyle = '#3dd6c4';
           const bw = w / p.points.length;
@@ -47,11 +54,6 @@ export default async function ({ params: [kind] }) {
         }).catch(() => {});
       }
       paint();
-      const trashBtn = h('button', { class: 'btn primary' }, 'Trash the others');
-      trashBtn.onclick = guard(trashBtn, async () => { if (await trash(g.items.filter((i) => i.id !== keepId).map((i) => i.id))) card.remove(); });
-      const both = h('button', { class: 'btn' }, 'Keep both');
-      both.onclick = guard(both, async () => { await api.checkIgnore('duplicate', g.key); card.remove(); });
-      card.append(h('div', { class: 'row' }, trashBtn, both));
       list.append(card);
     }
   } else {

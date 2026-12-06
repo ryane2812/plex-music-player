@@ -205,3 +205,12 @@ h1.row { gap: 8px; }
 .fullplayer .fp-main .row { gap: 14px; }
 .fullplayer .fp-main .row .btn { gap: 8px; padding: 6px 20px 6px 8px; }
 .fullplayer .fp-main .row .btn .pi { margin: 0; }
+
+/* duplicates: compact, one line per copy */
+.dupgroup { padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
+.duphead { gap: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.duprow { display: flex; align-items: center; gap: 12px; padding: 4px 8px; border-radius: 8px; background: var(--bg); }
+.duprow.keep { background: rgba(61,214,196,.12); }
+.duprow .dupwave { width: 160px; height: 28px; flex: none; }
+.dupinfo { min-width: 0; }
+.dupinfo .differs { color: #ffb36b; font-weight: 600; }
