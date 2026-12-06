@@ -232,6 +232,7 @@ P.on('error', async () => {
   const t = P.current();
   if (!t) return;
   let why = '';
+  if (P.state.startProblem) { why = ` (${P.state.startProblem})`; P.state.startProblem = ''; toast(`Could not play "${t.title}"${why}`, 'error'); return; }
   try {
     const r = await fetch(streamUrl(t.id), { headers: { Range: 'bytes=0-0' } });
     if (!r.ok) why = ' (' + ((await r.json().catch(() => ({}))).detail || r.status) + ')';

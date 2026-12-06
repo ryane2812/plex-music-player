@@ -47,6 +47,21 @@ function finishItemInner(reason) {
   listened = 0;
 }
 
+// If a song does not start within a few seconds, find out why instead of sitting there silently.
+let startTimer = null;
+function watchStart(id) {
+  clearTimeout(startTimer);
+  startTimer = setTimeout(async () => {
+    if (state.playing || current()?.id !== id) return;
+    try {
+      const r = await fetch(streamUrl(id), { headers: { Range: 'bytes=0-0' } });
+      if (!r.ok) state.startProblem = (await r.json().catch(() => ({}))).detail || `the server answered ${r.status}`;
+      else state.startProblem = 'the file is there but the player is not starting it (slow Plex?)';
+    } catch (e) { state.startProblem = 'cannot reach the server'; }
+    emit('error');
+  }, 7000);
+}
+
 function loadCurrent(autoplay) {
   const t = current();
   if (!t) return;
@@ -56,7 +71,10 @@ function loadCurrent(autoplay) {
   retried = false;
   audio.src = streamUrl(t.id);
   loadedId = t.id;
-  if (autoplay) audio.play().catch(() => {});
+  if (autoplay) {
+    audio.play().catch((e) => { if (e && e.name !== 'AbortError') { state.startProblem = `the browser would not start it (${e.name})`; emit('error'); } });
+    watchStart(t.id);
+  }
   const recent = [t, ...state.recent.filter((x) => x.id !== t.id)].slice(0, 20);
   state.recent = recent;
   ensureRanks([t.id]);
