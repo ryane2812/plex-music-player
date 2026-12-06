@@ -92,6 +92,7 @@ export default async function ({ params: [kind] }) {
             h('div', { class: 'small muted' }, [fmtTime(it.duration_s), (it.codec || '').toUpperCase(), it.bitrate ? `${it.bitrate} kbps` : '', fmtMB(it.size), `${it.plays} plays`].filter(Boolean).join(' · '),
               diff ? h('span', { class: 'err' }, `  ${diff} vs suggested`) : null, it.keep ? h('span', { class: 'ok' }, '  Suggested to keep') : null)),
           h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(it)], 0, 'Check', { noLog: true }) }, 'Listen'), btn);
+        box.dataset.id = it.id;
         boxes.push({ id: it.id, box, btn });
         card.append(box);
         api.audioPeaks(it.id, 0, 0, 80).then((p) => {
@@ -106,6 +107,15 @@ export default async function ({ params: [kind] }) {
       list.append(card);
     }
     }
+    // the copy that is playing stands out, and the list follows it as you skip
+    const marks = () => {
+      const id = P.current()?.id;
+      for (const el of list.querySelectorAll('.duprow')) el.classList.toggle('nowplaying', el.dataset.id === String(id));
+      return list.querySelector('.duprow.nowplaying');
+    };
+    const onTrack = () => { if (!root.isConnected) { P.off('track', onTrack); return; } const el = marks(); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+    P.on('track', onTrack);
+    marks();
   } else {
     let filter = 'All';
     const chips = h('div', { class: 'chips' });

@@ -214,3 +214,6 @@ h1.row { gap: 8px; }
 .duprow .dupwave { width: 160px; height: 28px; flex: none; }
 .dupinfo { min-width: 0; }
 .dupinfo .differs { color: #ffb36b; font-weight: 600; }
+
+.duprow.nowplaying { outline: 2px solid var(--accent); }
+.duprow.nowplaying .dupinfo > div:first-child::before { content: '▶ '; color: var(--accent); }
