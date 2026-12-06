@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { iconLabel } from '../icons.js';
+import { icon, iconLabel } from '../icons.js';
 import { h, toast } from '../ui.js';
 import { trackTable, collage, shuffle } from '../components.js';
 import * as P from '../player.js';
@@ -21,15 +21,22 @@ export async function aiPanel(compact = false) {
   const stop = h('button', { class: 'btn', style: { display: 'none' } }, 'Cancel');
   stop.onclick = async () => { try { await api.aiPlaylistCancel(); } catch (e) { toast(e.message, 'error'); } };
 
+  const keyOf = (r) => `${r.title}|${r.tracks.length}|${r.tracks[0]?.id}`;
+  const dismissedKey = () => { try { return localStorage.getItem('pmp_ai_closed') || ''; } catch (e) { return ''; } };
+  const close = (r) => {
+    try { localStorage.setItem('pmp_ai_closed', keyOf(r)); } catch (e) {}
+    body.replaceChildren(); doneBox.style.display = 'none';
+  };
   const show = (r) => {
     const tracks = r.tracks;
+    const x = h('button', { class: 'icon ic', title: 'Close this playlist', style: { marginLeft: 'auto', alignSelf: 'flex-start' }, onclick: () => close(r) }, icon('close', 30));
     body.replaceChildren(h('div', { class: 'hero' }, collage(tracks.map((t) => t.thumb)),
       h('div', null, h('div', { style: { fontWeight: 600 } }, r.title),
         h('div', { class: 'muted small' }, `${tracks.length} songs · ${r.saved ? 'saved to Plex' : 'not saved'} · looked at ${r.artists_considered} artists, used ${r.artists_chosen} · ${r.matched.length ? 'focus: ' + r.matched.join(', ') : 'no artist in your request matched the library'}`),
         h('div', { class: 'row', style: { marginTop: '14px' } },
           h('button', { class: 'btn primary', onclick: () => P.playQueue(tracks, 0, r.title) }, iconLabel('play', 'Play')),
           h('button', { class: 'btn', onclick: () => P.playQueue(shuffle(tracks), 0, r.title) }, 'Shuffle'),
-          r.saved ? null : h('button', { class: 'btn', onclick: async (e) => { try { await api.aiPlaylistSave(); e.target.replaceWith('Saved to Plex'); } catch (x) { toast(x.message, 'error'); } } }, 'Save to Plex')))),
+          r.saved ? null : h('button', { class: 'btn', onclick: async (e) => { try { await api.aiPlaylistSave(); e.target.replaceWith('Saved to Plex'); } catch (x) { toast(x.message, 'error'); } } }, 'Save to Plex'))), x),
       trackTable(tracks, { source: r.title, art: true }));
   };
 
@@ -72,7 +79,7 @@ export async function aiPanel(compact = false) {
       h('span', { class: 'muted small', style: { marginLeft: '12px' } }, 'Closer to what I like'), variety, h('span', { class: 'muted small' }, 'More variety'),
       h('label', { class: 'row small' }, saveBox, 'Save to Plex'), go, stop), barBox, status, doneBox, body);
   const cur = await api.aiPlaylistStatus().catch(() => null);
-  if (cur?.running) { go.disabled = true; poll(); } else if (cur?.result) show(cur.result);
+  if (cur?.running) { go.disabled = true; poll(); } else if (cur?.result && keyOf(cur.result) !== dismissedKey()) show(cur.result);
   return root;
 }
 
