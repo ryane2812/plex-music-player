@@ -5,6 +5,7 @@ import * as P from './player.js';
 import { sel, onSelect, clearAll, done } from './selection.js';
 import { go, artImg, trackMenu } from './components.js';
 import { icon, setIcon } from './icons.js';
+import { updateNow } from './updater.js';
 
 export function buildShell() {
   const main = h('div', { class: 'main', id: 'main' });
@@ -41,9 +42,13 @@ function watchForUpdates(shell) {
       if (first === null) first = r.built_at;
       let text = '';
       if (r.built_at && first && r.built_at !== first) text = 'Prex was updated. Reload to use the new version.';
-      else if (r.available && r.latest) text = `Update available: ${r.latest.message} (${r.latest.sha}). In Dockge, press Redeploy on the Prex stack, then Reload.`;
+      else if (r.available && r.latest) text = `Update available: ${r.latest.message} (${r.latest.sha}).` + (r.can_apply ? '' : ' In Dockge, press Redeploy on the Prex stack, then Reload.');
       if (!text) { bar.hidden = true; return; }
-      if (text !== dismissed) show(text, h('button', { class: 'btn primary small', onclick: () => location.reload() }, 'Reload'));
+      if (text !== dismissed) {
+        const now = h('button', { class: 'btn primary small' }, r.can_apply && r.available ? 'Update now' : 'Reload');
+        now.onclick = () => { if (r.can_apply && r.available) updateNow((x) => show(x)); else location.reload(); };
+        show(text, now);
+      }
     } catch (e) { /* offline or not signed in: say nothing */ }
   };
   check();

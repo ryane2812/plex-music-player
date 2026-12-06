@@ -2,6 +2,7 @@ import { api, clearKey } from '../api.js';
 import { h, toast, guard, when } from '../ui.js';
 import { SWATCHES, getAccent, setAccent, resetAccent } from '../theme.js';
 import { icon } from '../icons.js';
+import { updateNow } from '../updater.js';
 
 const TIERS = [['loved', 'Loved (you pressed Really like)'], ['liked', 'Liked'], ['neutral', 'Neutral'], ['skipped', 'Skipped a lot'], ['avoid', 'Avoid (Never again)']];
 
@@ -30,14 +31,16 @@ export default async function () {
   const upBox = h('div', { class: 'card stack' }, h('b', null, 'Updates'));
   const upMsg = h('p', { class: 'muted' }, 'Press the button to see if GitHub has a newer version than the one running.');
   const upBtn = h('button', { class: 'btn primary' }, 'Check for updates');
+  const upNow = h('button', { class: 'btn primary', style: { display: 'none' } }, 'Update now');
+  upNow.onclick = guard(upNow, () => updateNow((t) => { upMsg.textContent = t; }));
   upBtn.onclick = guard(upBtn, async () => {
     const r = await api.updateCheck(true);
     const built = r.built_at ? new Date(r.built_at * 1000).toLocaleString() : 'unknown';
     if (!r.reachable) upMsg.textContent = `This server was built ${built}. It could not reach GitHub to compare.`;
-    else if (r.available) upMsg.textContent = `Update available: ${r.latest.message} (${r.latest.sha}). In Dockge press Redeploy on the Prex stack, then reload this page. Running build: ${built}.`;
+    else if (r.available) { upMsg.textContent = `Update available: ${r.latest.message} (${r.latest.sha}). Running build: ${built}. ` + (r.can_apply ? 'Press Update now.' : 'Press Redeploy in Dockge, then reload.'); upNow.style.display = r.can_apply ? '' : 'none'; }
     else upMsg.textContent = `Up to date. Running build: ${built}.`;
   });
-  upBox.append(upMsg, h('div', { class: 'row' }, upBtn, h('button', { class: 'btn', onclick: () => location.reload() }, 'Reload this page')));
+  upBox.append(upMsg, h('div', { class: 'row' }, upBtn, upNow, h('button', { class: 'btn', onclick: () => location.reload() }, 'Reload this page')));
   root.append(upBox);
 
   // Plex

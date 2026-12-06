@@ -5,7 +5,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 # when this image was built, so the web app can tell if GitHub has something newer
-RUN date -u +%s > /srv/built_at
+ARG BUILT_AT=
+RUN if [ -n "$BUILT_AT" ]; then date -u -d "$BUILT_AT" +%s > /srv/built_at; else date -u +%s > /srv/built_at; fi
 ENV DB_PATH=/data/player.db
 VOLUME /data
 EXPOSE 8080

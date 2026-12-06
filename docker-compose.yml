@@ -2,11 +2,12 @@
 # stack's .env box in Dockge. Never commit real values to this repo.
 services:
   backend:
-    # Builds straight from GitHub, so Dockge needs no copy of the code.
-    # If the repo is private, add GITHUB_TOKEN (a read-only token for this repo) to Dockge's .env box.
-    build: https://${GITHUB_TOKEN:+${GITHUB_TOKEN}@}github.com/ryane2812/plex-music-player.git#main:backend
+    # GitHub builds this image on every change (see .github/workflows/backend-image.yml).
+    # Watchtower below pulls the new one and restarts this container, so you never redeploy by hand.
+    image: ghcr.io/ryane2812/plex-music-player:latest
     container_name: plex-music-player
-    pull_policy: build   # rebuild from GitHub on every deploy so updates are picked up
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
     ports: ["8020:8080"]
     environment:
       API_KEY: ${API_KEY}
@@ -16,8 +17,24 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
       TZ: ${TZ:-America/Chicago}
+      # lets the web app's Update now button ask Watchtower to update at once
+      WATCHTOWER_URL: http://watchtower:8080
+      WATCHTOWER_TOKEN: ${WATCHTOWER_TOKEN}
     volumes:
       - /mnt/user/appdata/plex-music-player:/data
       # Read-write, only for the library cleanup (fixing tags). Set MUSIC_HOST_PATH in the .env box.
       - ${MUSIC_HOST_PATH:?set MUSIC_HOST_PATH in the .env box}:/music
+    restart: unless-stopped
+
+  # Keeps the server up to date. It only touches containers labelled watchtower.enable=true (just Prex).
+  # It checks every 5 minutes, and the web app's "Update now" button makes it check immediately.
+  watchtower:
+    image: nickfedor/watchtower:latest
+    container_name: prex-watchtower
+    command: --label-enable --interval 300 --cleanup --http-api-update --http-api-periodic-polls
+    environment:
+      WATCHTOWER_HTTP_API_TOKEN: ${WATCHTOWER_TOKEN}
+      TZ: ${TZ:-America/Chicago}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped

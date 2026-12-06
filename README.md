@@ -16,5 +16,17 @@ an Ollama Daily Mix, and automatic song/album/artist ranking shown as emoji.
 2. In the stack's `.env` box, copy the names from `.env.example` and fill in your real values.
 3. Deploy.
 
+### Updates happen by themselves
+
+GitHub builds a new server image on every change. The `watchtower` service in the stack checks every
+5 minutes, pulls it and restarts the server. The web app's **Settings > Updates > Update now** button
+makes it check immediately. One-time setup:
+
+- Put a long random `WATCHTOWER_TOKEN` in the stack's `.env` box (see `.env.example`).
+- After the first image is built (Actions tab), open the package on GitHub (your profile > Packages >
+  `plex-music-player` > Package settings) and set visibility to **Public**, so the server can pull it without a login.
+- Watchtower needs `/var/run/docker.sock`, which gives it control of Docker on the server. It is limited
+  to containers labelled `com.centurylinklabs.watchtower.enable=true`, which is only Prex.
+
 The repo is public and holds no secrets. The Plex token, API key and addresses live only in
 Dockge's `.env` on your server. Reach the backend over Tailscale only.

@@ -68,6 +68,17 @@ def update_check(fresh: bool = False):
     return updatecheck.check()
 
 
+@app.post("/update/apply", dependencies=[Depends(auth)])
+def update_apply():
+    """Ask Watchtower to update this server now (it pulls the newest image and restarts the container)."""
+    from . import updatecheck
+    import threading as _t
+    if not updatecheck.apply_enabled():
+        raise HTTPException(400, "Watchtower is not set up. Add the watchtower service and WATCHTOWER_TOKEN from docker-compose.yml.")
+    _t.Thread(target=updatecheck.apply, daemon=True).start()
+    return {"started": True}
+
+
 @app.get("/health")
 def health():
     return {"ok": True}

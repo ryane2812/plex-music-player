@@ -49,4 +49,21 @@ def check(fetch=_latest, now=time.time):
         _cache["at"] = now()
     latest = _cache["data"]
     return {"built_at": b, "available": compare(b, latest),
-            "latest": latest, "reachable": latest is not None}
+            "latest": latest, "reachable": latest is not None, "can_apply": apply_enabled()}
+
+
+def apply_enabled() -> bool:
+    return bool(os.environ.get("WATCHTOWER_URL") and os.environ.get("WATCHTOWER_TOKEN"))
+
+
+def apply() -> bool:
+    """Ask Watchtower to look for a new image now. It restarts this server if there is one, so the reply may never
+    arrive: that is fine, the web app just waits for the server to come back."""
+    if not apply_enabled():
+        return False
+    try:
+        requests.post(os.environ["WATCHTOWER_URL"].rstrip("/") + "/v1/update", timeout=5,
+                      headers={"Authorization": "Bearer " + os.environ["WATCHTOWER_TOKEN"]})
+    except Exception:
+        pass
+    return True

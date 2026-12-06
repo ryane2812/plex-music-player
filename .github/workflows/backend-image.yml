@@ -1,0 +1,33 @@
+name: Build server image
+
+# Every change to the server publishes a fresh image to GitHub's container registry.
+# Watchtower (in docker-compose.yml) notices it and restarts the server by itself.
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/backend-image.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: ghcr.io/ryane2812/plex-music-player:latest
+          build-args: BUILT_AT=${{ github.event.head_commit.timestamp || '' }}
+          labels: org.opencontainers.image.source=https://github.com/ryane2812/plex-music-player
