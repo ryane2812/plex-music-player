@@ -227,6 +227,12 @@ try {
 } catch { /* ignore */ }
 
 // ---- keyboard ----
+// Enter must never press a player button (play, skip...): after a click the button keeps focus, and Enter would press it again.
+addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.closest?.('.playerbar, .fullplayer, .queue') && e.target.closest('button')) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+// let go of a player button right after clicking it, so Enter or Space cannot press it a second time
+addEventListener('click', (e) => { const b = e.target.closest?.('.playerbar button, .fullplayer button, .queue button'); if (b) b.blur(); }, true);
 addEventListener('keydown', (e) => {
   const tag = (e.target.tagName || '').toLowerCase();
   if (['input', 'textarea', 'select'].includes(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
