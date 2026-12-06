@@ -91,8 +91,18 @@ function buildSidebar() {
         link('#/flags', 'Flagged songs', 'sub'), link('#/rename', 'Rename files', 'sub'), link('#/trash', 'Trash', 'sub'), link('#/leftovers', 'Leftover folders', 'sub'), link('#/changes', 'Changes and undo', 'sub')]),
       h('div', { class: 'label' }, ' '),
       link('#/settings', 'Settings')),
+    verLabel,
   );
 }
+
+// the running version, bottom of the sidebar: "Prex build 72 · ab12cd3"
+const verLabel = h('div', { class: 'verlabel muted small' }, '');
+api.updateCheck().then((u) => {
+  const v = u.version;
+  if (!v) return;
+  verLabel.textContent = `Prex build ${v.build}${v.sha ? ' · ' + v.sha : ''}`;
+  verLabel.title = u.built_at ? 'Built ' + new Date(u.built_at * 1000).toLocaleString() : '';
+}).catch(() => {});
 
 export function highlightNav() {
   const cur = location.hash || '#/home';

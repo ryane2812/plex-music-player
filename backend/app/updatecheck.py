@@ -17,6 +17,18 @@ _cache: dict = {"at": 0.0, "data": None}
 TTL = 600
 
 
+VERSION_FILE = os.environ.get("VERSION_FILE", "/srv/version")
+
+
+def version() -> dict:
+    """This server's build number and commit, written into the image when it is built."""
+    try:
+        n, sha = open(VERSION_FILE).read().strip().split("|", 1)
+        return {"build": n or "dev", "sha": sha[:7]}
+    except Exception:
+        return {"build": "dev", "sha": ""}
+
+
 def built_at() -> int | None:
     try:
         return int(open(BUILT_AT_FILE).read().strip())
@@ -48,7 +60,7 @@ def check(fetch=_latest, now=time.time):
             _cache["data"] = _cache["data"]  # keep the last answer if GitHub cannot be reached
         _cache["at"] = now()
     latest = _cache["data"]
-    return {"built_at": b, "available": compare(b, latest),
+    return {"version": version(), "built_at": b, "available": compare(b, latest),
             "latest": latest, "reachable": latest is not None, "can_apply": apply_enabled()}
 
 

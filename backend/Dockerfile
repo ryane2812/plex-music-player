@@ -6,7 +6,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 # when this image was built, so the web app can tell if GitHub has something newer
 ARG BUILT_AT=
+ARG BUILD_NUMBER=
+ARG GIT_SHA=
 RUN if [ -n "$BUILT_AT" ]; then date -u -d "$BUILT_AT" +%s > /srv/built_at; else date -u +%s > /srv/built_at; fi
+RUN echo "${BUILD_NUMBER:-dev}|${GIT_SHA:-}" > /srv/version
 ENV DB_PATH=/data/player.db
 VOLUME /data
 EXPOSE 8080
