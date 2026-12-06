@@ -34,12 +34,15 @@ import androidx.compose.ui.unit.sp
 fun PrexTextField(
     value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
     label: String? = null, placeholder: String? = null, singleLine: Boolean = false, minLines: Int = 1,
+    imeAction: ImeAction = ImeAction.Done, onAction: (() -> Unit)? = null,
 ) {
     if (!Relay.on) {
         OutlinedTextField(
             value, onChange, modifier = modifier,
             label = label?.let { { Text(it) } }, placeholder = placeholder?.let { { Text(it, fontSize = 13.sp) } },
             singleLine = singleLine, minLines = minLines,
+            keyboardOptions = KeyboardOptions(imeAction = imeAction),
+            keyboardActions = KeyboardActions(onAny = { onAction?.invoke() }),
         )
         return
     }
@@ -64,8 +67,8 @@ fun PrexTextField(
             modifier = modifier.focusRequester(fr).onFocusChanged { if (it.isFocused) hadFocus = true else if (hadFocus) editing = false },
             label = label?.let { { Text(it) } }, placeholder = placeholder?.let { { Text(it, fontSize = 13.sp) } },
             singleLine = singleLine, minLines = minLines,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { editing = false }),
+            keyboardOptions = KeyboardOptions(imeAction = imeAction),
+            keyboardActions = KeyboardActions(onAny = { editing = false; onAction?.invoke() }),
         )
     }
 }

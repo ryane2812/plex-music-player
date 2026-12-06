@@ -36,17 +36,22 @@ fun SearchScreen(
     var q by remember { mutableStateOf("") }
     var res by remember { mutableStateOf(SearchResult()) }
     var err by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(q) {
-        if (q.trim().length < 2) { res = SearchResult(); return@LaunchedEffect }
-        delay(350)
-        runCatching { api.search(q.trim()) }
+    var submitted by remember { mutableStateOf("") }
+    // On the phone it searches as you type and at once on Enter. On the TV it searches when you press Enter (the search key).
+    val live = if (Relay.on) "" else q
+    LaunchedEffect(live, submitted) {
+        val term = if (submitted.isNotEmpty() && submitted == q.trim()) submitted else live
+        if (term.trim().length < 2) { if (!Relay.on || q.isBlank()) res = SearchResult(); return@LaunchedEffect }
+        if (term != submitted) delay(350)
+        runCatching { api.search(term.trim()) }
             .onSuccess { res = it; err = null; player.loadRanks(it.tracks.map { t -> t.id }) }
             .onFailure { err = it.message }
     }
     Column(Modifier.fillMaxWidth()) {
         TopBar("Search")
         PrexTextField(
-            q, { q = it }, singleLine = true,
+            q, { q = it; if (it.trim() != submitted) submitted = "" }, singleLine = true,
+            imeAction = androidx.compose.ui.text.input.ImeAction.Search, onAction = { submitted = q.trim() },
             placeholder = "Artists, albums, songs",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
