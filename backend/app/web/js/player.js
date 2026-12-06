@@ -9,7 +9,7 @@ export const off = (ev, fn) => bus.removeEventListener(ev, fn);
 const emit = (ev) => bus.dispatchEvent(new Event(ev));
 
 export const state = {
-  queue: [], index: -1, source: '', radio: null, playing: false, ranks: new Map(), recent: [],
+  queue: [], index: -1, source: '', noLog: false, radio: null, playing: false, ranks: new Map(), recent: [],
 };
 export const current = () => state.queue[state.index] || null;
 export const getAudio = () => audio;
@@ -36,6 +36,7 @@ function finishItemInner(reason) {
   const t = current();
   if (!t) return;
   flushListened();
+  if (state.noLog) { listened = 0; return; }
   if (listened >= 1) {
     api.logPlay({
       client_id: uuid(), track_id: t.id, album_id: t.album_id || null, artist_id: t.artist_id || null,
@@ -65,9 +66,10 @@ function loadCurrent(autoplay) {
   extendRadio();
 }
 
-export function playQueue(tracks, start = 0, source = '') {
+export function playQueue(tracks, start = 0, source = '', opts = {}) {
   if (!tracks.length) return;
   finishItem('skipped');
+  state.noLog = !!opts.noLog;   // listening-only queues (checking duplicates) must not count as likes or skips
   state.queue = tracks.slice();
   state.index = Math.min(Math.max(start, 0), tracks.length - 1);
   state.source = source;

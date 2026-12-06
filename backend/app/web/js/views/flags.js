@@ -16,7 +16,7 @@ export default async function () {
     list.replaceChildren(...(shown.length ? shown.map((i) => {
       const card = h('div', { class: 'card row' }, artImg(i.thumb, 80, 'art', 48),
         h('div', { class: 'grow' }, h('b', { class: 'ellipsis' }, i.title), h('div', { class: 'muted small ellipsis' }, i.artist_id ? h('a', { href: `#/artist/${i.artist_id}` }, i.artist) : i.artist, (i.artist && i.album) ? ' · ' : '', i.album_id ? h('a', { href: `#/album/${i.album_id}` }, i.album) : i.album), h('div', { class: 'small ok' }, LABEL[i.detail] || i.detail)),
-        h('button', { class: 'btn small', onclick: () => P.playQueue([i], 0, 'Flagged') }, 'Listen'),
+        h('button', { class: 'btn small', onclick: () => P.playQueue([i], 0, 'Flagged', { noLog: true }) }, 'Listen'),
         i.album_id ? h('a', { class: 'btn small', href: `#/album/${i.album_id}` }, 'Go to album') : null,
         h('a', { class: 'btn small', href: `#/tags/${i.id}` }, 'Edit tags'),
         (() => { const b = h('button', { class: 'btn small' }, 'Clear flag'); b.onclick = guard(b, async () => { await api.clearFlag(i.id); card.remove(); }); return b; })(),

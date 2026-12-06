@@ -54,6 +54,15 @@ export default async function ({ params: [kind] }) {
     summary.append(h('b', null, `${counts.safe + counts.review} groups of duplicates`),
       h('span', { class: 'muted small' }, `${counts.safe} are certainly the same recording with one clearly better copy (lossless over lossy, or a much higher bitrate, or the only copy you have played), and none of the copies being removed has plays or a like. ${counts.review} need a look: different album, different length, flagged, or no clear winner.`),
       bulk, chips);
+    const playAll = h('button', { class: 'btn', title: 'Plays every copy of the groups shown, one after the other. Skips here never count for or against a song.' }, '▶  Play these (skips do not count)');
+    playAll.onclick = () => {
+      const shown = dupRes.groups.filter((g) => bucket === 'all' || g.bucket === bucket);
+      const tracks = shown.flatMap((g) => g.items.map(asTrack));
+      if (!tracks.length) return;
+      P.playQueue(tracks, 0, 'Duplicates', { noLog: true });
+      toast('Playing the copies one after another. Skipping here does not change any rankings.');
+    };
+    chips.append(playAll);
     root.insertBefore(summary, list);
     drawGroups();
     function renderGroup(g) {
@@ -65,7 +74,8 @@ export default async function ({ params: [kind] }) {
       trashBtn.onclick = guard(trashBtn, async () => { if (await trash(g.items.filter((i) => i.id !== keepId).map((i) => i.id))) card.remove(); });
       const both = h('button', { class: 'btn small' }, 'Keep both');
       both.onclick = guard(both, async () => { await api.checkIgnore('duplicate', g.key); card.remove(); });
-      card.append(h('div', { class: 'row duphead' }, h('b', { class: 'grow ellipsis' }, `${ref.artist || ''} — ${ref.title}`), trashBtn, both));
+      const playBoth = h('button', { class: 'btn small', title: 'Play each copy in turn (does not count as plays)', onclick: () => P.playQueue(g.items.map(asTrack), 0, 'Duplicates', { noLog: true }) }, '▶ Play copies');
+      card.append(h('div', { class: 'row duphead' }, h('b', { class: 'grow ellipsis' }, `${ref.artist || ''} — ${ref.title}`), playBoth, trashBtn, both));
       const boxes = [];
       const paint = () => boxes.forEach(({ id, box, btn }) => { box.classList.toggle('keep', id === keepId); btn.textContent = id === keepId ? 'Keeping' : 'Keep this'; btn.classList.toggle('sel', id === keepId); });
       // every copy reads Artist - Album - Song; whatever differs from the suggested copy is marked, so it is easy to see what is the same
@@ -81,7 +91,7 @@ export default async function ({ params: [kind] }) {
             it.path ? h('div', { class: 'small muted ellipsis', title: it.path }, shortPath(it.path)) : null,
             h('div', { class: 'small muted' }, [fmtTime(it.duration_s), (it.codec || '').toUpperCase(), it.bitrate ? `${it.bitrate} kbps` : '', fmtMB(it.size), `${it.plays} plays`].filter(Boolean).join(' · '),
               diff ? h('span', { class: 'err' }, `  ${diff} vs suggested`) : null, it.keep ? h('span', { class: 'ok' }, '  Suggested to keep') : null)),
-          h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(it)], 0, 'Check') }, 'Listen'), btn);
+          h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(it)], 0, 'Check', { noLog: true }) }, 'Listen'), btn);
         boxes.push({ id: it.id, box, btn });
         card.append(box);
         api.audioPeaks(it.id, 0, 0, 80).then((p) => {
@@ -104,7 +114,7 @@ export default async function ({ params: [kind] }) {
         const card = h('div', { class: 'card row' }, artImg(i.thumb, 80, 'art', 48),
           h('div', { class: 'grow' }, h('b', { class: 'ellipsis' }, i.title), h('div', { class: 'muted small ellipsis' }, [i.artist, i.album].filter(Boolean).join(' · ')),
             h('div', { class: 'small ' + (kind === 'unplayable' ? 'err' : 'muted') }, i.detail || '')),
-          h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(i)], 0, 'Check') }, 'Listen'),
+          h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(i)], 0, 'Check', { noLog: true }) }, 'Listen'),
           h('a', { class: 'btn small', href: `#/tags/${i.id}` }, 'Edit tags'),
           (() => { const b = h('button', { class: 'btn small danger' }, 'Delete'); b.onclick = guard(b, async () => { if (await trash([i.id])) card.remove(); }); return b; })(),
           (() => { const b = h('button', { class: 'btn small' }, 'Ignore'); b.onclick = guard(b, async () => { await api.checkIgnore(kind === 'unplayable' ? 'unplayable' : 'missing', i.id); card.remove(); }); return b; })());
