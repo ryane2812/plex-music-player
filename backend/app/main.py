@@ -1479,11 +1479,13 @@ def checks_duplicates():
     rows = [dict(r) for r in conn.execute("SELECT * FROM check_tracks").fetchall()]
     plays = {r["track_id"]: r["n"] for r in conn.execute("SELECT track_id, COUNT(*) AS n FROM plays GROUP BY track_id").fetchall()}
     ign = _ignored("duplicate")
+    flags = {r["track_id"]: r["flag"] for r in conn.execute("SELECT track_id, flag FROM flags")}
     out = []
     for g in _checks.find_duplicates(rows, plays):
         if g["key"] in ign:
             continue
-        out.append({"key": g["key"], "items": [_item(r, plays=r["plays"], keep=r["keep"]) for r in g["items"]]})
+        out.append({"key": g["key"], "items": [_item(r, plays=r["plays"], keep=r["keep"], path=r.get("path"), flag=flags.get(r["track_id"]))
+                                               for r in g["items"]]})
     return out[:300]
 
 

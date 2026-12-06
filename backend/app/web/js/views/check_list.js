@@ -1,8 +1,10 @@
 import { api } from '../api.js';
 import { h, toast, guard, confirmDialog, fmtTime, fmtMB } from '../ui.js';
-import { artImg, go } from '../components.js';
+import { artImg, go, rankBadge } from '../components.js';
 import * as P from '../player.js';
 
+// the last folders and the file name, which is where two copies usually differ
+const shortPath = (p) => p.split('/').filter(Boolean).slice(-3).join(' / ');
 const asTrack = (i) => ({ id: i.id, title: i.title, artist: i.artist, artist_id: i.artist_id, album: i.album, album_id: i.album_id, number: i.number, duration_s: i.duration_s, thumb: i.thumb });
 
 export default async function ({ params: [kind] }) {
@@ -12,6 +14,7 @@ export default async function ({ params: [kind] }) {
   root.append(list);
   const reload = () => go('#/checks/' + kind + '?' + Date.now()) ;
   const data = await api.checkList(kind);
+  if (kind === 'duplicates') P.ensureRanks(data.flatMap((g) => g.items.map((i) => i.id)).slice(0, 500));
   const trash = async (ids) => {
     if (!(await confirmDialog('Move to trash', `Move ${ids.length} file(s) to the cleanup trash? You can restore them from the trash.`, 'Move to trash'))) return false;
     const r = await api.deleteFiles(ids); toast(`Moved ${r.moved} file(s). Plex is rescanning.`); return true;
@@ -39,7 +42,8 @@ export default async function ({ params: [kind] }) {
         const box = h('div', { class: 'duprow' },
           canvas,
           h('div', { class: 'grow dupinfo' },
-            h('div', { class: 'ellipsis' }, part(it.artist, ref.artist), ' - ', part(it.album, ref.album), ' - ', part(it.title, ref.title)),
+            h('div', { class: 'ellipsis' }, it.flag === 'explicit' ? h('span', { title: 'Flagged: needs explicit version' }, '🔞 ') : null, rankBadge(it.id), part(it.artist, ref.artist), ' - ', part(it.album, ref.album), ' - ', part(it.title, ref.title)),
+            it.path ? h('div', { class: 'small muted ellipsis', title: it.path }, shortPath(it.path)) : null,
             h('div', { class: 'small muted' }, [fmtTime(it.duration_s), (it.codec || '').toUpperCase(), it.bitrate ? `${it.bitrate} kbps` : '', fmtMB(it.size), `${it.plays} plays`].filter(Boolean).join(' · '),
               diff ? h('span', { class: 'err' }, `  ${diff} vs suggested`) : null, it.keep ? h('span', { class: 'ok' }, '  Suggested to keep') : null)),
           h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(it)], 0, 'Check') }, 'Listen'), btn);
