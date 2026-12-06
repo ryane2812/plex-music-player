@@ -3,7 +3,7 @@ import { api, artUrl, clearKey, streamUrl } from './api.js';
 import { h, fmtTime, openMenu, debounce, toast, guard, confirmDialog } from './ui.js';
 import * as P from './player.js';
 import { sel, onSelect, clearAll, done } from './selection.js';
-import { go, artImg, trackMenu } from './components.js';
+import { go, artImg, trackMenu, rankBadge, flagSpan, loadFlags } from './components.js';
 import { icon, setIcon } from './icons.js';
 import { updateNow } from './updater.js';
 import { openFullPlayer } from './fullplayer.js';
@@ -197,6 +197,8 @@ function buildPlayerBar() {
 let drag = -1;
 function renderQueue(panel) {
   const q = P.state.queue;
+  P.ensureRanks(q.slice(0, 300).map((t) => t.id));
+  loadFlags();
   panel.replaceChildren(
     h('div', { class: 'row', style: { marginBottom: '8px' } }, h('b', { class: 'grow' }, 'Queue'), h('span', { class: 'muted small' }, P.state.source)),
     ...q.map((t, i) => h('div', { class: 'qitem' + (i === P.state.index ? ' cur' : ''), draggable: 'true', title: 'Drag to reorder', onclick: () => P.jumpTo(i),
@@ -218,7 +220,8 @@ function renderQueue(panel) {
         P.moveItem(from, to);
       } },
       artImg(t.thumb, 80, '', 40),
-      h('div', { class: 'grow' }, h('div', { class: 'ellipsis' }, t.title), h('div', { class: 'muted small ellipsis' }, t.artist || '')),
+      h('div', { class: 'grow' }, h('div', { class: 'ellipsis' }, flagSpan(t.id), t.title), h('div', { class: 'muted small ellipsis' }, t.artist || '')),
+      rankBadge(t.id),
       h('button', { class: 'icon ic', title: 'Remove', onclick: (e) => { e.stopPropagation(); P.removeAt(i); } }, icon('close', 24)))));
   const cur = panel.querySelector('.cur');
   if (cur) cur.scrollIntoView({ block: 'nearest' });

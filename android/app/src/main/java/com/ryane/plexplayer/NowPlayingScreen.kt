@@ -124,6 +124,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
         var dragFrom by remember { mutableStateOf(-1) }
         var dragY by remember { mutableStateOf(0f) }
         val first = player.index + 1
+        LaunchedEffect(player.queue.size, player.index) { player.loadRanks(player.queue.drop(player.index + 1).take(80).map { it.id }) }
         val last = player.queue.size - 1
         val dragTo = if (dragFrom < 0) -1 else (dragFrom + Math.round(dragY / rowPx)).coerceIn(first, last)
         upcoming.forEach { (i, q) ->
@@ -147,6 +148,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
                         Text(q.artist ?: "", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
                     }
                 }
+                player.ranks[q.id]?.let { r -> if (r.plays > 0 || r.manual != null) Text(r.emoji, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 6.dp).alpha(if (r.manual != null) 1f else 0.45f)) }
                 Box(Modifier.size(width = 40.dp, height = 56.dp).pointerInput(i) {
                     detectDragGestures(
                         onDragStart = { dragFrom = i; dragY = 0f },
