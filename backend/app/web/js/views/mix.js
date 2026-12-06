@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { iconLabel } from '../icons.js';
 import { h, toast, when } from '../ui.js';
 import { trackTable, collage, shuffle } from '../components.js';
 import * as P from '../player.js';
@@ -25,7 +26,7 @@ export default async function () {
         h('div', { class: 'muted small' }, m.note || ''),
         r.heard_today ? h('div', { class: 'muted small' }, `${r.heard_today} already heard today, moved to the end. Unheard songs come first.`) : null,
         h('div', { class: 'row', style: { marginTop: '14px' } },
-          h('button', { class: 'btn primary', onclick: () => P.playQueue(m.tracks, 0, 'Daily Mix') }, '▶ Play'),
+          h('button', { class: 'btn primary', onclick: () => P.playQueue(m.tracks, 0, 'Daily Mix') }, iconLabel('play', 'Play')),
           h('button', { class: 'btn', onclick: () => P.playQueue(shuffle(m.tracks), 0, 'Daily Mix') }, 'Shuffle')))),
       trackTable(m.tracks, { source: 'Daily Mix', art: true }));
     status.textContent = r.error ? `Last problem: ${r.error}` : '';

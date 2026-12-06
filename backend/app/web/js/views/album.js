@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { iconLabel } from '../icons.js';
 import { h } from '../ui.js';
 import { trackTable, artImg, shuffle, go, albumMenu, groupBadge, selectButton } from '../components.js';
 import * as P from '../player.js';
@@ -12,7 +13,7 @@ export default async function ({ params: [id] }) {
     h('div', null, h('div', { class: 'muted small' }, 'ALBUM'), h('h2', null, id ? groupBadge('album', id) : null, t0.album || 'Album'),
       h('div', null, t0.artist_id ? h('a', { href: `#/artist/${t0.artist_id}` }, t0.artist) : t0.artist, h('span', { class: 'muted' }, ` · ${tracks.length} songs · ${mins} min`)),
       h('div', { class: 'row', style: { marginTop: '14px' } },
-        h('button', { class: 'btn primary', onclick: () => P.playQueue(tracks, 0, t0.album) }, '▶ Play'),
+        h('button', { class: 'btn primary', onclick: () => P.playQueue(tracks, 0, t0.album) }, iconLabel('play', 'Play')),
         h('button', { class: 'btn', onclick: () => P.playQueue(shuffle(tracks), 0, t0.album) }, 'Shuffle'),
         h('button', { class: 'btn', onclick: () => go(`#/rename/album/${id}`) }, 'Rename files…'),
         selectButton(),

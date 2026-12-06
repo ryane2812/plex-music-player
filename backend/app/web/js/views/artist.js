@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { iconLabel } from '../icons.js';
 import { h, toast } from '../ui.js';
 import { tile, albumMenu, artistTracks, shuffle, go, trackTable, groupBadge, selectButton } from '../components.js';
 import * as P from '../player.js';
@@ -15,7 +16,7 @@ export default async function ({ params: [id] }) {
   const albumTile = (a, sub) => tile({ thumb: a.thumb, title: a.title, sub, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y, shared.includes(a) ? id : null, () => location.reload()) });
   root.append(h('h2', null, groupBadge('artist', id), name),
     h('div', { class: 'row', style: { marginBottom: '8px' } },
-      h('button', { class: 'btn primary', onclick: play(false) }, '▶ Play all'),
+      h('button', { class: 'btn primary', onclick: play(false) }, iconLabel('play', 'Play all')),
       h('button', { class: 'btn', onclick: play(true) }, 'Shuffle'),
       h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'), selectButton()),
     h('h3', null, 'Albums'),

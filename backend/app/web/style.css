@@ -41,7 +41,7 @@ h3 { font-size: 16px; margin: 24px 0 10px; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btn { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; color: var(--text); }
 .btn:hover { border-color: var(--muted); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.primary { background: var(--grad, var(--accent)); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .btn.danger { border-color: var(--danger); color: var(--danger); }
 .btn:disabled { opacity: .4; cursor: default; }
 .btn.small { padding: 4px 10px; font-size: 12px; }
@@ -90,7 +90,7 @@ table.tracks img { width: 36px; height: 36px; border-radius: 6px; display: block
 .pb-title { font-weight: 600; }
 .pb-center { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .controls { display: flex; justify-content: center; align-items: center; gap: 14px; }
-.controls .play { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); border: none; font-size: 18px; }
+.controls .play { width: 48px; height: 48px; border-radius: 50%; background: none; border: none; padding: 0; }
 .seek { display: flex; align-items: center; gap: 10px; }
 .seek canvas { flex: 1; height: 36px; cursor: pointer; display: block; }
 .seek .t { width: 42px; font-size: 12px; color: var(--muted); }
@@ -156,3 +156,15 @@ table.tracks tr.picked { background: rgba(61, 214, 196, .16); }
 .selectbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 96px; z-index: 30; display: flex; gap: 10px; align-items: center;
   background: var(--surface2); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 .btn.sel { border-color: var(--accent); color: var(--accent); }
+
+/* icons: round gradient shapes that follow the accent colour */
+.pi { display: block; }
+.icon.ic, .controls .play { display: grid; place-items: center; padding: 2px; border-radius: 50%; line-height: 0; }
+.icon.ic:hover { background: none; filter: brightness(1.15); }
+.icon.ic.on-like, .icon.ic.on-never { background: none; box-shadow: none; }
+.il { display: inline-flex; align-items: center; gap: 8px; }
+.il .pi { margin: -4px 0 -4px -8px; }
+h1.row { gap: 8px; }
+.swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
+.swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
+.bar > div { background: var(--grad, var(--accent)); }

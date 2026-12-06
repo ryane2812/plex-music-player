@@ -1,10 +1,30 @@
 import { api, clearKey } from '../api.js';
 import { h, toast, guard, when } from '../ui.js';
+import { SWATCHES, getAccent, setAccent, resetAccent } from '../theme.js';
+import { icon } from '../icons.js';
 
 const TIERS = [['loved', 'Loved (you pressed Really like)'], ['liked', 'Liked'], ['neutral', 'Neutral'], ['skipped', 'Skipped a lot'], ['avoid', 'Avoid (Never again)']];
 
 export default async function () {
   const root = h('div', { class: 'stack', style: { maxWidth: '720px' } }, h('h2', null, 'Settings'));
+
+  // Appearance: one accent colour drives every button, icon and highlight
+  const look = h('div', { class: 'card stack' }, h('b', null, 'Appearance'), h('p', { class: 'muted small' }, 'Pick the accent colour. Buttons, icons, the waveform and highlights all follow it. Saved in this browser.'));
+  const row = h('div', { class: 'row wrap' });
+  const custom = h('input', { type: 'color', value: getAccent(), title: 'Any colour', style: { width: '44px', height: '34px', padding: '0', border: 'none', background: 'none' } });
+  const paint = () => {
+    const cur = getAccent().toLowerCase();
+    row.replaceChildren(...SWATCHES.map(([name, c]) => h('button', {
+      class: 'swatch' + (c === cur ? ' on' : ''), title: name, style: { background: c },
+      onclick: () => { setAccent(c); custom.value = c; paint(); },
+    })), custom, h('span', { class: 'row' }, icon('play', 34), icon('heart', 34), icon('shuffle', 34), icon('list', 34)));
+  };
+  custom.addEventListener('input', () => { setAccent(custom.value); paint(); });
+  const resetL = h('button', { class: 'btn small' }, 'Reset');
+  resetL.onclick = () => { resetAccent(); custom.value = getAccent(); paint(); };
+  paint();
+  look.append(row, h('div', { class: 'row' }, resetL));
+  root.append(look);
 
   // Plex
   const plexBox = h('div', { class: 'card' }, h('b', null, 'Plex'), h('p', { class: 'muted' }, 'Checking…'));

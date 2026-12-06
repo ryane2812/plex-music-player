@@ -2,7 +2,10 @@ package com.ryane.plexplayer
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -18,20 +21,30 @@ import androidx.compose.ui.unit.dp
 /** The app's icon set: a white shape on a round teal-to-blue gradient, one look everywhere. */
 enum class Ic { Play, Pause, Next, Prev, Heart, Block, Shuffle, Search, Settings, Home, Artist, Album, List, Music, Close }
 
-private val Top = Color(0xFF5CBF8F)
-private val Bottom = Color(0xFF12A5F4)
 private val OnTop = Color(0xFFFFB36B)
 private val OnBottom = Color(0xFFFF4D7D)
 
 @Composable
 fun PrexIcon(ic: Ic, size: Dp = 40.dp, modifier: Modifier = Modifier, active: Boolean = false) {
+    // follows the chosen accent colour, so icons and buttons always match
+    val accent = MaterialTheme.colorScheme.primary
+    val second = remember(accent) { turnedTowardBlue(accent) }
     Canvas(modifier.size(size)) {
         val w = this.size.minDimension
-        drawCircle(Brush.verticalGradient(listOf(if (active) OnTop else Top, if (active) OnBottom else Bottom)), radius = w / 2)
+        drawCircle(Brush.verticalGradient(listOf(if (active) OnTop else accent, if (active) OnBottom else second)), radius = w / 2)
         val g = w * 0.44f                      // the glyph box
         val o = Offset((w - g) / 2, (w - g) / 2)
         glyph(ic, o, g)
     }
+}
+
+/** The second colour of the gradient: the accent turned about 38 degrees round the colour wheel and a little deeper. */
+private fun turnedTowardBlue(c: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(c.toArgb(), hsv)
+    hsv[0] = (hsv[0] + 38f) % 360f
+    hsv[2] = (hsv[2] - 0.08f).coerceIn(0.5f, 1f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
 private fun DrawScope.glyph(ic: Ic, o: Offset, g: Float) {

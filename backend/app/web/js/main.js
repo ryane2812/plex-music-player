@@ -2,6 +2,9 @@ import { api, getKey, setKey, clearKey, ApiError } from './api.js';
 import { h, loading, toast } from './ui.js';
 import { buildShell, highlightNav } from './shell.js';
 import * as P from './player.js';
+import { applyAccent } from './theme.js';
+import { icon, iconLabel } from './icons.js';
+applyAccent();
 
 const routes = [];
 const route = (pattern, loader) => routes.push([new RegExp('^' + pattern.replace(/:[a-z]+/gi, '([^/]+)') + '$'), loader]);
@@ -73,7 +76,7 @@ function showLogin(message) {
   };
   key.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
   app.replaceChildren(h('div', { class: 'login stack' },
-    h('h2', null, '▶ Prex'),
+    h('h2', { class: 'row' }, icon('music', 34), 'Prex'),
     h('p', { class: 'muted' }, 'Enter the API key from your server settings (the API_KEY value in the Dockge .env box).'),
     key, msg, h('button', { class: 'btn primary', onclick: submit }, 'Connect')));
 }

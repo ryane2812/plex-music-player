@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { iconLabel } from '../icons.js';
 import { h, backupBox, toast, guard, fmtTime, fmtPrecise } from '../ui.js';
 import * as Pv from '../preview.js';
 import * as P from '../player.js';
@@ -160,7 +161,7 @@ export default async function ({ params: [id] }) {
     Pv.playRanges(id, rs, stopTimer);
     clearInterval(previewTimer); previewTimer = setInterval(() => { playhead = Pv.previewTime(); draw(); }, 100);
   }
-  const prevBtn = h('button', { class: 'btn primary', onclick: () => cuts.length ? previewAround(cuts) : toast('Mark a cut first.') }, '▶ Hear result around the cuts');
+  const prevBtn = h('button', { class: 'btn primary', onclick: () => cuts.length ? previewAround(cuts) : toast('Mark a cut first.') }, iconLabel('play', 'Hear result around the cuts'));
   const stopBtn = h('button', { class: 'btn', onclick: () => Pv.stopPreview() }, '■ Stop');
   const playSong = h('button', { class: 'btn', onclick: () => { Pv.playRanges(id, [[vs, ve]], stopTimer); clearInterval(previewTimer); previewTimer = setInterval(() => { playhead = Pv.previewTime(); draw(); }, 100); } }, '▶ Play this view');
   const snapBox = h('input', { type: 'checkbox', checked: true, onchange: (e) => { snapOn = e.target.checked; } });

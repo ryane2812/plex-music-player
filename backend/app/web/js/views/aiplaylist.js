@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { iconLabel } from '../icons.js';
 import { h, toast } from '../ui.js';
 import { trackTable, collage, shuffle } from '../components.js';
 import * as P from '../player.js';
@@ -25,7 +26,7 @@ export default async function () {
       h('div', null, h('div', { style: { fontWeight: 600 } }, r.title),
         h('div', { class: 'muted small' }, `${tracks.length} songs · ${r.saved ? 'saved to Plex' : 'not saved'} · looked at ${r.artists_considered} artists, used ${r.artists_chosen} · ${r.matched.length ? 'focus: ' + r.matched.join(', ') : 'no artist in your request matched the library'}`),
         h('div', { class: 'row', style: { marginTop: '14px' } },
-          h('button', { class: 'btn primary', onclick: () => P.playQueue(tracks, 0, r.title) }, '▶ Play'),
+          h('button', { class: 'btn primary', onclick: () => P.playQueue(tracks, 0, r.title) }, iconLabel('play', 'Play')),
           h('button', { class: 'btn', onclick: () => P.playQueue(shuffle(tracks), 0, r.title) }, 'Shuffle'),
           r.saved ? null : h('button', { class: 'btn', onclick: async (e) => { try { await api.aiPlaylistSave(); e.target.replaceWith('Saved to Plex'); } catch (x) { toast(x.message, 'error'); } } }, 'Save to Plex')))),
       trackTable(tracks, { source: r.title, art: true }));

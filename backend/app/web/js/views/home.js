@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { api } from '../api.js';
 import { h, toast } from '../ui.js';
 import { tile, collage, albumMenu, artImg } from '../components.js';
@@ -7,7 +8,7 @@ export default async function () {
   const root = h('div');
   root.append(h('h2', null, 'Home'));
   const mixBox = h('div', { class: 'grid' });
-  const shuf = (tile({ art: h('div', { class: 'ph', style: { fontSize: '56px', display: 'grid', placeItems: 'center' } }, '⇄'), title: 'Shuffle library', sub: 'A random mix of everything', onPlay: async () => { try { P.playQueue(await api.randomTracks(), 0, 'Shuffle library'); } catch (e) { toast(e.message, 'error'); } } })); const recentBox = h('div'); const playedBox = h('div');
+  const shuf = (tile({ art: h('div', { class: 'ph', style: { display: 'grid', placeItems: 'center' } }, icon('shuffle', 72)), title: 'Shuffle library', sub: 'A random mix of everything', onPlay: async () => { try { P.playQueue(await api.randomTracks(), 0, 'Shuffle library'); } catch (e) { toast(e.message, 'error'); } } })); const recentBox = h('div'); const playedBox = h('div');
   const top = h('div', { class: 'grid' }, shuf, mixBox);
   root.append(top, playedBox, recentBox);
 

@@ -4,6 +4,7 @@ import { h, fmtTime, openMenu, debounce, toast } from './ui.js';
 import * as P from './player.js';
 import { sel, onSelect, clearAll, done } from './selection.js';
 import { go, artImg, trackMenu } from './components.js';
+import { icon, setIcon } from './icons.js';
 
 export function buildShell() {
   const main = h('div', { class: 'main', id: 'main' });
@@ -29,7 +30,7 @@ function buildSidebar() {
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter' && search.value.trim()) go('#/search/' + encodeURIComponent(search.value.trim())); });
   const link = (href, text, cls = '') => h('a', { href, class: cls, 'data-href': href }, text);
   return h('div', { class: 'sidebar' },
-    h('h1', null, '▶ Prex'), search,
+    h('h1', { class: 'row' }, icon('music', 28), 'Prex'), search,
     h('div', { class: 'nav' },
       link('#/home', 'Home'), link('#/library/artists', 'Library'), link('#/mix', 'Daily Mix'), link('#/aiplaylist', 'AI playlist'),
       h('div', { class: 'label' }, 'Cleanup'),
@@ -56,10 +57,10 @@ function buildPlayerBar() {
   const left = h('div', { class: 'pb-left' }, art, h('div', { style: { minWidth: 0 } }, title, sub));
   left.addEventListener('contextmenu', (e) => { const t = P.current(); if (t) { e.preventDefault(); trackMenu(t, e.clientX, e.clientY); } });
 
-  const playBtn = h('button', { class: 'play', onclick: P.toggle, title: 'Play / pause (space)' }, '▶');
-  const more = h('button', { class: 'icon', title: 'More', onclick: (e) => { e.stopPropagation(); const t = P.current(); if (t) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 200, r.top - 8, undefined, true); } } }, '⋮');
+  const playBtn = h('button', { class: 'play ic', onclick: P.toggle, title: 'Play / pause (space)' }, icon('play', 48));
+  const more = h('button', { class: 'icon ic', title: 'More', onclick: (e) => { e.stopPropagation(); const t = P.current(); if (t) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 200, r.top - 8, undefined, true); } } }, icon('more', 32));
   const controls = h('div', { class: 'controls' },
-    h('button', { class: 'icon', onclick: P.previous, title: 'Previous (p)' }, '⏮'), playBtn, h('button', { class: 'icon', onclick: P.next, title: 'Next (n)' }, '⏭'));
+    h('button', { class: 'icon ic', onclick: P.previous, title: 'Previous (p)' }, icon('prev', 36)), playBtn, h('button', { class: 'icon ic', onclick: P.next, title: 'Next (n)' }, icon('next', 36)));
 
   const wave = h('canvas');
   const tcur = h('span', { class: 't' }, '0:00');
@@ -67,9 +68,9 @@ function buildPlayerBar() {
   const seek = h('div', { class: 'seek' }, tcur, wave, tend);
   const center = h('div', { class: 'pb-center' }, controls, seek);
 
-  const like = h('button', { class: 'icon', title: 'Really like', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'like').then(() => toast(P.state.ranks.get(t.id)?.manual === 'like' ? 'Marked: really like' : 'Like removed')); } }, '♡');
-  const never = h('button', { class: 'icon', title: 'Never again', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'never').then(() => toast(P.state.ranks.get(t.id)?.manual === 'never' ? 'Marked: never again' : 'Never again removed')); } }, '🚫');
-  const qbtn = h('button', { class: 'icon', title: 'Queue', onclick: () => window.__toggleQueue?.() }, '☰');
+  const like = h('button', { class: 'icon ic', title: 'Really like', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'like').then(() => toast(P.state.ranks.get(t.id)?.manual === 'like' ? 'Marked: really like' : 'Like removed')); } }, '♡');
+  const never = h('button', { class: 'icon ic', title: 'Never again', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'never').then(() => toast(P.state.ranks.get(t.id)?.manual === 'never' ? 'Marked: never again' : 'Never again removed')); } }, '🚫');
+  const qbtn = h('button', { class: 'icon ic', title: 'Queue', onclick: () => window.__toggleQueue?.() }, icon('list', 32));
   const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: P.getVolume() });
   vol.addEventListener('input', () => P.setVolume(Number(vol.value)));
   const right = h('div', { class: 'pb-right' }, like, never, more, qbtn, vol);
@@ -123,18 +124,19 @@ function buildPlayerBar() {
   // the heart and the cross light up when set, so you can see they registered
   const paintLike = () => {
     const t = P.current(), m = t ? P.state.ranks.get(t.id)?.manual : null;
-    like.textContent = m === 'like' ? '♥' : '♡';
-    like.classList.toggle('on-like', m === 'like');
-    like.title = m === 'like' ? 'Really liked (click to remove)' : 'Really like';
+    setIcon(like, 'heart', 32, m === 'like');
+        like.title = m === 'like' ? 'Really liked (click to remove)' : 'Really like';
+    setIcon(never, 'block', 32, m === 'never');
     never.classList.toggle('on-never', m === 'never');
     never.title = m === 'never' ? 'Never again is on (click to remove)' : 'Never again';
   };
   P.on('ranks', paintLike); P.on('track', paintLike); paintLike();
   P.on('track', refresh);
   P.on('queue', refresh);
-  P.on('state', () => { playBtn.textContent = P.state.playing ? '⏸' : '▶'; });
+  P.on('state', () => { setIcon(playBtn, P.state.playing ? 'pause' : 'play', 48); });
   P.on('time', () => { const a = P.getAudio(); tcur.textContent = fmtTime(a.currentTime); draw(); });
   addEventListener('resize', draw);
+  addEventListener('themechange', draw);
   setTimeout(refresh, 0);
   return [left, center, right];
 }
@@ -146,7 +148,7 @@ function renderQueue(panel) {
     ...q.map((t, i) => h('div', { class: 'qitem' + (i === P.state.index ? ' cur' : ''), onclick: () => P.jumpTo(i) },
       artImg(t.thumb, 80, '', 40),
       h('div', { class: 'grow' }, h('div', { class: 'ellipsis' }, t.title), h('div', { class: 'muted small ellipsis' }, t.artist || '')),
-      h('button', { class: 'icon', title: 'Remove', onclick: (e) => { e.stopPropagation(); P.removeAt(i); } }, '✕'))));
+      h('button', { class: 'icon ic', title: 'Remove', onclick: (e) => { e.stopPropagation(); P.removeAt(i); } }, icon('close', 24)))));
   const cur = panel.querySelector('.cur');
   if (cur) cur.scrollIntoView({ block: 'nearest' });
 }
