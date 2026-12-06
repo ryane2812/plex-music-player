@@ -1420,6 +1420,12 @@ def _item(r, **extra):
             "codec": r["codec"], "bitrate": r["bitrate"], "size": r["size"], **extra}
 
 
+@app.get("/checks/progress", dependencies=[Depends(auth)])
+def checks_progress():
+    """Just the scan's progress. No database work, so it answers at once even while a scan is busy."""
+    return _checks.status()
+
+
 @app.get("/checks/status", dependencies=[Depends(auth)])
 def checks_status():
     conn = db.connect()

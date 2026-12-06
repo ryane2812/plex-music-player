@@ -2,26 +2,24 @@ import { api } from '../api.js';
 import { h, when } from '../ui.js';
 
 export default async function () {
-  const root = h('div', { class: 'stack', style: { maxWidth: '720px' } }, h('h2', null, 'Cleanup checks'),
+  const root = h('div', { class: 'stack' }, h('h2', null, 'Cleanup checks'),
     h('p', { class: 'muted' }, 'Reads your library and decodes every file to find problems. It never changes or moves anything.'));
   const box = h('div', { class: 'stack' });
   root.append(box);
-  box.append(h('p', { class: 'muted' }, 'Checking the scan status…'));
   let alive = true, seen = null;
-  const draw = async () => { try { await drawNow(); } catch (e) {
-    // never leave the page empty: say what went wrong and still offer the button
-    box.replaceChildren(h('p', { class: 'err' }, 'Could not show the scan status: ' + (e.message || e)),
-      h('button', { class: 'btn primary', onclick: async () => { try { await api.checkStart(); } catch (x) { /* shown on retry */ } draw(); } }, 'Start scan'));
-  } };
-  const drawNow = async () => {
+  let prog = null;      // the scan's progress: answers at once
+  let results = null;   // counts of duplicates etc.: slower, so they fill in when ready
+  let resultsNote = 'Counting the results…';
+  const n = (x) => Number(x || 0).toLocaleString();
+
+  const paint = () => {
     if (!alive || !root.isConnected) { alive = false; return; }
-    let s;
-    try { s = await api.checkStatus(); } catch (e) { box.replaceChildren(h('p', { class: 'err' }, e.message)); setTimeout(draw, 4000); return; }
+    const s = prog;
+    if (!s) { box.replaceChildren(h('p', { class: 'muted' }, 'Checking the scan status…')); return; }
     const frac = s.total ? Math.min(1, s.done / s.total) : 0;
     const card = h('div', { class: 'card stack' });
     if (s.running) {
       const stop = h('button', { class: 'btn', onclick: () => api.checkCancel() }, 'Stop');
-      const n = (x) => Number(x || 0).toLocaleString();
       const pct = Math.round(frac * 100);
       // time left, from how fast it has gone since this page showed the phase
       const nowMs = Date.now();
@@ -34,18 +32,42 @@ export default async function () {
         h('div', { class: 'bar', style: { height: '14px' } }, h('div', { style: { width: (frac * 100) + '%' } })),
         h('span', { class: 'muted small' }, 'It keeps running on the server if you close this page.'), stop);
     } else {
-      const start = h('button', { class: 'btn primary', onclick: async () => { await api.checkStart(); draw(); } }, s.have_results ? 'Scan again' : 'Start scan');
-      card.append(h('b', null, s.have_results ? 'Last scan finished ' + when(s.finished_at) : 'No scan yet'), s.error ? h('span', { class: 'err' }, s.error) : null, start,
-        s.have_results ? h('span', { class: 'muted small' }, 'Files already checked and unchanged are skipped, so a second scan is faster.') : null);
+      const have = results ? results.have_results : false;
+      const start = h('button', { class: 'btn primary', onclick: async () => { try { await api.checkStart(); } catch (e) { prog = { ...prog, error: e.message }; } refresh(); } }, have ? 'Scan again' : 'Start scan');
+      card.append(h('b', null, have ? 'Last scan finished ' + when(s.finished_at) : (results ? 'No scan yet' : 'Scan not running')), s.error ? h('span', { class: 'err' }, s.error) : null, start,
+        have ? h('span', { class: 'muted small' }, 'Files already checked and unchanged are skipped, so a second scan is faster.') : null);
     }
-    const rows = s.have_results ? [
-      ['duplicates', 'Duplicates', 'Same song more than once', s.duplicates],
-      ['unplayable', "Won't play", 'Missing, empty or damaged files', s.unplayable],
-      ['missing-tags', 'Missing tags', 'No album, artist or track number', s.missing_tags]].map(([k, t, d, n]) =>
-      h('a', { href: `#/checks/${k}`, class: 'card row' }, h('div', { class: 'grow' }, h('b', null, t), h('div', { class: 'muted small' }, d)), h('b', { style: { fontSize: '20px' } }, n))) : [];
-    box.replaceChildren(card, ...rows);
-    if (s.running) setTimeout(draw, 2000);
+    const r = results;
+    const rows = r && r.have_results ? [
+      ['duplicates', 'Duplicates', 'Same song more than once', r.duplicates],
+      ['unplayable', "Won't play", 'Missing, empty or damaged files', r.unplayable],
+      ['missing-tags', 'Missing tags', 'No album, artist or track number', r.missing_tags]].map(([k, t, d, c]) =>
+      h('a', { href: `#/checks/${k}`, class: 'card row' }, h('div', { class: 'grow' }, h('b', null, t), h('div', { class: 'muted small' }, d)), h('b', { style: { fontSize: '20px' } }, c))) : [];
+    box.replaceChildren(card, ...rows, !r && !s.running ? h('p', { class: 'muted small' }, resultsNote) : null);
   };
-  draw();
+
+  // the numbers behind the three lists need database work, so they load on the side and never hold up the progress
+  let loadingResults = false;
+  const loadResults = async () => {
+    if (loadingResults) return;
+    loadingResults = true;
+    try {
+      results = await Promise.race([api.checkStatus(), new Promise((_, no) => setTimeout(() => no(new Error('The server is slow to answer')), 60000))]);
+    } catch (e) { resultsNote = 'Could not count the results: ' + (e.message || e); }
+    loadingResults = false;
+    paint();
+  };
+
+  let wasRunning = null;
+  const refresh = async () => {
+    if (!alive || !root.isConnected) { alive = false; return; }
+    try { prog = await api.checkProgress(); } catch (e) { prog = prog || { running: false, error: 'Could not reach the server: ' + (e.message || e), done: 0, total: 0, phase: '' }; }
+    if (!prog.running && (wasRunning !== false || !results)) loadResults();
+    wasRunning = prog.running;
+    paint();
+    setTimeout(refresh, prog.running ? 2000 : 5000);
+  };
+  paint();
+  refresh();
   return root;
 }

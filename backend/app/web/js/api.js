@@ -120,6 +120,7 @@ export const api = {
   artLog: () => get('/tags/art-log'),
   undoArt: (batch) => post(`/tags/art/undo/${batch}`),
   // checks
+  checkProgress: () => get('/checks/progress'),
   checkStatus: () => get('/checks/status'),
   checkStart: () => post('/checks/start'),
   checkCancel: () => post('/checks/cancel'),
