@@ -16,8 +16,8 @@ export default async function ({ params: [kind] }) {
   let bucket = 'review';   // duplicates: start with the ones that need a look
   let dupRes = kind === 'duplicates' ? await api.checkList(kind, '?bucket=all') : null;
   const data = dupRes ? dupRes.groups : await api.checkList(kind);
-  const trash = async (ids) => {
-    if (!(await confirmDialog('Move to trash', `Move ${ids.length} file(s) to the cleanup trash? You can restore them from the trash.`, 'Move to trash'))) return false;
+  const trash = async (ids, msg) => {
+    if (!(await confirmDialog('Move to trash', msg || `Move ${ids.length} file(s) to the cleanup trash? You can restore them from the trash.`, 'Move to trash'))) return false;
     const r = await api.deleteFiles(ids); toast(`Moved ${r.moved} file(s). Plex is rescanning.`); return true;
   };
   if (!data.length && kind !== 'duplicates') list.append(h('p', { class: 'muted' }, 'Nothing found.'));
@@ -72,10 +72,12 @@ export default async function ({ params: [kind] }) {
       const card = h('div', { class: 'card dupgroup' });
       const trashBtn = h('button', { class: 'btn small primary' }, 'Trash the others');
       trashBtn.onclick = guard(trashBtn, async () => { if (await trash(g.items.filter((i) => i.id !== keepId).map((i) => i.id))) card.remove(); });
+      const delAll = h('button', { class: 'btn small delete', title: 'Move every copy to the cleanup trash' }, 'Delete both');
+      delAll.onclick = guard(delAll, async () => { if (await trash(g.items.map((i) => i.id), `Move all ${g.items.length} copies of "${ref.title}" to the cleanup trash? You will have none of this song left, but you can restore them from the trash.`)) card.remove(); });
       const both = h('button', { class: 'btn small' }, 'Keep both');
       both.onclick = guard(both, async () => { await api.checkIgnore('duplicate', g.key); card.remove(); });
       const playBoth = h('button', { class: 'btn small', title: 'Play each copy in turn (does not count as plays)', onclick: () => P.playQueue(g.items.map(asTrack), 0, 'Duplicates', { noLog: true }) }, '▶ Play copies');
-      card.append(h('div', { class: 'row duphead' }, h('b', { class: 'grow ellipsis' }, `${ref.artist || ''} — ${ref.title}`), playBoth, trashBtn, both));
+      card.append(h('div', { class: 'row duphead' }, h('b', { class: 'grow ellipsis' }, `${ref.artist || ''} — ${ref.title}`), playBoth, trashBtn, both, delAll));
       const boxes = [];
       const paint = () => boxes.forEach(({ id, box, btn }) => { box.classList.toggle('keep', id === keepId); btn.textContent = id === keepId ? 'Keeping' : 'Keep this'; btn.classList.toggle('sel', id === keepId); });
       // every copy reads Artist - Album - Song; whatever differs from the suggested copy is marked, so it is easy to see what is the same
