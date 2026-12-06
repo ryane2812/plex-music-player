@@ -37,3 +37,11 @@ def test_variety_params_and_sample():
     assert promptmix._params(100)["sample"] > promptmix._params(0)["sample"]
     _m, _f, others = promptmix.split_library(_tracks(), {}, "Logic")
     assert set(promptmix.sample_artists(others, 100, random.Random(2))) <= set(others)
+
+
+def test_named_artists_tolerates_a_typo():
+    lib = ["Logic", "Denzel Curry", "Drake", "Eminem"]
+    got = promptmix.named_artists("mak a playlist of denzel cury and logic", lib)
+    assert set(got) == {"Logic", "Denzel Curry"}
+    assert promptmix.named_artists("some drake and eminam", lib) == ["Drake", "Eminem"] or set(promptmix.named_artists("some drake and eminam", lib)) == {"Drake", "Eminem"}
+    assert promptmix.named_artists("a calm day", ["Calvin Harris", "Logic"]) == []

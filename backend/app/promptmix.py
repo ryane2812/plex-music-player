@@ -4,6 +4,7 @@ Artists named in the prompt that exist in the library become the focus. A spread
 (one or two songs each, favouring songs you like) is added so the model can pick "songs like those".
 The model picks and orders; the result is saved as a Plex playlist. Pure functions are unit tested.
 """
+import difflib
 import random
 import re
 import threading
@@ -35,14 +36,31 @@ def _norm(s):
 
 
 def named_artists(prompt, artists):
-    """Library artist names that appear in the prompt as whole words (longest names first, no overlaps)."""
+    """Library artist names that appear in the prompt (longest names first, no overlaps).
+    Exact whole words first, then close spellings, so "denzel cury" still finds Denzel Curry."""
     p = f" {_norm(prompt)} "
+    names = sorted({a for a in artists if a}, key=len, reverse=True)
     found = []
-    for name in sorted({a for a in artists if a}, key=len, reverse=True):
+    for name in names:
         n = _norm(name)
         if len(n) >= 2 and f" {n} " in p:
             found.append(name)
             p = p.replace(f" {n} ", " ")
+    words = p.split()
+    for name in names:
+        n = _norm(name)
+        if len(n) < 6 or name in found:
+            continue
+        k = len(n.split())
+        for i in range(len(words) - k + 1):
+            cand = " ".join(words[i:i + k])
+            if abs(len(cand) - len(n)) > 2:
+                continue
+            m = difflib.SequenceMatcher(None, cand, n)
+            if cand[:1] == n[:1] and m.quick_ratio() >= 0.82 and m.ratio() >= 0.82:
+                found.append(name)
+                words[i:i + k] = [""] * k
+                break
     return found
 
 
