@@ -39,7 +39,7 @@ h3 { font-size: 16px; margin: 24px 0 10px; }
 .err { color: var(--danger); }
 .ok { color: #4ade80; }  /* green on purpose: it must never turn red when the accent is red */
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.btn { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; color: var(--text); }
+.btn { display: inline-flex; align-items: center; justify-content: center; background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; color: var(--text); }
 .btn:hover { border-color: var(--muted); }
 .btn.primary { background: var(--grad, var(--accent)); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .btn.danger { border-color: var(--danger); color: var(--danger); }
@@ -162,8 +162,8 @@ table.tracks tr.picked { background: rgba(61, 214, 196, .16); }
 .icon.ic, .controls .play { display: grid; place-items: center; padding: 2px; border-radius: 50%; line-height: 0; }
 .icon.ic:hover { background: none; filter: brightness(1.15); }
 .icon.ic.on-like, .icon.ic.on-never { background: none; box-shadow: none; }
-.il { display: inline-flex; align-items: center; gap: 8px; }
-.il .pi { margin: -4px 0 -4px -8px; }
+.il { display: inline-flex; align-items: center; justify-content: center; gap: 8px; line-height: 1; }
+.il .pi { margin: -4px 0; }
 h1.row { gap: 8px; }
 .swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
 .swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
