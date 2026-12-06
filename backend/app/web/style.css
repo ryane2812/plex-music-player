@@ -194,3 +194,7 @@ h1.row { gap: 8px; }
 .fp-queue { display: block; border: 1px solid var(--line); border-radius: 12px; background: #0b0d12; }
 .fp-close { position: absolute; top: 14px; left: 14px; }
 @media (max-width: 800px) { .fullplayer { grid-template-columns: 1fr; } .fp-queue { display: none; } }
+
+.btn.delete { background: #e5484d; border-color: #e5484d; color: #fff; font-weight: 600; }
+.btn.delete:hover { background: #f05a5f; border-color: #f05a5f; }
+.btn.delete:disabled { opacity: .4; }

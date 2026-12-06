@@ -1,6 +1,6 @@
 // The frame around every screen: sidebar, player bar and queue.
 import { api, artUrl, clearKey, streamUrl } from './api.js';
-import { h, fmtTime, openMenu, debounce, toast } from './ui.js';
+import { h, fmtTime, openMenu, debounce, toast, guard, confirmDialog } from './ui.js';
 import * as P from './player.js';
 import { sel, onSelect, clearAll, done } from './selection.js';
 import { go, artImg, trackMenu } from './components.js';
@@ -240,13 +240,27 @@ P.on('error', async () => {
 function buildSelectBar() {
   const count = h('span', null, '');
   const edit = h('button', { class: 'btn primary', onclick: () => go('#/bulk') }, 'Edit selected');
-  const bar = h('div', { class: 'selectbar', style: { display: 'none' } }, count, edit,
+  const del = h('button', { class: 'btn delete', title: 'Move the selected songs to the cleanup trash' }, 'Delete');
+  del.onclick = guard(del, async () => {
+    const ids = new Set();
+    for (const p of [...sel.items.values()]) {
+      if (p.kind === 'track') ids.add(String(p.id));
+      else if (p.kind === 'album') (await api.albumTracks(p.id)).forEach((t) => ids.add(String(t.id)));
+      else if (p.kind === 'artist') for (const a of await api.artistAlbums(p.id)) (await api.albumTracks(a.id)).forEach((t) => ids.add(String(t.id)));
+    }
+    if (!ids.size) { toast('No songs found in the selection', 'error'); return; }
+    if (!(await confirmDialog('Move to trash', `Move ${ids.size} song${ids.size === 1 ? '' : 's'} to the cleanup trash? You can restore them from Library cleanup, Trash.`, 'Delete'))) return;
+    const r = await api.deleteFiles([...ids]);
+    toast(`Moved ${r.moved} file(s) to the trash. Plex is rescanning.`);
+    done();
+  });
+  const bar = h('div', { class: 'selectbar', style: { display: 'none' } }, count, edit, del,
     h('button', { class: 'btn', onclick: () => clearAll() }, 'Clear'), h('button', { class: 'btn', onclick: () => done() }, 'Done'));
   const paint = () => {
     bar.style.display = (sel.active || sel.items.size) && !location.hash.startsWith('#/bulk') ? 'flex' : 'none';
     const n = sel.items.size;
     count.textContent = n ? `${n} selected` : 'Click items to select them';
-    edit.disabled = !n;
+    edit.disabled = !n; del.disabled = !n;
   };
   onSelect(paint);
   window.addEventListener('hashchange', paint);
