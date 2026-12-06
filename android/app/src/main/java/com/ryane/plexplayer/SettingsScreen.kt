@@ -89,8 +89,8 @@ fun SettingsScreen(
 
         SectionTitle("Backend")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(url, { url = it }, label = { Text("Address, e.g. http://192.168.1.90:8020") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(key, { key = it }, label = { Text("API key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            PrexTextField(url, { url = it }, label = "Address, e.g. http://192.168.1.90:8020", singleLine = true, modifier = Modifier.fillMaxWidth())
+            PrexTextField(key, { key = it }, label = "API key", singleLine = true, modifier = Modifier.fillMaxWidth())
             PillChip("Save and test", true, Modifier.fillMaxWidth()) {
                 val u = url.trim(); val k = key.trim()
                 prefs.baseUrl = u; prefs.apiKey = k
@@ -117,8 +117,8 @@ fun SettingsScreen(
             }
         }
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(mixLen, { mixLen = it.filter(Char::isDigit) }, label = { Text("Mix length (tracks)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(mixModel, { mixModel = it }, label = { Text("Model name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            PrexTextField(mixLen, { mixLen = it.filter(Char::isDigit) }, label = "Mix length (tracks)", singleLine = true, modifier = Modifier.fillMaxWidth())
+            PrexTextField(mixModel, { mixModel = it }, label = "Model name", singleLine = true, modifier = Modifier.fillMaxWidth())
             if (mixInfo.isNotEmpty()) Text(mixInfo, fontSize = 12.sp, color = cs.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillChip("Save", true, Modifier.weight(1f)) {

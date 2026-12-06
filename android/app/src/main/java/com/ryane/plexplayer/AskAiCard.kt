@@ -61,9 +61,9 @@ fun AskAiCard(onReady: () -> Unit = {}, onPlay: (List<Track>, String) -> Unit) {
 
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Ask the AI what to play", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-        OutlinedTextField(
+        PrexTextField(
             prompt, { prompt = it }, modifier = Modifier.fillMaxWidth(), minLines = 2,
-            placeholder = { Text("mostly Logic and Eminem, plus songs like those", fontSize = 13.sp) },
+            placeholder = "mostly Logic and Eminem, plus songs like those",
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(save, { save = it })

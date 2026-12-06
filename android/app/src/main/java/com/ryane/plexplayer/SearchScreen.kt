@@ -45,9 +45,9 @@ fun SearchScreen(
     }
     Column(Modifier.fillMaxWidth()) {
         TopBar("Search")
-        OutlinedTextField(
-            value = q, onValueChange = { q = it }, singleLine = true,
-            placeholder = { Text("Artists, albums, songs") },
+        PrexTextField(
+            q, { q = it }, singleLine = true,
+            placeholder = "Artists, albums, songs",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         err?.let { Text("Search failed: $it", modifier = Modifier.padding(16.dp)) }

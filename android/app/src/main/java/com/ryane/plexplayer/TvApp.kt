@@ -264,13 +264,13 @@ fun TvNowPlaying() {
     val isLike = rank?.manual == "like"
     val isNever = rank?.manual == "never"
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        Art(t.thumb, 420.dp, 18.dp)
-        Spacer(Modifier.width(40.dp))
+        Art(t.thumb, 300.dp, 16.dp)
+        Spacer(Modifier.width(32.dp))
         Column(Modifier.weight(1f)) {
             Text(player.source.uppercase(), fontSize = 14.sp, color = cs.onSurfaceVariant)
-            Text(t.title, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(t.artist ?: "", fontSize = 26.sp)
-            Text(t.album ?: "", fontSize = 18.sp, color = cs.onSurfaceVariant)
+            Text(t.title, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp))
+            Text(t.artist ?: "", fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t.album ?: "", fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = cs.onSurfaceVariant)
             Spacer(Modifier.height(24.dp))
             val dur = if (player.durationMs > 0) player.durationMs else (t.duration_s * 1000).toLong()
             LinearProgressIndicator(progress = { if (dur > 0) (player.positionMs.toFloat() / dur).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth().height(8.dp))
@@ -283,6 +283,8 @@ fun TvNowPlaying() {
                 TvButton("⏮") { player.previous() }
                 TvButton(if (player.isPlaying) "⏸" else "▶", big = true, selected = true) { player.toggle() }
                 TvButton("⏭") { player.next() }
+            }
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 TvButton("♥", selected = isLike) { player.setFeedback(t, !isLike, false) }
                 TvButton("🚫", selected = isNever) { player.setFeedback(t, false, !isNever); if (!isNever) player.next() }
             }
