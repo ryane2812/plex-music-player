@@ -37,7 +37,7 @@ h3 { font-size: 16px; margin: 24px 0 10px; }
 .card { background: var(--surface); border-radius: var(--radius); padding: 14px; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
 .err { color: var(--danger); }
-.ok { color: var(--accent); }
+.ok { color: #4ade80; }  /* green on purpose: it must never turn red when the accent is red */
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btn { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; color: var(--text); }
 .btn:hover { border-color: var(--muted); }

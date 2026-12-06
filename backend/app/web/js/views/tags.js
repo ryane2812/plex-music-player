@@ -80,7 +80,7 @@ export default async function ({ params: [id] }) {
     try {
       const r = await api.editPreview(form());
       where.replaceChildren(
-        r.to ? h('div', null, h('div', { class: 'muted' }, 'New file location'), h('div', { class: 'mono ok', style: { wordBreak: 'break-all' } }, r.to_full || r.to), r.from_full && r.from_full !== (r.to_full || r.to) ? h('div', { class: 'muted small' }, 'now: ' + r.from_full) : null)
+        r.to ? h('div', null, h('div', { class: 'muted' }, 'New file location'), h('div', { class: 'mono', style: { wordBreak: 'break-all', color: 'var(--text)' } }, r.to_full || r.to), r.from_full && r.from_full !== (r.to_full || r.to) ? h('div', { class: 'muted small' }, 'now: ' + r.from_full) : null)
           : h('div', { class: 'muted' }, r.move_status && r.move_status !== 'ok' ? `The file stays where it is (${r.move_status}).` : 'The file stays where it is.'));
     } catch (e) { where.replaceChildren(h('div', { class: 'muted' }, 'Could not work out the new location: ' + e.message)); }
   }, 350);
