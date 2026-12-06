@@ -77,6 +77,48 @@ def find_duplicates(rows, plays: dict):
     return groups
 
 
+SAME_SECONDS = 1.5        # "definitely the same recording": lengths this close
+BITRATE_MARGIN = 64       # kbps a lossy copy must beat the others by to be a clear winner
+
+
+def classify(items, flags=None, liked=frozenset()):
+    """Is this duplicate group safe to settle automatically?
+
+    Returns ("safe", reason, keep_id) only when it is certainly the same recording (same artist, album, title, and
+    lengths within 1.5 s) and one copy is clearly better and the copies to be removed have no history that would be
+    lost (no plays, not marked "really like", not flagged). Everything else is ("review", why, None).
+    """
+    flags = flags or {}
+    ids = [r["track_id"] for r in items]
+    if len(items) < 2:
+        return "review", "only one copy", None
+    albums = {norm(r.get("album")) for r in items}
+    if len(albums) != 1 or (items[0].get("album") or "").strip().lower() in UNKNOWN_ALBUM:
+        return "review", "different or missing album", None
+    durs = [(r.get("duration_ms") or 0) / 1000.0 for r in items]
+    if max(durs) - min(durs) > SAME_SECONDS:
+        return "review", "lengths differ", None
+    if any(flags.get(i) for i in ids):
+        return "review", "a copy is flagged", None
+    best = max(items, key=lambda r: quality_key(r, r.get("plays", 0)))
+    others = [r for r in items if r["track_id"] != best["track_id"]]
+    if any(r.get("plays", 0) > 0 or r["track_id"] in liked for r in others):
+        return "review", "a copy that would be removed has plays or a like", None
+
+    def lossless(r):
+        return (r.get("codec") or "").lower() in LOSSLESS
+    if lossless(best) and not any(lossless(r) for r in others):
+        return "safe", "lossless copy over lossy", best["track_id"]
+    if all(lossless(r) == lossless(best) for r in others) and all((best.get("bitrate") or 0) - (r.get("bitrate") or 0) >= BITRATE_MARGIN
+                                                                    and (best.get("bitrate") or 0) >= 1.25 * (r.get("bitrate") or 0) for r in others):
+        return "safe", "same format at a clearly higher bitrate", best["track_id"]
+    if (best.get("plays", 0) > 0 or best["track_id"] in liked) and all(r.get("plays", 0) == 0 for r in others):
+        # the same quality class, and only one copy has ever been played or liked
+        if all(lossless(r) == lossless(best) for r in others):
+            return "safe", "the copy you play", best["track_id"]
+    return "review", "no clear better copy", None
+
+
 # ---- the scan ----
 
 STATE = {"running": False, "phase": "", "done": 0, "total": 0, "error": "", "started_at": "", "finished_at": "", "cancel": False}

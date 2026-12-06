@@ -124,7 +124,8 @@ export const api = {
   checkStatus: () => get('/checks/status'),
   checkStart: () => post('/checks/start'),
   checkCancel: () => post('/checks/cancel'),
-  checkList: (kind) => get(`/checks/${kind}`),
+  checkList: (kind, q = '') => get(`/checks/${kind}${q}`),
+  checkSafeDupes: () => get('/checks/duplicates/safe'),
   checkIgnore: (kind, key) => post('/checks/ignore', { kind, key }),
   // renaming
   renamePreview: (scope, id) => post('/rename/preview', { scope, id, confirm_backup: false }),

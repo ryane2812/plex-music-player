@@ -13,16 +13,51 @@ export default async function ({ params: [kind] }) {
   const list = h('div', { class: 'stack' });
   root.append(list);
   const reload = () => go('#/checks/' + kind + '?' + Date.now()) ;
-  const data = await api.checkList(kind);
-  if (kind === 'duplicates') P.ensureRanks(data.flatMap((g) => g.items.map((i) => i.id)).slice(0, 500));
+  let bucket = 'review';   // duplicates: start with the ones that need a look
+  let dupRes = kind === 'duplicates' ? await api.checkList(kind, '?bucket=all') : null;
+  const data = dupRes ? dupRes.groups : await api.checkList(kind);
   const trash = async (ids) => {
     if (!(await confirmDialog('Move to trash', `Move ${ids.length} file(s) to the cleanup trash? You can restore them from the trash.`, 'Move to trash'))) return false;
     const r = await api.deleteFiles(ids); toast(`Moved ${r.moved} file(s). Plex is rescanning.`); return true;
   };
-  if (!data.length) list.append(h('p', { class: 'muted' }, 'Nothing found.'));
+  if (!data.length && kind !== 'duplicates') list.append(h('p', { class: 'muted' }, 'Nothing found.'));
 
   if (kind === 'duplicates') {
-    for (const g of data) {
+    const counts = dupRes.counts;
+    const summary = h('div', { class: 'card stack' });
+    const chips = h('div', { class: 'chips' });
+    const drawGroups = () => {
+      for (const c of [...list.children]) c.remove();
+      const shown = dupRes.groups.filter((g) => bucket === 'all' || g.bucket === bucket);
+      if (!shown.length) list.append(h('p', { class: 'muted' }, bucket === 'safe' ? 'No safe groups.' : 'Nothing here.'));
+      shown.slice(0, 150).forEach(renderGroup);
+      if (shown.length > 150) list.append(h('p', { class: 'muted' }, `Showing the first 150 of ${shown.length}. Settle these and reload for more.`));
+      P.ensureRanks(shown.slice(0, 150).flatMap((g) => g.items.map((i) => i.id)).slice(0, 500));
+    };
+    const chip = (key, label) => h('button', { class: 'btn' + (bucket === key ? ' sel' : ''), onclick: (e) => { bucket = key; [...chips.children].forEach((c) => c.classList.remove('sel')); e.currentTarget.classList.add('sel'); drawGroups(); } }, label);
+    chips.append(chip('review', `Needs a look (${counts.review})`), chip('safe', `Safe to settle (${counts.safe})`), chip('all', `All (${counts.safe + counts.review})`));
+    const bulk = h('button', { class: 'btn primary' }, `Trash the extra copies in all ${counts.safe} safe groups`);
+    bulk.disabled = !counts.safe;
+    bulk.onclick = guard(bulk, async () => {
+      const plan = await api.checkSafeDupes();
+      const ex = plan.sample[0];
+      const eg = ex ? `\n\nFor example: keep ${ex.keep.artist} - ${ex.keep.album} - ${ex.keep.title} (${(ex.keep.codec || '').toUpperCase()} ${ex.keep.bitrate || ''} kbps), remove ${ex.remove.map((r) => (r.codec || '').toUpperCase() + ' ' + (r.bitrate || '') + ' kbps').join(', ')}.` : '';
+      if (!(await confirmDialog('Trash the extra copies', `${plan.groups} groups are the same recording (same artist, album and title, same length) with one clearly better copy. This moves ${plan.remove.length} worse copies to the cleanup trash and keeps the better ones. Nothing is erased, you can restore from Library cleanup, Trash.${eg}`, `Move ${plan.remove.length} files`))) return;
+      let moved = 0, failed = 0;
+      for (let i = 0; i < plan.remove.length; i += 100) {
+        bulk.textContent = `Moving… ${moved + failed} of ${plan.remove.length}`;
+        try { const r = await api.deleteFiles(plan.remove.slice(i, i + 100)); moved += r.moved; failed += r.errors.length; } catch (e) { failed += Math.min(100, plan.remove.length - i); }
+      }
+      toast(`Moved ${moved} files to the trash.${failed ? ' ' + failed + ' could not be moved.' : ''} Plex is rescanning.`, failed ? 'error' : undefined);
+      reload();
+    });
+    summary.append(h('b', null, `${counts.safe + counts.review} groups of duplicates`),
+      h('span', { class: 'muted small' }, `${counts.safe} are certainly the same recording with one clearly better copy (lossless over lossy, or a much higher bitrate, or the only copy you have played), and none of the copies being removed has plays or a like. ${counts.review} need a look: different album, different length, flagged, or no clear winner.`),
+      bulk, chips);
+    root.insertBefore(summary, list);
+    drawGroups();
+    function renderGroup(g) {
+    {
       let keepId = (g.items.find((i) => i.keep) || g.items[0]).id;
       const ref = g.items.find((i) => i.keep) || g.items[0];
       const card = h('div', { class: 'card dupgroup' });
@@ -59,6 +94,7 @@ export default async function ({ params: [kind] }) {
       }
       paint();
       list.append(card);
+    }
     }
   } else {
     let filter = 'All';

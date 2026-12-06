@@ -1473,20 +1473,41 @@ def checks_missing():
             if _checks.missing_reasons(r) and r["track_id"] not in ign][:1000]
 
 
-@app.get("/checks/duplicates", dependencies=[Depends(auth)])
-def checks_duplicates():
+def _dup_groups():
     conn = db.connect()
     rows = [dict(r) for r in conn.execute("SELECT * FROM check_tracks").fetchall()]
     plays = {r["track_id"]: r["n"] for r in conn.execute("SELECT track_id, COUNT(*) AS n FROM plays GROUP BY track_id").fetchall()}
-    ign = _ignored("duplicate")
     flags = {r["track_id"]: r["flag"] for r in conn.execute("SELECT track_id, flag FROM flags")}
+    liked = {r["track_id"] for r in conn.execute("SELECT track_id FROM feedback WHERE really_like=1")}
+    ign = _ignored("duplicate")
     out = []
     for g in _checks.find_duplicates(rows, plays):
         if g["key"] in ign:
             continue
-        out.append({"key": g["key"], "items": [_item(r, plays=r["plays"], keep=r["keep"], path=r.get("path"), flag=flags.get(r["track_id"]))
-                                               for r in g["items"]]})
-    return out[:300]
+        its = [{**r, "plays": r["plays"]} for r in g["items"]]
+        bucket, reason, keep = _checks.classify(its, flags, liked)
+        out.append({"key": g["key"], "bucket": bucket, "reason": reason, "safe_keep": keep,
+                    "items": [_item(r, plays=r["plays"], keep=(r["track_id"] == keep) if keep else r["keep"], path=r.get("path"), flag=flags.get(r["track_id"]))
+                              for r in its]})
+    return out
+
+
+@app.get("/checks/duplicates", dependencies=[Depends(auth)])
+def checks_duplicates(bucket: str = "all"):
+    groups = _dup_groups()
+    counts = {"safe": sum(1 for g in groups if g["bucket"] == "safe"), "review": sum(1 for g in groups if g["bucket"] == "review")}
+    shown = [g for g in groups if bucket == "all" or g["bucket"] == bucket]
+    return {"counts": counts, "groups": shown[:300]}
+
+
+@app.get("/checks/duplicates/safe", dependencies=[Depends(auth)])
+def checks_duplicates_safe():
+    """The files to remove if every safe group is settled: everything but the clearly better copy."""
+    groups = [g for g in _dup_groups() if g["bucket"] == "safe"]
+    remove = [i["id"] for g in groups for i in g["items"] if i["id"] != g["safe_keep"]]
+    return {"groups": len(groups), "remove": remove, "sample": [
+        {"keep": next(i for i in g["items"] if i["id"] == g["safe_keep"]), "reason": g["reason"],
+         "remove": [i for i in g["items"] if i["id"] != g["safe_keep"]]} for g in groups[:5]]}
 
 
 class IgnoreBody(BaseModel):
