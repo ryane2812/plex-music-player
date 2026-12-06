@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { iconLabel } from '../icons.js';
-import { h } from '../ui.js';
+import { h, toast } from '../ui.js';
 import { trackTable, artImg, shuffle, go, albumMenu, groupBadge, selectButton } from '../components.js';
 import * as P from '../player.js';
 
@@ -15,6 +15,7 @@ export default async function ({ params: [id] }) {
       h('div', { class: 'row', style: { marginTop: '14px' } },
         h('button', { class: 'btn primary', onclick: () => P.playQueue(tracks, 0, t0.album) }, iconLabel('play', 'Play')),
         h('button', { class: 'btn', onclick: () => P.playQueue(shuffle(tracks), 0, t0.album) }, 'Shuffle'),
+        h('button', { class: 'btn', title: 'Endless songs that sound like this album', onclick: async () => { try { toast('Starting radio…'); await P.startRadio('album', id); } catch (e) { toast(e.message, 'error'); } } }, iconLabel('music', 'Radio')),
         h('button', { class: 'btn', onclick: () => go(`#/rename/album/${id}`) }, 'Rename files…'),
         selectButton(),
         t0.id ? h('button', { class: 'btn', onclick: () => go(`#/tags/${t0.id}`) }, 'Edit tags and cover') : null))));
