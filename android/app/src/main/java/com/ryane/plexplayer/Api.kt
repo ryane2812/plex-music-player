@@ -575,7 +575,6 @@ object Relay { @Volatile var on = false }
 data class RadioBody(val kind: String, val id: String, val length: Int = 60, val exclude: List<String> = emptyList())
 
 @Serializable
-@Serializable
 data class ForgottenBody(val months: Int = 6, val length: Int = 50)
 
 @Serializable
