@@ -12,8 +12,10 @@ android {
         applicationId = "com.ryane.plexplayer"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI passes the run number, so every build is newer than the last and the in-app updater can tell.
+        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "0.1.$build"
     }
 
     // Fixed signing key so every build installs over the previous one (this is a debug key, not a secret).

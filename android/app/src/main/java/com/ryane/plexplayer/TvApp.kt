@@ -122,6 +122,7 @@ fun TvShell(
     val play: (List<Track>, Int, String) -> Unit = { l, i, s -> if (l.isNotEmpty()) { player.playQueue(l, i, s) } }
 
     Column(Modifier.fillMaxSize()) {
+        UpdateBanner()
         Row(Modifier.weight(1f).fillMaxWidth()) {
             // left rail
             Column(Modifier.width(210.dp).fillMaxHeight().background(cs.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -114,6 +114,7 @@ fun Root(prefs: Prefs) {
                 TvShell(prefs, light, accent, { light = it; prefs.light = it }, { accent = it; prefs.accentIndex = it }, { u, k -> api = Api(u, k) })
             } else
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                UpdateBanner()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (val d = dest) {
                         Dest.Home -> HomeScreen(
