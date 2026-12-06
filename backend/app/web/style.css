@@ -100,6 +100,9 @@ table.tracks img { width: 36px; height: 36px; border-radius: 6px; display: block
 /* queue */
 .qitem { display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 8px; cursor: pointer; }
 .qitem:hover { background: var(--surface); }
+.qitem.dragging { opacity: .4; }
+.qitem.dropabove { box-shadow: 0 -2px 0 var(--accent); }
+.qitem.dropbelow { box-shadow: 0 2px 0 var(--accent); }
 .qitem.cur { background: var(--surface2); }
 .qitem img { width: 40px; height: 40px; border-radius: 6px; }
 
@@ -176,3 +179,4 @@ h1.row { gap: 8px; }
 .foldhead { all: unset; display: block; cursor: pointer; margin: 14px 12px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .foldhead:hover { color: var(--text); }
 .foldhead .chev { display: inline-block; width: 12px; }
+.qitem img { -webkit-user-drag: none; }

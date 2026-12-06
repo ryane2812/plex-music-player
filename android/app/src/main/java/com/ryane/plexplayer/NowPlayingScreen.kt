@@ -26,6 +26,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -116,8 +120,26 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
         Text("Up next", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
         val upcoming = player.queue.withIndex().drop(player.index + 1).take(80)
         if (upcoming.isEmpty()) Text("Nothing queued", fontSize = 13.sp, color = cs.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+        var dragFrom by remember { mutableStateOf(-1) }
+        var dragY by remember { mutableStateOf(0f) }
+        val first = player.index + 1
+        val last = player.queue.size - 1
+        val dragTo = if (dragFrom < 0) -1 else (dragFrom + Math.round(dragY / rowPx)).coerceIn(first, last)
         upcoming.forEach { (i, q) ->
-            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            // while dragging: the dragged row follows the finger, the rows it passes slide one step out of the way
+            val shift = when {
+                dragFrom < 0 -> 0f
+                i == dragFrom -> dragY
+                dragFrom < dragTo && i in (dragFrom + 1)..dragTo -> -rowPx
+                dragFrom > dragTo && i in dragTo until dragFrom -> rowPx
+                else -> 0f
+            }
+            Row(Modifier.fillMaxWidth().height(56.dp)
+                .graphicsLayer { translationY = shift }
+                .zIndex(if (i == dragFrom) 1f else 0f)
+                .background(if (i == dragFrom) cs.surfaceVariant else androidx.compose.ui.graphics.Color.Transparent),
+                verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).clickable { player.jumpTo(i) }, verticalAlignment = Alignment.CenterVertically) {
                     Art(q.thumb, 40.dp, 8.dp)
                     Column(Modifier.padding(start = 10.dp)) {
@@ -125,8 +147,17 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
                         Text(q.artist ?: "", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
                     }
                 }
-                if (i > player.index + 1) Box(Modifier.size(36.dp).clickable { player.moveItem(i, i - 1) }, contentAlignment = Alignment.Center) { Text("▲", fontSize = 13.sp) }
-                if (i < player.queue.size - 1) Box(Modifier.size(36.dp).clickable { player.moveItem(i, i + 1) }, contentAlignment = Alignment.Center) { Text("▼", fontSize = 13.sp) }
+                Box(Modifier.size(width = 40.dp, height = 56.dp).pointerInput(i) {
+                    detectDragGestures(
+                        onDragStart = { dragFrom = i; dragY = 0f },
+                        onDragEnd = {
+                            val to = (i + Math.round(dragY / rowPx)).coerceIn(first, last)
+                            if (dragFrom >= 0 && to != i) player.moveItem(i, to)
+                            dragFrom = -1; dragY = 0f
+                        },
+                        onDragCancel = { dragFrom = -1; dragY = 0f },
+                    ) { change, drag -> change.consume(); dragY += drag.y }
+                }, contentAlignment = Alignment.Center) { Text("≡", fontSize = 22.sp, color = cs.onSurfaceVariant) }
                 Box(Modifier.size(36.dp).clickable { player.removeAt(i) }, contentAlignment = Alignment.Center) { PrexIcon(Ic.Close, 26.dp) }
             }
         }

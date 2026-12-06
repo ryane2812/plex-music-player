@@ -109,6 +109,16 @@ export function removeAt(i) {
   if (i < state.index) state.index--;
   save(); emit('queue');
 }
+/** Drag-and-drop in the queue: move one entry to a new spot, keeping the playing song playing. */
+export function moveItem(from, to) {
+  const n = state.queue.length;
+  if (from === to || from < 0 || to < 0 || from >= n || to >= n) return;
+  const playing = state.queue[state.index];
+  const [t] = state.queue.splice(from, 1);
+  state.queue.splice(to, 0, t);
+  state.index = Math.max(0, state.queue.indexOf(playing));
+  save(); emit('queue');
+}
 /** Jump to another queue entry. removeAfter: queue index to remove once we have left it. */
 export function jumpTo(i, removeAfter) {
   if (i < 0 || i >= state.queue.length) { stop(); return; }

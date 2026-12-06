@@ -188,11 +188,29 @@ function buildPlayerBar() {
   return [left, center, right];
 }
 
+let drag = -1;
 function renderQueue(panel) {
   const q = P.state.queue;
   panel.replaceChildren(
     h('div', { class: 'row', style: { marginBottom: '8px' } }, h('b', { class: 'grow' }, 'Queue'), h('span', { class: 'muted small' }, P.state.source)),
-    ...q.map((t, i) => h('div', { class: 'qitem' + (i === P.state.index ? ' cur' : ''), onclick: () => P.jumpTo(i) },
+    ...q.map((t, i) => h('div', { class: 'qitem' + (i === P.state.index ? ' cur' : ''), draggable: 'true', title: 'Drag to reorder', onclick: () => P.jumpTo(i),
+      ondragstart: (e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); drag = i; e.currentTarget.classList.add('dragging'); },
+      ondragend: () => { drag = -1; panel.querySelectorAll('.dragging,.dropabove,.dropbelow').forEach((x) => x.classList.remove('dragging', 'dropabove', 'dropbelow')); },
+      ondragover: (e) => {
+        if (drag < 0) return;
+        e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+        const r = e.currentTarget.getBoundingClientRect(), below = e.clientY > r.top + r.height / 2;
+        panel.querySelectorAll('.dropabove,.dropbelow').forEach((x) => x.classList.remove('dropabove', 'dropbelow'));
+        e.currentTarget.classList.add(below ? 'dropbelow' : 'dropabove');
+      },
+      ondrop: (e) => {
+        e.preventDefault();
+        const r = e.currentTarget.getBoundingClientRect(), below = e.clientY > r.top + r.height / 2;
+        let to = i + (below ? 1 : 0);
+        if (drag < to) to--;
+        const from = drag; drag = -1;
+        P.moveItem(from, to);
+      } },
       artImg(t.thumb, 80, '', 40),
       h('div', { class: 'grow' }, h('div', { class: 'ellipsis' }, t.title), h('div', { class: 'muted small ellipsis' }, t.artist || '')),
       h('button', { class: 'icon ic', title: 'Remove', onclick: (e) => { e.stopPropagation(); P.removeAt(i); } }, icon('close', 24)))));
