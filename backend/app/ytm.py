@@ -17,11 +17,11 @@ from datetime import datetime, timezone
 from . import db
 
 MUSIC_ROOT = os.environ.get("MUSIC_ROOT", "/music")
-DOWNLOAD_DIR = os.environ.get("YTM_DOWNLOAD_DIR", os.path.join(MUSIC_ROOT, "Prex Downloads"))
+DOWNLOAD_DIR = os.environ.get("YTM_DOWNLOAD_DIR", MUSIC_ROOT)   # straight into the Plex music library: Artist/Album/NN - Title
 COOKIE_FILE = os.environ.get("YTM_COOKIE_FILE", "/data/ytm_cookies.txt")
 ORIGIN = "https://music.youtube.com"
 SETTING = "ytm_headers"
-FORMAT = os.environ.get("YTM_FORMAT", "m4a").lower()          # m4a (as downloaded) or mp3 (converted, like the old yt-dlp setup)
+FORMAT = os.environ.get("YTM_FORMAT", "mp3").lower()          # mp3 (converted, like the old yt-dlp setup) or m4a (as downloaded)
 ARCHIVE = os.environ.get("YTM_ARCHIVE", "/data/ytm_archive.txt")      # videos Prex has downloaded
 IMPORT_ARCHIVE = os.environ.get("YTM_IMPORT_ARCHIVE", "/data/import-archive.txt")  # an archive.txt from an older yt-dlp setup
 SLEEP_BETWEEN = (5, 15)   # seconds, as polite as the old setup
@@ -225,7 +225,8 @@ def known_video_ids(force=False) -> set:
                 ids |= parse_archive(f.read())
         except OSError:
             pass
-    for root, _dirs, files in os.walk(DOWNLOAD_DIR):
+    for root, dirs, files in os.walk(DOWNLOAD_DIR):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
         for fn in files:
             if fn.endswith(".info.json"):
                 try:
