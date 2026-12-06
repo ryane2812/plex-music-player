@@ -15,7 +15,7 @@ android {
         // CI passes the run number, so every build is newer than the last and the in-app updater can tell.
         val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = build
-        versionName = "0.1.$build"
+        versionName = System.getenv("APP_VERSION") ?: "1.0.0"
     }
 
     // Fixed signing key so every build installs over the previous one (this is a debug key, not a secret).

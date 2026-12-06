@@ -3,7 +3,7 @@ name: Build Android app
 on:
   push:
     branches: [main]
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "VERSION", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Work out the version
+        id: ver
+        run: |
+          base=$(git log -1 --format=%H -- VERSION)
+          echo "v=$(tr -d '[:space:]' < VERSION).$(git rev-list --count $base..HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -23,13 +30,17 @@ jobs:
           gradle-version: "8.7"
       - name: Build debug APK
         working-directory: android
+        env:
+          APP_VERSION: ${{ steps.ver.outputs.v }}
         run: gradle :app:assembleDebug --no-daemon
       - name: Publish APK as the "latest" release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest build ${{ github.run_number }}
-          body: build=${{ github.run_number }}
+          name: Prex ${{ steps.ver.outputs.v }} (build ${{ github.run_number }})
+          body: |
+            build=${{ github.run_number }}
+            version=${{ steps.ver.outputs.v }}
           prerelease: true
           files: android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4

@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
@@ -70,6 +71,7 @@ fun SettingsScreen(
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         TopBar("Settings", onBack)
+        Text("Prex ${Updater.installedVersion(LocalContext.current)} (build ${Updater.installedBuild(LocalContext.current)})", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 
         SectionTitle("Appearance")
         Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

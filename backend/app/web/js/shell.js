@@ -100,8 +100,8 @@ const verLabel = h('div', { class: 'verlabel muted small' }, '');
 api.updateCheck().then((u) => {
   const v = u.version;
   if (!v) return;
-  verLabel.textContent = `Prex build ${v.build}${v.sha ? ' · ' + v.sha : ''}`;
-  verLabel.title = u.built_at ? 'Built ' + new Date(u.built_at * 1000).toLocaleString() : '';
+  verLabel.textContent = `Prex ${v.version || 'dev'}`;
+  verLabel.title = [v.sha && 'commit ' + v.sha, v.build && 'build ' + v.build, u.built_at && 'built ' + new Date(u.built_at * 1000).toLocaleString()].filter(Boolean).join(' · ');
 }).catch(() => {});
 
 export function highlightNav() {

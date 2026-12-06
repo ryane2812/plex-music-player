@@ -8,8 +8,9 @@ COPY app ./app
 ARG BUILT_AT=
 ARG BUILD_NUMBER=
 ARG GIT_SHA=
+ARG APP_VERSION=
 RUN if [ -n "$BUILT_AT" ]; then date -u -d "$BUILT_AT" +%s > /srv/built_at; else date -u +%s > /srv/built_at; fi
-RUN echo "${BUILD_NUMBER:-dev}|${GIT_SHA:-}" > /srv/version
+RUN echo "${APP_VERSION:-dev}|${GIT_SHA:-}|${BUILD_NUMBER:-}" > /srv/version
 ENV DB_PATH=/data/player.db
 VOLUME /data
 EXPOSE 8080

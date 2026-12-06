@@ -33,12 +33,14 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 
-data class UpdateInfo(val build: Int, val url: String)
+data class UpdateInfo(val build: Int, val url: String, val version: String = "")
 
 /** Checks the GitHub "latest" release for a newer build, downloads it and hands it to Android's installer. */
 object Updater {
     private const val API = "https://api.github.com/repos/ryane2812/plex-music-player/releases/tags/latest"
     private val http = OkHttpClient()
+
+    fun installedVersion(ctx: Context): String = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
 
     @Suppress("DEPRECATION")
     fun installedBuild(ctx: Context): Int {
@@ -59,7 +61,7 @@ object Updater {
                     val a = assets.getJSONObject(i)
                     if (a.optString("name").endsWith(".apk")) url = a.optString("browser_download_url")
                 }
-                if (url != null && build > installedBuild(ctx)) UpdateInfo(build, url) else null
+                if (url != null && build > installedBuild(ctx)) UpdateInfo(build, url, Regex("version=([0-9.]+)").find(j.optString("body"))?.groupValues?.get(1) ?: "") else null
             }
         }.getOrNull()
     }
@@ -122,7 +124,7 @@ fun UpdateBanner() {
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Update available (build ${u.build}, you have ${Updater.installedBuild(ctx)})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.primary)
+            Text(if (u.version.isNotEmpty()) "Update available (${u.version}, you have ${Updater.installedVersion(ctx)})" else "Update available (build ${u.build}, you have ${Updater.installedBuild(ctx)})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.primary)
             val p = pct
             if (p != null && downloaded == null) Text("Downloading… $p%", fontSize = 12.sp, color = cs.onSurfaceVariant)
             else if (msg.isNotEmpty()) Text(msg, fontSize = 12.sp, color = cs.onSurfaceVariant)

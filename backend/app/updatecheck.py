@@ -23,10 +23,10 @@ VERSION_FILE = os.environ.get("VERSION_FILE", "/srv/version")
 def version() -> dict:
     """This server's build number and commit, written into the image when it is built."""
     try:
-        n, sha = open(VERSION_FILE).read().strip().split("|", 1)
-        return {"build": n or "dev", "sha": sha[:7]}
+        parts = open(VERSION_FILE).read().strip().split("|")
+        return {"version": parts[0] or "dev", "sha": (parts[1] if len(parts) > 1 else "")[:7], "build": parts[2] if len(parts) > 2 else ""}
     except Exception:
-        return {"build": "dev", "sha": ""}
+        return {"version": "dev", "sha": "", "build": ""}
 
 
 def built_at() -> int | None:
