@@ -107,7 +107,7 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
         Loaded({ listOf(api.artistAlbums(artist.id) to runCatching { api.credits(artist.id) }.getOrNull()) }, artist.id) { l ->
             val (own, cr) = l[0]
             // albums credited to several artists (e.g. by two of them) show under each of them
-            val albums = own + (cr?.shared_albums ?: emptyList())
+            val albums = (own + (cr?.shared_albums ?: emptyList())).sortedWith(compareBy({ it.year ?: 9999 }, { it.title.lowercase() }))
             val features = cr?.features ?: emptyList()
             LaunchedEffect(albums) { player.loadGroupRanks("album", albums.map { it.id }) }
             LazyColumn {

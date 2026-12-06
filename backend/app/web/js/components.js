@@ -61,7 +61,9 @@ const gcache = new Map(); // "album:12" -> { r, at }
 const gqueue = { album: new Map(), artist: new Map() };
 let gtimer = null;
 function paintGroup(el, r) {
-  if (r && r.plays > 0) { el.textContent = r.emoji + ' '; el.className = 'rank faded'; el.title = 'Suggested from your plays'; }
+  const ex = r && r.explicit > 0 ? '🔞 ' : '';
+  if (r && r.plays > 0) { el.textContent = ex + r.emoji + ' '; el.className = 'rank faded'; el.title = (ex ? `${r.explicit} song(s) need the explicit version. ` : '') + 'Ranking suggested from your plays'; }
+  else if (ex) { el.textContent = ex; el.className = 'rank'; el.title = `${r.explicit} song(s) here need the explicit version`; }
   else el.textContent = '';
 }
 export function groupBadge(kind, id) {

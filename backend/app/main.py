@@ -356,7 +356,8 @@ def library_letters(kind: str = "track"):
 
 @app.get("/library/artists/{artist_id}/albums", dependencies=[Depends(auth)])
 def artist_albums(artist_id: str):
-    return _plex(lambda: [plex.album_dict(a) for a in plex.server().fetchItem(int(artist_id)).albums()])
+    albums = _plex(lambda: [plex.album_dict(a) for a in plex.server().fetchItem(int(artist_id)).albums()])
+    return plex.in_release_order(albums)
 
 
 @app.get("/library/albums/{album_id}/tracks", dependencies=[Depends(auth)])
@@ -528,11 +529,30 @@ def rank_groups(b: GroupRankBatch):
     conn = db.connect()
     emojis = _emojis(conn)
     out = {}
+    explicit = _explicit_by_group(conn, col)
     for gid in b.ids[:500]:
         grades = [Grade(r["grade"]) for r in conn.execute(
             f"SELECT grade FROM plays WHERE {col}=? AND grade IS NOT NULL", (gid,))]
         tier = rank_group([TrackHistory(grades)])
-        out[gid] = {"tier": tier.value, "emoji": emojis[tier.value], "plays": len(grades), "manual": None}
+        out[gid] = {"tier": tier.value, "emoji": emojis[tier.value], "plays": len(grades), "manual": None,
+                    "explicit": explicit.get(gid, 0)}
+    return out
+
+
+def _explicit_by_group(conn, col):
+    """How many songs flagged 'needs explicit version' each album (or artist) has, so the lists can mark it."""
+    ids = {r["track_id"] for r in conn.execute("SELECT track_id FROM flags WHERE flag='explicit'")}
+    if not ids:
+        return {}
+    try:
+        tracks = mix_job.all_tracks()
+    except Exception:  # noqa: BLE001
+        return {}
+    key = "album_id" if col == "album_id" else "artist_id"
+    out = {}
+    for t in tracks:
+        if t["id"] in ids and t.get(key):
+            out[t[key]] = out.get(t[key], 0) + 1
     return out
 
 

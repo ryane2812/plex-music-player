@@ -102,7 +102,9 @@ fun SectionTitle(text: String) {
 @Composable
 fun groupEmoji(kind: String, id: String): String {
     val r = LocalPlayer.current.groupRanks["$kind:$id"]
-    return if (r != null && r.plays > 0) r.emoji + " " else ""
+    if (r == null) return ""
+    // 🔞 = some of its songs are flagged "needs explicit version"
+    return (if (r.explicit > 0) "🔞 " else "") + (if (r.plays > 0) r.emoji + " " else "")
 }
 
 @Composable

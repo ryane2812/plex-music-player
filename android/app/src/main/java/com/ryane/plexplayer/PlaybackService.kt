@@ -70,7 +70,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Album or artist ranking emojis for the car's browse lists, as "😍 " in front of the name (empty when there is no history). */
     private suspend fun groupEmojis(kind: String, ids: List<String>): Map<String, String> =
-        runCatching { api().groupRanks(kind, ids).filter { it.value.plays > 0 }.mapValues { it.value.emoji + " " } }
+        runCatching { api().groupRanks(kind, ids).filter { it.value.plays > 0 || it.value.explicit > 0 }.mapValues { (if (it.value.explicit > 0) "🔞 " else "") + (if (it.value.plays > 0) it.value.emoji + " " else "") } }
             .getOrDefault(emptyMap())
 
     private suspend fun children(parentId: String): List<MediaItem> {

@@ -21,8 +21,10 @@ export default async function ({ params: [id] }) {
       h('button', { class: 'btn', title: 'Endless songs that sound like this artist', onclick: async () => { try { toast('Starting radio…'); await P.startRadio('artist', id); } catch (e) { toast(e.message, 'error'); } } }, iconLabel('music', 'Radio')),
       h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'), selectButton()),
     h('h3', null, 'Albums'),
-    h('div', { class: 'grid' }, own.map((a) => albumTile(a, a.year ? String(a.year) : '')),
-      shared.map((a) => albumTile(a, a.artist || 'Shared album'))));
+    // one list in release order: the artist's own albums and the shared ones together
+    h('div', { class: 'grid' }, [...own.map((a) => [a, a.year ? String(a.year) : '']), ...shared.map((a) => [a, a.artist || 'Shared album'])]
+      .sort((x, y) => (x[0].year || 9999) - (y[0].year || 9999) || String(x[0].title).localeCompare(String(y[0].title)))
+      .map(([a, sub]) => albumTile(a, sub))));
   if (features.length) {
     root.append(h('h3', null, `Features (${features.length})`),
       h('p', { class: 'muted small' }, 'Songs where this artist is a guest or collaborator. They are filed under another artist.'),

@@ -42,6 +42,11 @@ def album_dict(a):
             "artist_id": str(a.parentRatingKey), "year": a.year, "thumb": a.thumb}
 
 
+def in_release_order(albums):
+    """Oldest release first. Albums with no year go last, and ties keep a stable alphabetical order."""
+    return sorted(albums, key=lambda a: (a.get("year") or 9999, (a.get("title") or "").lower()))
+
+
 def track_dict(t):
     return {"id": str(t.ratingKey), "title": t.title, "artist": t.grandparentTitle,
             "artist_id": str(t.grandparentRatingKey), "album": t.parentTitle,
