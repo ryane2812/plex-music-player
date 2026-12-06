@@ -56,6 +56,7 @@ sealed interface TvDest {
     data object Search : TvDest
     data object Settings : TvDest
     data object NowPlaying : TvDest
+    data object Queue : TvDest
     data class ArtistD(val a: Artist) : TvDest
     data class AlbumD(val a: Album) : TvDest
     data class PlaylistD(val p: Playlist) : TvDest
@@ -84,11 +85,11 @@ fun TvTile(thumb: String?, title: String, sub: String?, onClick: () -> Unit) {
 }
 
 @Composable
-fun TvButton(text: String, big: Boolean = false, selected: Boolean = false, onClick: () -> Unit) {
+fun TvButton(text: String, big: Boolean = false, selected: Boolean = false, pad: Int = 0, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Box(
         Modifier.height(if (big) 72.dp else 56.dp).background(if (selected) cs.primary else cs.surfaceVariant, RoundedCornerShape(36.dp))
-            .tvFocus(onClick, RoundedCornerShape(36.dp)).padding(horizontal = if (big) 36.dp else 26.dp),
+            .tvFocus(onClick, RoundedCornerShape(36.dp)).padding(horizontal = if (pad > 0) pad.dp else if (big) 36.dp else 26.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, fontSize = if (big) 26.sp else 18.sp, fontWeight = FontWeight.SemiBold, color = if (selected) DarkInk else cs.onSurface) }
 }
@@ -144,31 +145,31 @@ fun TvShell(
                     TvDest.Albums -> TvGrid({ it.albums().sortedBy { a -> a.title.lowercase() } }, "albums") { a -> TvTile(a.thumb, a.title, a.artist) { go(TvDest.AlbumD(a)) } }
                     TvDest.Playlists -> TvGrid({ it.playlists() }, "playlists") { p -> TvTile(p.thumb, p.title, "${p.count} songs") { go(TvDest.PlaylistD(p)) } }
                     TvDest.Search -> SearchScreen({ go(TvDest.ArtistD(it)) }, { go(TvDest.AlbumD(it)) }, play)
-                    TvDest.NowPlaying -> TvNowPlaying()
+                    TvDest.NowPlaying -> TvNowPlaying { go(TvDest.Queue) }
+                    TvDest.Queue -> TvQueue()
                     TvDest.Settings -> SettingsScreen(prefs, light, accent, onLight, onAccent, onApi, null, {}, {}, {}, {})
                     is TvDest.ArtistD -> TvGrid({ it.artistAlbums(d.a.id) }, "artist:${d.a.id}", d.a.name) { a -> TvTile(a.thumb, a.title, a.year?.toString()) { go(TvDest.AlbumD(a)) } }
                     is TvDest.AlbumD -> TvTrackList(d.a.title, d.a.artist, d.a.thumb, true, { it.albumTracks(d.a.id) }, "album:${d.a.id}", play)
                     is TvDest.PlaylistD -> TvTrackList(d.p.title, "${d.p.count} songs", d.p.thumb, false, { it.playlistTracks(d.p.id) }, "playlist:${d.p.id}", play)
                 }
             }
-        }
-        // bottom strip: what's playing, with remote-friendly controls
-        val cur = player.current
-        if (cur != null && dest != TvDest.NowPlaying) {
-            Row(Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 24.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Art(cur.thumb, 56.dp, 8.dp)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(cur.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(cur.artist ?: "", fontSize = 14.sp, color = cs.onSurfaceVariant, maxLines = 1)
+            // right panel: what's playing, with remote-friendly controls (keeps the whole height free for scrolling pages)
+            val cur = player.current
+            if (cur != null && dest != TvDest.NowPlaying) {
+                Column(Modifier.width(250.dp).fillMaxHeight().background(cs.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Art(cur.thumb, 226.dp, 12.dp)
+                    Text(cur.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(cur.artist ?: "", fontSize = 14.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TvButton("⏮", pad = 18) { player.previous() }
+                        TvButton(if (player.isPlaying) "⏸" else "▶", selected = true, pad = 18) { player.toggle() }
+                        TvButton("⏭", pad = 18) { player.next() }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TvButton("Queue", pad = 14) { go(TvDest.Queue) }
+                        TvButton("Open", pad = 14) { go(TvDest.NowPlaying) }
+                    }
                 }
-                TvButton("⏮") { player.previous() }
-                Spacer(Modifier.width(10.dp))
-                TvButton(if (player.isPlaying) "⏸" else "▶", selected = true) { player.toggle() }
-                Spacer(Modifier.width(10.dp))
-                TvButton("⏭") { player.next() }
-                Spacer(Modifier.width(10.dp))
-                TvButton("Open") { go(TvDest.NowPlaying) }
             }
         }
     }
@@ -254,7 +255,7 @@ fun TvHome(play: (List<Track>, Int, String) -> Unit, onAlbum: (Album) -> Unit, o
 }
 
 @Composable
-fun TvNowPlaying() {
+fun TvNowPlaying(onQueue: () -> Unit = {}) {
     val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
     val t = player.current
@@ -287,6 +288,27 @@ fun TvNowPlaying() {
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 TvButton("♥", selected = isLike) { player.setFeedback(t, !isLike, false) }
                 TvButton("🚫", selected = isNever) { player.setFeedback(t, false, !isNever); if (!isNever) player.next() }
+                TvButton("Queue") { onQueue() }
+            }
+        }
+    }
+}
+
+@Composable
+fun TvQueue() {
+    val player = LocalPlayer.current
+    val cs = MaterialTheme.colorScheme
+    val q = player.queue
+    if (q.isEmpty()) { Text("The queue is empty.", fontSize = 22.sp, color = cs.onSurfaceVariant); return }
+    val state = androidx.compose.foundation.lazy.rememberLazyListState(maxOf(0, player.index - 1))
+    Column {
+        Text("Queue", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("${q.size} songs. Press OK on one to jump to it. Now playing is highlighted.", fontSize = 14.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 10.dp))
+        LazyColumn(state = state) {
+            itemsIndexed(q) { i, t ->
+                Box(Modifier.background(if (i == player.index) cs.surfaceVariant else Color.Transparent, RoundedCornerShape(10.dp))) {
+                    TvTrackRow(t, i + 1) { player.jumpTo(i) }
+                }
             }
         }
     }
