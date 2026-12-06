@@ -64,6 +64,57 @@ def named_artists(prompt, artists):
     return found
 
 
+def focus_share(prompt, matched):
+    """How much of the playlist should be the named artists, read from the wording. "Mostly" is most of it,
+    "a little" is a sprinkle, and anything else is about half, so "and similar" really brings in other artists."""
+    p = _norm(prompt)
+    if re.search(r"\b(only|just|nothing but)\b", p):
+        return 0.9
+    if re.search(r"\b(mostly|mainly|heavy|lots of|a lot of)\b", p):
+        return 0.7
+    if re.search(r"\b(a little|a bit of|a few|some|sprinkle|touch of|little bit)\b", p):
+        return 0.25
+    return 0.45 if matched else 0.0
+
+
+def rebalance(picked, pool, target_focus, max_other):
+    """Make the model's picks follow the wanted balance. If it took too many named-artist songs, swap the surplus
+    for songs by other artists from the pool, never more than max_other from one of them."""
+    chosen = list(picked)
+    ids = {t["id"] for t in chosen}
+    nf = sum(1 for t in chosen if t["bucket"] == "focus")
+    if nf <= target_focus + 2:
+        return chosen
+    per = {}
+    for t in chosen:
+        if t["bucket"] != "focus":
+            per[t["artist"]] = per.get(t["artist"], 0) + 1
+    spare = [t for t in pool if t["bucket"] != "focus" and t["id"] not in ids]
+    add = []
+    for t in spare:
+        if len(add) >= nf - target_focus:
+            break
+        if per.get(t["artist"], 0) >= max_other:
+            continue
+        per[t["artist"]] = per.get(t["artist"], 0) + 1
+        add.append(t)
+    drop = len(add)
+    if not drop:
+        return chosen
+    out, removed = [], 0
+    for t in reversed(chosen):                       # the later named-artist picks go first
+        if t["bucket"] == "focus" and removed < drop:
+            removed += 1
+            continue
+        out.append(t)
+    out.reverse()
+    # spread the new songs through the list instead of piling them at the end
+    step = max(1, len(out) // (len(add) + 1))
+    for k, t in enumerate(add, 1):
+        out.insert(min(len(out), k * step + k - 1), t)
+    return out
+
+
 def _params(variety):
     """variety 0..100 -> how wide the first pass looks and how many songs each chosen artist adds."""
     v = min(max(int(variety), 0), 100)
@@ -122,12 +173,13 @@ def build_artist_messages(names, prompt, matched, count, model=""):
     return [{"role": "system", "content": system}, {"role": "user", "content": lines + ("\n/no_think" if "qwen3" in (model or "").lower() else "")}]
 
 
-def build_pool(focus, others, chosen, length, variety, rng=None):
+def build_pool(focus, others, chosen, length, variety, rng=None, prompt=""):
     """Pass two: the focus songs plus a few songs from each chosen artist. Items get bucket 'focus' or 'other'."""
     rng = rng or random.Random()
     pr = _params(variety)
     rng.shuffle(focus)
-    focus = sorted(focus, key=lambda t: _ORDER.get(t["tier"], 2))[: min(FOCUS_MAX, max(length * 2, length))]
+    share = focus_share(prompt, bool(focus)) if prompt else 0.45
+    focus = sorted(focus, key=lambda t: _ORDER.get(t["tier"], 2))[: min(FOCUS_MAX, int(length * max(share, 0.3)) + 12)]
     room = max(mix.POOL_MAX - len(focus), 30)
     picks = []
     for a in chosen:
@@ -142,6 +194,7 @@ def build_pool(focus, others, chosen, length, variety, rng=None):
 
 
 def build_messages(pool, length, prompt, matched, model="", variety=50):
+    want_f = round(length * focus_share(prompt, bool(matched)))
     lines = "\n".join(
         f'{i}|{mix._clip(t.get("artist"), 24)} - {mix._clip(t["title"], 36)} [{"f" if t["bucket"] == "focus" else "o"}]'
         for i, t in enumerate(pool, 1))
@@ -149,7 +202,9 @@ def build_messages(pool, length, prompt, matched, model="", variety=50):
     system = (
         f"You build a playlist from this request: \"{prompt}\". Each line is: number|artist - title [f or o]. "
         f"f = by an artist the request names ({named}). o = another artist. "
-        f"Choose exactly {length} tracks. Follow the request's balance (for example 'mostly' means about 70% f). "
+        f"Choose exactly {length} tracks: about {want_f} with f and about {length - want_f} with o"
+        + (" (all o tracks should be other artists that fit the sound, as many different artists as possible). " if want_f < length else ". ")
+        + "Follow the request's balance. "
         "Pick the o tracks that best match the sound and style of the named artists and the request. "
         f"Use at most {_params(variety)['max_per_artist']} songs from any one artist that is not named, so the playlist stays varied. "
         "Order them for a good flow and avoid the same artist back to back. "
@@ -202,7 +257,7 @@ def run(prompt, length, variety=50, gen=None, save=True):
         except Exception:  # noqa: BLE001
             pass
     _stage(3, "Gathering songs from those artists", gen)
-    pool = build_pool(focus, others, chosen, length, variety)
+    pool = build_pool(focus, others, chosen, length, variety, prompt=prompt)
     if len(pool) < 10:
         raise RuntimeError("not enough songs to choose from")
     msgs = build_messages(pool, length, prompt, matched, model, variety)
@@ -211,10 +266,13 @@ def run(prompt, length, variety=50, gen=None, save=True):
     picked = mix.validate(mix.parse_ids(reply), [{"id": str(i + 1)} for i in range(len(pool))], length)
     if picked is None:
         raise RuntimeError("the model returned too few valid songs, try again or reword the request")
-    chosen = [by_id[pool[int(i) - 1]["id"]] for i in picked]
+    picked_items = [pool[int(i) - 1] for i in picked]
+    want_f = round(length * focus_share(prompt, bool(matched)))
+    picked_items = rebalance(picked_items, pool, want_f, _params(variety)["max_per_artist"])
+    chosen = [by_id[t["id"]] for t in picked_items]
     title = _title(prompt)
     out = {"title": title, "playlist_id": None, "saved": False, "matched": matched, "model": model, "tracks": chosen,
-           "artists_considered": len(names), "artists_chosen": len(chosen)}
+           "artists_considered": len(names), "artists_chosen": len({t.get("artist") for t in chosen})}
     if save:
         _stage(5, "Saving the playlist to Plex", gen)
         out.update(save_playlist(title, chosen))
