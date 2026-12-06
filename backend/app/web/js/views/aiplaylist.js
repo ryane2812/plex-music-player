@@ -4,7 +4,8 @@ import { h, toast } from '../ui.js';
 import { trackTable, collage, shuffle } from '../components.js';
 import * as P from '../player.js';
 
-export default async function () {
+/** The AI playlist maker. `compact` is the version that sits on the Home screen. */
+export async function aiPanel(compact = false) {
   const root = h('div');
   const prompt = h('textarea', { rows: 3, style: { width: '100%' }, placeholder: 'e.g. mostly Logic and Eminem, plus songs like those' });
   const len = h('input', { type: 'number', value: 40, min: 10, max: 100, style: { width: '80px' } });
@@ -65,8 +66,8 @@ export default async function () {
     } catch (e) { go.disabled = false; toast(e.message, 'error'); }
   };
 
-  root.append(h('h2', null, 'AI playlist'),
-    h('p', { class: 'muted small' }, 'Name the artists you want and how much of them, and what the rest should sound like. Artists named here that are in your library become the focus; the AI fills in similar songs. It is saved as a Plex playlist, so it also shows on your phone and in the car.'),
+  root.append(compact ? h('h3', null, 'AI playlist') : h('h2', null, 'AI playlist'),
+    h('p', { class: 'muted small' }, compact ? 'Say what you want to hear, e.g. mostly Logic and Eminem plus songs like those. Tick Save to Plex to keep it as a playlist.' : 'Name the artists you want and how much of them, and what the rest should sound like. Artists named here that are in your library become the focus; the AI fills in similar songs. It is saved as a Plex playlist, so it also shows on your phone and in the car.'),
     prompt, h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('span', { class: 'muted small' }, 'Songs:'), len,
       h('span', { class: 'muted small', style: { marginLeft: '12px' } }, 'Closer to what I like'), variety, h('span', { class: 'muted small' }, 'More variety'),
       h('label', { class: 'row small' }, saveBox, 'Save to Plex'), go, stop), barBox, status, doneBox, body);
@@ -74,3 +75,5 @@ export default async function () {
   if (cur?.running) { go.disabled = true; poll(); } else if (cur?.result) show(cur.result);
   return root;
 }
+
+export default () => aiPanel(false);

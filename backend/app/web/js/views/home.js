@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { h, toast } from '../ui.js';
 import { tile, collage, albumMenu, artImg } from '../components.js';
 import * as P from '../player.js';
+import { aiPanel } from './aiplaylist.js';
 
 export default async function () {
   const root = h('div');
@@ -10,7 +11,9 @@ export default async function () {
   const mixBox = h('div', { class: 'grid' });
   const shuf = (tile({ art: h('div', { class: 'ph', style: { display: 'grid', placeItems: 'center' } }, icon('shuffle', 72)), title: 'Shuffle library', sub: 'A random mix of everything', onPlay: async () => { try { P.playQueue(await api.randomTracks(), 0, 'Shuffle library'); } catch (e) { toast(e.message, 'error'); } } })); const recentBox = h('div'); const playedBox = h('div');
   const top = h('div', { class: 'grid' }, shuf, mixBox);
-  root.append(top, playedBox, recentBox);
+  const aiBox = h('div');
+  root.append(top, aiBox, playedBox, recentBox);
+  aiPanel(true).then((p) => aiBox.append(p)).catch(() => {});
 
   api.mixLatest().then((r) => {
     if (!r.mix) return;
