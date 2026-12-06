@@ -96,12 +96,18 @@ export async function artistTracks(artistId) {
   return out;
 }
 
+/** Menu action: start radio from a seed. */
+function radio(kind, id) {
+  return async () => { try { toast('Starting radio…'); await P.startRadio(kind, id); } catch (e) { toast(e.message, 'error'); } };
+}
+
 export function trackMenu(t, x, y, afterChange, above = false, creditArtist = null) {
   const m = P.state.ranks.get(t.id)?.manual;
   const items = [
     { label: '▶  Play now', run: () => P.playQueue([t], 0, 'Song') },
     { label: 'Play next', run: () => P.playNext([t]) },
     { label: 'Add to queue', run: () => P.addToQueue([t]) },
+    { label: '📻  Start radio from this song', run: radio('track', t.id) },
     '-',
     { label: m === 'like' ? '♥  Remove "Really like"' : '♥  Really like', run: () => P.setLike(t.id, 'like') },
     { label: m === 'never' ? '🚫  Remove "Never again"' : '🚫  Never again', run: () => P.setLike(t.id, 'never') },
@@ -146,6 +152,7 @@ export function albumMenu(a, x, y, creditArtist = null, afterChange) {
     { label: 'Shuffle', run: run((t) => P.playQueue(shuffle(t), 0, a.title)) },
     { label: 'Play next', run: run((t) => P.playNext(t)) },
     { label: 'Add to queue', run: run((t) => P.addToQueue(t)) },
+    { label: '📻  Start radio from this album', run: radio('album', a.id) },
     '-',
   ];
   if (a.artist_id && a.artist) items.push({ label: `Go to artist  ·  ${a.artist}`, run: () => go(`#/artist/${a.artist_id}`) });
@@ -162,6 +169,7 @@ export function artistMenu(a, x, y) {
   openMenu(x, y, [
     { label: '▶  Play all', run: run((t) => P.playQueue(t, 0, a.name)) },
     { label: 'Shuffle', run: run((t) => P.playQueue(shuffle(t), 0, a.name)) },
+    { label: '📻  Start radio from this artist', run: radio('artist', a.id) },
     '-',
     { label: 'Open artist', run: () => go(`#/artist/${a.id}`) },
     { label: 'Rename files…', run: () => go(`#/rename/artist/${a.id}`) },

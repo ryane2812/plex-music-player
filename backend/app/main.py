@@ -79,6 +79,23 @@ def update_apply():
     return {"started": True}
 
 
+class RadioIn(BaseModel):
+    kind: str
+    id: str
+    length: int = 60
+    exclude: list[str] = []
+
+
+@app.post("/radio", dependencies=[Depends(auth)])
+def radio_start(body: RadioIn):
+    """Songs that sound like a seed song, album or artist. Send `exclude` (what is already queued) to get more."""
+    from . import radio
+    try:
+        return _plex(lambda: radio.build(body.kind, body.id, min(max(body.length, 10), 150), set(body.exclude)))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+
+
 @app.get("/health")
 def health():
     return {"ok": True}

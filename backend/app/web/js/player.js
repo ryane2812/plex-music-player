@@ -8,7 +8,7 @@ export const on = (ev, fn) => bus.addEventListener(ev, fn);
 const emit = (ev) => bus.dispatchEvent(new Event(ev));
 
 export const state = {
-  queue: [], index: -1, source: '', playing: false, ranks: new Map(), recent: [],
+  queue: [], index: -1, source: '', radio: null, playing: false, ranks: new Map(), recent: [],
 };
 export const current = () => state.queue[state.index] || null;
 export const getAudio = () => audio;
@@ -61,6 +61,7 @@ function loadCurrent(autoplay) {
   updateMediaSession();
   save();
   emit('track');
+  extendRadio();
 }
 
 export function playQueue(tracks, start = 0, source = '') {
@@ -69,9 +70,27 @@ export function playQueue(tracks, start = 0, source = '') {
   state.queue = tracks.slice();
   state.index = Math.min(Math.max(start, 0), tracks.length - 1);
   state.source = source;
+  state.radio = null;
   ensureRanks(tracks.slice(0, 100).map((t) => t.id));
   loadCurrent(true);
   emit('queue');
+}
+/** Radio: start from a song, album or artist; more songs are added by themselves as the queue runs low. */
+export async function startRadio(kind, id) {
+  const r = await api.radio(kind, id, 60);
+  state.radio = { kind, id };
+  playQueue(r.tracks, 0, r.title);
+  state.radio = { kind, id };           // playQueue clears it for ordinary queues, so set it again
+  return r;
+}
+let extending = false;
+async function extendRadio() {
+  if (!state.radio || extending || state.queue.length - state.index > 6) return;
+  extending = true;
+  try {
+    const r = await api.radio(state.radio.kind, state.radio.id, 40, state.queue.map((t) => t.id));
+    if (state.radio && r.tracks.length) addToQueue(r.tracks);
+  } catch (e) { /* try again on the next song */ } finally { extending = false; }
 }
 export function playNext(tracks) {
   if (!state.queue.length) return playQueue(tracks, 0, 'Queue');

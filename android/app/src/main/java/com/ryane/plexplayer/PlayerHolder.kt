@@ -164,6 +164,7 @@ class PlayerHolder(private val ctx: Context) {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 PlayLog.add(ctx, "next song started (" + (if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) "automatic" else "reason $reason") + "): " + (item?.mediaMetadata?.title ?: "?"))
                 syncQueue()
+                extendRadio()
                 saveProgress()
                 PlayerWidget.update(ctx)
                 durationMs = exo.duration.coerceAtLeast(0)
@@ -260,8 +261,30 @@ class PlayerHolder(private val ctx: Context) {
         }
     }
 
+    /** Radio: the seed (kind = track, album or artist). More songs are added as the queue runs low. */
+    private var radioSeed: Pair<String, String>? = null
+    private var radioBusy = false
+
+    suspend fun startRadio(kind: String, id: String) {
+        val r = api().radio(kind, id, 60)
+        playQueue(r.tracks, 0, r.title)
+        radioSeed = kind to id
+    }
+
+    private fun extendRadio() {
+        val seed = radioSeed ?: return
+        if (radioBusy || queue.size - index > 6) return
+        radioBusy = true
+        scope.launch {
+            runCatching { api().radio(seed.first, seed.second, 40, queue.map { it.id }) }
+                .onSuccess { r -> if (radioSeed == seed && r.tracks.isNotEmpty()) addToQueue(r.tracks) }
+            radioBusy = false
+        }
+    }
+
     fun playQueue(tracks: List<Track>, start: Int, from: String) {
         if (tracks.isEmpty()) return
+        radioSeed = null
         previewing = false
         val a = api()
         source = from

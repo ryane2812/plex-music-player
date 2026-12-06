@@ -63,6 +63,11 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
         }
     }
 
+    fun radio(kind: String, id: String) {
+        note = "Starting radio…"
+        scope.launch { runCatching { player.startRadio(kind, id) }.onSuccess { onDismiss() }.onFailure { note = "Radio failed: ${it.message}" } }
+    }
+
     val title: String
     val acts = mutableListOf<Act>()
     when (target) {
@@ -73,6 +78,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             acts += Act("▶  Play now") { player.playQueue(listOf(t), 0, "Song"); onDismiss() }
             acts += Act("Play next") { player.playNext(listOf(t)); onDismiss() }
             acts += Act("Add to queue") { player.addToQueue(listOf(t)); onDismiss() }
+            acts += Act("📻  Start radio from this song") { radio("track", t.id) }
             acts += Act(if (m == "like") "♥  Remove Really like" else "♥  Really like") { player.setFeedback(t, m != "like", false); onDismiss() }
             acts += Act(if (m == "never") "🚫  Remove Never again" else "🚫  Never again") { player.setFeedback(t, false, m != "never"); onDismiss() }
             if (t.artist_id != null && t.artist != null) acts += Act("Go to artist  ·  ${t.artist}") { push(Dest.ArtistD(Artist(t.artist_id, t.artist, null))); onDismiss() }
@@ -91,6 +97,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             acts += Act("Shuffle") { withTracks({ api.albumTracks(a.id) }) { player.playQueue(it.shuffled(), 0, a.title) } }
             acts += Act("Play next") { withTracks({ api.albumTracks(a.id) }) { player.playNext(it) } }
             acts += Act("Add to queue") { withTracks({ api.albumTracks(a.id) }) { player.addToQueue(it) } }
+            acts += Act("📻  Start radio from this album") { radio("album", a.id) }
             if (a.artist_id != null && a.artist != null) acts += Act("Go to artist  ·  ${a.artist}") { push(Dest.ArtistD(Artist(a.artist_id, a.artist, null))); onDismiss() }
             acts += Act("Open album") { push(Dest.AlbumD(a)); onDismiss() }
             acts += Act("Rename files…") { push(Dest.RenameD("album", a.id, a.title)); onDismiss() }
@@ -111,6 +118,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             val all: suspend () -> List<Track> = { api.artistAlbums(a.id).flatMap { api.albumTracks(it.id) } }
             acts += Act("Shuffle all songs") { withTracks(all) { player.playQueue(it.shuffled(), 0, a.name) } }
             acts += Act("Add all to queue") { withTracks(all) { player.addToQueue(it) } }
+            acts += Act("📻  Start radio from this artist") { radio("artist", a.id) }
             acts += Act("Open artist") { push(Dest.ArtistD(a)); onDismiss() }
             acts += Act("Bulk edit songs…") { push(Dest.BulkD("artist", a.id, a.name)); onDismiss() }
         }

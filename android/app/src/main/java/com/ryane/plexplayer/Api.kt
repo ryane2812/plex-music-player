@@ -237,6 +237,8 @@ class Api(val base: String, val key: String) {
     suspend fun aiStatus(): AiStatus = json.decodeFromString(call("GET", "/playlists/ai/status"))
     suspend fun aiCancel() { call("POST", "/playlists/ai/cancel") }
     suspend fun aiSave() { call("POST", "/playlists/ai/save") }
+    suspend fun radio(kind: String, id: String, length: Int = 60, exclude: List<String> = emptyList()): RadioResp =
+        json.decodeFromString(call("POST", "/radio", json.encodeToString(RadioBody.serializer(), RadioBody(kind, id, length, exclude))))
     suspend fun mixLatest(): MixResp = json.decodeFromString(call("GET", "/mix/latest"))
     suspend fun mixGenerate() { call("POST", "/mix/generate") }
     suspend fun mixSettings(): MixSettings = json.decodeFromString(call("GET", "/mix/settings"))
@@ -566,3 +568,9 @@ data class AiStatus(
 
 /** True on the TV: play songs through the Prex server instead of straight from Plex. */
 object Relay { @Volatile var on = false }
+
+@Serializable
+data class RadioBody(val kind: String, val id: String, val length: Int = 60, val exclude: List<String> = emptyList())
+
+@Serializable
+data class RadioResp(val title: String = "", val tracks: List<Track> = emptyList())
