@@ -306,7 +306,7 @@ def pick_list(base, key, model, prompt, focus, others, length, want_f, *, sample
         random.shuffle(lst)
         lst.sort(key=lambda t: ORDER.get(t["tier"], 2))
         pool += [dict(t, bucket="other") for t in lst[:SONGS_PER_ALBUM]]
-    if len(pool) < min(10, length):
+    if len(pool) < (min(10, length) if others else 1):      # "only this artist" may be a short list
         raise RuntimeError("not enough songs to choose from")
     f_items = [t for t in pool if t["bucket"] == "focus"]
     o_items = [t for t in pool if t["bucket"] != "focus"]

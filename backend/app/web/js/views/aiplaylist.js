@@ -52,14 +52,14 @@ export async function aiPanel(compact = false) {
     const x = h('button', { class: 'icon ic', title: 'Close this playlist', style: { marginLeft: 'auto', alignSelf: 'flex-start' }, onclick: () => close(r) }, icon('close', 30));
     body.replaceChildren(h('div', { class: 'hero' }, collage(tracks.map((t) => t.thumb)),
       h('div', null, h('div', { style: { fontWeight: 600 } }, r.title),
-        h('div', { class: 'muted small' }, `${tracks.length} songs · ${r.saved ? 'saved to Plex' : 'not saved to Plex'}${dayNow() ? ' · saved for today' : ''} · looked at ${r.artists_considered} artists and ${r.albums_considered ?? '?'} albums, used ${r.artists_chosen} artists · ${r.matched.length ? 'focus: ' + r.matched.join(', ') : 'no artist in your request matched the library'}${r.excluded?.length ? ' · left out: ' + r.excluded.join(', ') : ''}`),
+        h('div', { class: 'muted small' }, `${tracks.length} songs · ${r.saved ? 'saved to Plex' : 'not saved to Plex'}${dayNow() ? ' · saved for today' : ''} · ${r.only ? 'only songs by or featuring ' + r.matched.join(', ') : `looked at ${r.artists_considered} artists and ${r.albums_considered ?? '?'} albums, used ${r.artists_chosen} artists · ${r.matched.length ? 'focus: ' + r.matched.join(', ') : 'no artist in your request matched the library'}`}${r.excluded?.length ? ' · left out: ' + r.excluded.join(', ') : ''}`),
         r.note ? h('div', { class: 'muted small', style: { marginTop: '4px' } }, r.note) : null,
         h('div', { class: 'row', style: { marginTop: '14px' } },
           h('button', { class: 'btn primary', onclick: () => P.playQueue(tracks, 0, r.title) }, iconLabel('play', 'Play')),
           h('button', { class: 'btn', onclick: () => P.playQueue(shuffle(tracks), 0, r.title) }, 'Shuffle'),
           r.saved ? null : h('button', { class: 'btn', onclick: async (e) => { try { await api.aiPlaylistSave(); e.target.replaceWith('Saved to Plex'); } catch (x) { toast(x.message, 'error'); } } }, 'Save to Plex'),
           dayNow() ? null : h('button', { class: 'btn', onclick: (e) => { if (saveDay(r)) e.target.replaceWith('Saved for today'); else toast('Could not save it in this browser.', 'error'); } }, 'Save for the day'))), x),
-      trackTable(tracks, { source: r.title, art: true }));
+      trackTable(tracks.map((t) => (t.track_artist ? { ...t, artist: t.track_artist } : t)), { source: r.title, art: true }));
   };
 
   async function poll() {
@@ -97,7 +97,7 @@ export async function aiPanel(compact = false) {
   };
 
   root.append(compact ? h('h3', null, 'AI playlist') : h('h2', null, 'AI playlist'),
-    h('p', { class: 'muted small' }, compact ? 'Say what you want to hear, e.g. mostly Logic and Eminem plus songs like those. Tick Save to Plex to keep it as a playlist, or Save for the day to keep it on Home until midnight.' : 'Name the artists you want and how much of them, and what the rest should sound like. Artists named here that are in your library become the focus; say "no Nas" to leave an artist out completely; the AI fills in similar songs in small steps (artists, then albums, then songs), so it can take a few minutes. It is saved as a Plex playlist, so it also shows on your phone and in the car.'),
+    h('p', { class: 'muted small' }, compact ? 'Say what you want to hear, e.g. mostly Logic and Eminem plus songs like those. Tick Save to Plex to keep it as a playlist, or Save for the day to keep it on Home until midnight.' : 'Name an artist ("my favorite Logic songs") to get only songs they made or feature on. Add "and similar", "mostly" or "plus some" to bring in other artists; say "no Nas" to leave an artist out completely. The AI picks in small steps (artists, then albums, then songs), so it can take a few minutes. It is saved as a Plex playlist, so it also shows on your phone and in the car.'),
     prompt, h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('span', { class: 'muted small' }, 'Songs:'), len,
       h('span', { class: 'muted small', style: { marginLeft: '12px' } }, 'Closer to what I like'), variety, h('span', { class: 'muted small' }, 'More variety'),
       h('label', { class: 'row small' }, saveBox, 'Save to Plex'), h('label', { class: 'row small', title: 'Keeps it as a tile on Home until midnight' }, dayBox, 'Save for the day'), go, stop), barBox, status, doneBox, body, compact ? null : activityPanel());

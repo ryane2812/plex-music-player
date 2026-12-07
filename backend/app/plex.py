@@ -49,10 +49,14 @@ def in_release_order(albums):
 
 
 def track_dict(t):
-    return {"id": str(t.ratingKey), "title": t.title, "artist": t.grandparentTitle,
+    d = {"id": str(t.ratingKey), "title": t.title, "artist": t.grandparentTitle,
             "artist_id": str(t.grandparentRatingKey), "album": t.parentTitle,
             "album_id": str(t.parentRatingKey), "number": t.index,
             "duration_s": (t.duration or 0) / 1000.0, "thumb": t.parentThumb or t.thumb}
+    who = getattr(t, "originalTitle", None)      # the song's own artist tag, where features are often listed
+    if who and who != d["artist"]:
+        d["track_artist"] = who
+    return d
 
 
 def page_raw(libtype, offset, limit):

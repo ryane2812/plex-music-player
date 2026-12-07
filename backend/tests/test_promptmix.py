@@ -112,3 +112,40 @@ def test_excluded_artist_is_left_out_everywhere():
     assert "ln" in ids                                                      # Lil Nas X is a different artist
     matched, _f, others = promptmix.split_library(tr, {}, "logic and similar")
     assert "Nas" in others
+
+
+def test_only_the_named_artist_unless_the_request_asks_for_more():
+    for p in ("My favorite logic songs", "play some logic", "only logic", "logic songs I like", "best of logic no eminem"):
+        assert promptmix.wants_only(p, ["Logic"]), p
+    for p in ("logic and similar", "mostly logic", "songs like logic", "chill songs with some logic", "logic plus others"):
+        assert not promptmix.wants_only(p, ["Logic"]), p
+    assert not promptmix.wants_only("chill songs", [])
+
+
+def test_features_count_as_the_artists_songs():
+    want = {"logic"}
+    assert promptmix.is_by({"artist": "Eminem", "title": "Homicide (feat. Logic)"}, want)
+    assert promptmix.is_by({"artist": "Eminem", "title": "Homicide feat. Logic"}, want)
+    assert promptmix.is_by({"artist": "Various Artists", "track_artist": "Logic", "title": "a"}, want)
+    assert promptmix.is_by({"artist": "Juicy J", "track_artist": "Juicy J, Logic", "title": "a"}, want)
+    assert not promptmix.is_by({"artist": "Chance the Rapper", "title": "Letters"}, want)
+    assert not promptmix.is_by({"artist": "Logical", "title": "a"}, want)
+
+
+def test_run_only_artist_has_nobody_else(monkeypatch):
+    def ask(base, key, model, msgs, timeout, max_tokens, retry=True):
+        return ""
+    def good(base, key, model, msgs, timeout, max_tokens, retry=True):
+        n = len([l for l in msgs[1]["content"].splitlines() if "|" in l])
+        return '{"ids":' + str(list(range(1, n + 1))) + "}"
+    _fake_library(monkeypatch, good)
+    lib = promptmix.mix_job.all_tracks()
+    for t in lib:
+        t["title"] = t["id"]
+    lib.append({"id": "ft", "title": "Guest spot (feat. Logic)", "artist": "Artist1", "album": "al0"})
+    out = promptmix._run("My favorite logic songs", 40, 50, None, False)
+    assert out["only"] and len(out["tracks"]) == 19          # 18 of Logic's own plus the feature
+    assert {t["artist"] for t in out["tracks"]} == {"Logic", "Artist1"}
+    assert [t["id"] for t in out["tracks"] if t["artist"] != "Logic"] == ["ft"]
+    assert "all of them" in out["note"]
+    assert len(promptmix._run("only logic", 10, 50, None, False)["tracks"]) == 10
