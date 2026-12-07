@@ -124,6 +124,16 @@ export default async function () {
     };
     const test = h('button', { class: 'btn' }, 'Test connection');
     test.onclick = guard(test, async () => { out.replaceChildren(h('p', { class: 'muted small' }, 'Testing… a model that is not loaded yet can take a minute.')); show(await api.testMixModel(typed())); });
+    const getModels = h('button', { class: 'btn' }, 'Get models');
+    getModels.onclick = guard(getModels, async () => {
+      out.replaceChildren(h('p', { class: 'muted small' }, 'Asking the server…'));
+      const r = await api.mixModels({ base_url: addr.value.trim(), ...(key.value ? { api_key: key.value } : {}) });
+      if (r.error && !r.models?.length) { out.replaceChildren(h('p', { class: 'err small' }, 'Could not get models: ' + r.error)); return; }
+      fillModels(r.models);
+      const cur = model.value.trim();
+      out.replaceChildren(h('p', { class: 'ok small' }, `Found ${r.models.length} model${r.models.length === 1 ? '' : 's'}.`),
+        ...(cur && !r.models.includes(cur) ? [h('p', { class: 'err small' }, `Your current model name "${cur}" is not one of them. Pick one from the list.`)] : []));
+    });
     const doSave = async (extra) => {
       await api.setMixSettings({ ...typed(), ...extra });
       toast('Saved. The next mix uses these settings.');
@@ -160,9 +170,9 @@ export default async function () {
       h('p', { class: 'muted small' }, 'Any OpenAI-compatible server works. Changes apply to the next mix, no restart needed. Values saved here override the ones in Dockge\'s .env.'),
       h('div', { class: 'row wrap' }, h('span', { class: 'muted small' }, 'Fill in the usual address for:'), PRESETS.map(([n, p]) => h('button', { class: 'btn small', onclick: () => preset(p) }, n))),
       h('label', { class: 'field' }, h('span', null, `Server address (${src(s.base_url_source)})`), addr),
-      h('label', { class: 'field' }, h('span', null, `Model name (${src(s.model_source)}). Test the connection to list the installed models.`), model, pick),
+      h('label', { class: 'field' }, h('span', null, `Model name (${src(s.model_source)}). Press Get models to list what the server has installed.`), model, pick),
       h('label', { class: 'field' }, h('span', null, `API key (${s.key_set ? src(s.key_source) : 'none'}). Never shown again after saving.`), key),
-      h('div', { class: 'row wrap' }, test, save), out,
+      h('div', { class: 'row wrap' }, getModels, test, save), out,
       resetBtns.length ? h('div', { class: 'row wrap' }, resetBtns) : null);
   };
   await drawAi();

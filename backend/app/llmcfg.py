@@ -93,6 +93,22 @@ def list_models(base_url, api_key, timeout=6):
         return None
 
 
+def get_models(base_url, api_key, timeout=8):
+    """The "Get models" button: which models the server typed on the page offers. Needs no valid model name."""
+    out = {"models": [], "error": None}
+    if not base_url:
+        out["error"] = "No address set."
+        return out
+    try:
+        out["models"] = mix.llm_models(base_url, api_key, timeout)
+    except Exception as e:  # noqa: BLE001
+        out["error"] = _friendly(e)
+        return out
+    if not out["models"]:
+        out["error"] = "The server answered but lists no models. Load one first."
+    return out
+
+
 def check(base_url, api_key, model, chat_timeout=180):
     """Test connection: is it reachable, does the model exist, and does a tiny request come back as valid JSON."""
     out = {"reachable": False, "models": [], "model_found": None, "json_ok": False, "error": None, "seconds": None}

@@ -1324,6 +1324,24 @@ def test_mix_model(t: LlmTest):
     return out
 
 
+@app.post("/mix/settings/models", dependencies=[Depends(auth)])
+def mix_settings_models(t: LlmTest):
+    """Get models: ask the server typed on the Settings page which models it has. Works with a wrong or empty model name."""
+    from . import llmcfg
+    conn = db.connect()
+    base, key, _model = mix_job.llm_config(conn)
+    if t.base_url is not None and t.base_url.strip():
+        try:
+            base = llmcfg.clean_base(t.base_url)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    if t.api_key is not None:
+        key = t.api_key.strip()
+    out = llmcfg.get_models(base, key)
+    out["base_url"] = base
+    return out
+
+
 @app.get("/mix/activity", dependencies=[Depends(auth)])
 def mix_activity():
     """Live tokens and tokens per second while the model works, plus the last finished run."""

@@ -103,3 +103,20 @@ def test_check_works_when_server_has_no_model_list(monkeypatch):
     monkeypatch.setattr(llmcfg.mix, "call_model", lambda *a, **k: '{"ok": true}')
     r = llmcfg.check("http://pc/v1", "", "m")
     assert r["reachable"] and r["json_ok"] and r["model_found"] is None
+
+
+def test_get_models_needs_no_valid_model(monkeypatch):
+    monkeypatch.setattr(llmcfg.mix, "llm_models", lambda base, key, timeout=8: ["gemma", "qwen3.5-9b"])
+    assert llmcfg.get_models("http://pc:1234/v1", "") == {"models": ["gemma", "qwen3.5-9b"], "error": None}
+
+
+def test_get_models_reports_empty_and_unreachable(monkeypatch):
+    assert llmcfg.get_models("", "")["error"] == "No address set."
+    monkeypatch.setattr(llmcfg.mix, "llm_models", lambda base, key, timeout=8: [])
+    assert "no models" in llmcfg.get_models("http://pc:1234/v1", "")["error"]
+
+    def boom(base, key, timeout=8):
+        raise TimeoutError("timed out")
+    monkeypatch.setattr(llmcfg.mix, "llm_models", boom)
+    r = llmcfg.get_models("http://pc:1234/v1", "")
+    assert r["models"] == [] and "in time" in r["error"]
