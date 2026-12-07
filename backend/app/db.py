@@ -27,6 +27,15 @@ CREATE TABLE IF NOT EXISTS feedback (
     never_play INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ytm_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    video_id TEXT,
+    title TEXT, artist TEXT, album TEXT,
+    source TEXT,                      -- the job it came from
+    status TEXT NOT NULL,             -- downloaded | failed
+    note TEXT
+);
 CREATE TABLE IF NOT EXISTS explicit_known (
     track_id TEXT PRIMARY KEY,
     explicit INTEGER,                 -- 1 explicit, 0 clean, NULL no mark in the file

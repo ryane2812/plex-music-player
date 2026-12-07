@@ -17,6 +17,7 @@ route('#/artist/:id', () => import('./views/artist.js'));
 route('#/playlist/:id', () => import('./views/playlist.js'));
 route('#/mix', () => import('./views/mix.js'));
 route('#/ytm/:kind/:id', () => import('./views/ytm_detail.js'));
+route('#/downloads', () => import('./views/downloads.js'));
 route('#/discover', () => import('./views/discover.js'));
 route('#/aiplaylist', () => import('./views/aiplaylist.js'));
 route('#/settings', () => import('./views/settings.js'));

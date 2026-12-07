@@ -475,6 +475,12 @@ def ytm_play(video_id: str, request: Request):
     return StreamingResponse(r.iter_content(65536), status_code=r.status_code, headers=headers, background=BackgroundTask(r.close))
 
 
+@app.get("/ytm/history", dependencies=[Depends(auth)])
+def ytm_history(limit: int = 1000):
+    rows = db.connect().execute("SELECT * FROM ytm_history ORDER BY id DESC LIMIT ?", (min(max(limit, 1), 5000),)).fetchall()
+    return [dict(r) for r in rows]
+
+
 @app.get("/ytm/jobs", dependencies=[Depends(auth)])
 def ytm_jobs():
     from . import ytm

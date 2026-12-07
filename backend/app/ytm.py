@@ -689,6 +689,18 @@ def _download_one(t) -> bool:
     return True
 
 
+def record(job, t, status, note=""):
+    """One line in the download history (Download history in the sidebar)."""
+    try:
+        conn = db.connect()
+        conn.execute("INSERT INTO ytm_history(at, video_id, title, artist, album, source, status, note) VALUES(?,?,?,?,?,?,?,?)",
+                     (datetime.now().isoformat(timespec="seconds"), t.get("video_id"), t.get("title"), t.get("artist"), t.get("album"),
+                      job.get("title"), status, note))
+        conn.commit()
+    except Exception:  # noqa: BLE001  history is a convenience, never a reason to stop downloading
+        pass
+
+
 def _run():
     got = False
     while True:
@@ -702,9 +714,11 @@ def _run():
                 if _download_one(t):
                     job["files"] += 1
                     got = True
+                    record(job, t, "downloaded", "replaced the marked copy" if t.get("dest_dir") else ("explicit" if t.get("explicit") else ""))
                     time.sleep(random.uniform(*SLEEP_BETWEEN))   # be a good citizen, as the old setup was
             except Exception as e:  # noqa: BLE001
                 job["error"] = f"{t['title']}: {str(e)[:160]}"
+                record(job, t, "failed", str(e)[:200])
             job["done"] += 1
         job["state"] = "done" if not job["error"] or job["files"] else "error"
     if got and _on_idle:

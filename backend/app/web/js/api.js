@@ -59,6 +59,7 @@ export const api = {
   ytmNewRefresh: () => post('/ytm/new/refresh'),
   ytmDismiss: (browse_id) => post('/ytm/new/dismiss', { browse_id }),
   ytmDownload: (item) => post('/ytm/download', item),
+  ytmHistory: () => get('/ytm/history'),
   ytmJobs: () => get('/ytm/jobs'),
   explicitKnown: () => get('/explicit/known'),
   explicitScan: (force) => post('/explicit/scan' + (force ? '?force=true' : '')),
