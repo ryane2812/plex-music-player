@@ -52,7 +52,7 @@ def track_dict(t):
     return {"id": str(t.ratingKey), "title": t.title, "artist": t.grandparentTitle,
             "artist_id": str(t.grandparentRatingKey), "album": t.parentTitle,
             "album_id": str(t.parentRatingKey), "number": t.index,
-            "duration_s": (t.duration or 0) / 1000.0, "thumb": t.thumb or t.parentThumb}
+            "duration_s": (t.duration or 0) / 1000.0, "thumb": t.parentThumb or t.thumb}
 
 
 def page_raw(libtype, offset, limit):

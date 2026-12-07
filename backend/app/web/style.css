@@ -86,7 +86,7 @@ table.tracks img { width: 36px; height: 36px; border-radius: 6px; display: block
 
 /* player bar */
 .pb-left { display: flex; gap: 12px; align-items: center; min-width: 0; }
-.pb-left img, .pb-left .ph { width: 60px; height: 60px; border-radius: 8px; flex: none; background: var(--surface2); }
+.pb-left img, .pb-left .ph { object-fit: cover; width: 60px; height: 60px; border-radius: 8px; flex: none; background: var(--surface2); }
 .pb-title { font-weight: 600; }
 .pb-center { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .controls { display: flex; justify-content: center; align-items: center; gap: 14px; }
