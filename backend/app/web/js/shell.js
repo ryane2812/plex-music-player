@@ -4,7 +4,7 @@ import { h, fmtTime, openMenu, debounce, toast, guard, confirmDialog } from './u
 import * as P from './player.js';
 import { sel, onSelect, clearAll, done } from './selection.js';
 import { go, artImg, trackMenu, rankBadge, flagSpan, loadFlags } from './components.js';
-import { icon, setIcon } from './icons.js';
+import { icon, setIcon, prexLogo, paintFavicon } from './icons.js';
 import { updateNow } from './updater.js';
 import { openFullPlayer } from './fullplayer.js';
 
@@ -78,12 +78,13 @@ function foldGroup(title, key, links) {
 }
 
 function buildSidebar() {
+  paintFavicon();
   const search = h('input', { type: 'search', placeholder: 'Search', id: 'q' });
   search.addEventListener('input', debounce(() => { const q = search.value.trim(); if (q.length >= 2) go('#/search/' + encodeURIComponent(q)); }, 350));
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter' && search.value.trim()) go('#/search/' + encodeURIComponent(search.value.trim())); });
   const link = (href, text, cls = '') => h('a', { href, class: cls, 'data-href': href }, text);
   return h('div', { class: 'sidebar' },
-    h('h1', { class: 'row' }, icon('music', 28), 'Prex'), search,
+    h('h1', { class: 'row' }, prexLogo(28), 'Prex'), search,
     h('div', { class: 'nav' },
       link('#/home', 'Home'), link('#/library/artists', 'Library'), link('#/mix', 'Daily Mix'), link('#/aiplaylist', 'AI playlist'), link('#/discover', 'Discover'), link('#/downloads', 'Download history'),
       foldGroup('Cleanup', 'pmp_fold_cleanup', [
