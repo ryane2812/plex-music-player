@@ -48,6 +48,9 @@ object PlayerHub {
         return Uri.parse(u + "&key=" + java.net.URLEncoder.encode(api.key, "UTF-8"))
     }
 
+    /** Cover address for Android Auto and the notification: a content:// address served by ArtProvider (cached on the phone). */
+    fun artUri(thumb: String?, size: Int = 500): Uri? = ArtProvider.uri(thumb, size)
+
     /** A playable item. mediaId is the Plex track id so play logging and feedback keep working everywhere. */
     fun trackItem(api: Api, t: Track, parent: String? = null, titleShown: String? = null): MediaItem {
         val extras = Bundle().apply {
@@ -65,7 +68,7 @@ object PlayerHub {
             .setArtist(t.artist).setAlbumArtist(t.artist).setAlbumTitle(t.album)
             // Android Auto and the car show these two lines under the title, so give it artist and album explicitly
             .setSubtitle(listOfNotNull(t.artist, t.album).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null })
-            .setArtworkUri(artUrlWithKey(api, t.thumb, 800))
+            .setArtworkUri(artUri(t.thumb, 800))
             .setIsBrowsable(false).setIsPlayable(true)
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
             .setExtras(extras).build()

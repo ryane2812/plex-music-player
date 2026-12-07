@@ -50,6 +50,12 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Serves cached cover art to Android Auto and the notification as local files. -->
+        <provider
+            android:name=".ArtProvider"
+            android:authorities="com.ryane.plexplayer.art"
+            android:exported="true" />
+
         <receiver
             android:name=".PlayerWidget"
             android:exported="true">
