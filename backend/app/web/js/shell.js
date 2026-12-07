@@ -233,6 +233,7 @@ function renderQueue(panel) {
       artImg(t.thumb, 80, '', 40),
       h('div', { class: 'grow' }, h('div', { class: 'ellipsis' }, flagSpan(t.id), t.title), h('div', { class: 'muted small ellipsis' }, t.artist || '')),
       rankBadge(t.id),
+      h('button', { class: 'icon ic', title: 'More', onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, Math.max(8, r.left - 220), r.bottom, undefined, false); } }, icon('more', 24)),
       h('button', { class: 'icon ic', title: 'Remove', onclick: (e) => { e.stopPropagation(); P.removeAt(i); } }, icon('close', 24)))));
   const cur = panel.querySelector('.cur');
   if (cur) cur.scrollIntoView({ block: 'nearest' });
