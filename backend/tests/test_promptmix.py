@@ -1,5 +1,5 @@
 import random
-from app import promptmix
+from app import promptmix, staged
 from app.ranking import Grade
 
 
@@ -21,7 +21,7 @@ def test_split_and_albums():
     assert set(matched) == {"Logic", "Eminem"}
     assert focus and all(t["artist"] in ("Logic", "Eminem") for t in focus)
     assert "Logic" not in others and "Drake" in others
-    albums = promptmix.albums_of(others, ["Drake", "Nas"])
+    albums = staged.albums_of(others, ["Drake", "Nas"])
     assert {a["artist"] for a in albums} == {"Drake", "Nas"} and all(a["tracks"] for a in albums)
 
 
@@ -35,7 +35,7 @@ def test_variety_params_and_sample():
     assert promptmix._params(0)["per_artist"] == 2 and promptmix._params(100)["per_artist"] == 4
     assert promptmix._params(100)["sample"] > promptmix._params(0)["sample"]
     _m, _f, others = promptmix.split_library(_tracks(), {}, "Logic")
-    assert set(promptmix.sample_artists(others, 100, random.Random(2))) <= set(others)
+    assert set(staged.sample_artists(others, 100, 0, random.Random(2))) <= set(others)
 
 
 def test_named_artists_tolerates_a_typo():
@@ -53,65 +53,6 @@ def test_focus_share_reads_the_wording():
     assert promptmix.focus_share("chill songs", []) == 0.0
 
 
-def test_cap_albums_spreads_over_artists():
-    albums = [{"artist": f"A{i // 3}", "album": f"al{i}", "tracks": [], "tier": "neutral" if i % 5 else "loved"} for i in range(30)]
-    picked = albums[:6]                                                 # the model took six albums of two artists
-    out = promptmix.cap_albums(picked, albums, 6)
-    assert len(out) == 6 and len({a["artist"] for a in out}) == 6
-    assert len(promptmix.cap_albums(picked, albums, 25)) == 25          # relaxes the one-per-artist cap when it must
-
-
-def test_chunked_and_quota():
-    assert promptmix.chunked([], 50) == []
-    parts = promptmix.chunked(list(range(130)), 50)
-    assert [len(p) for p in parts] == [44, 44, 42] and sum(parts, []) == list(range(130))
-    q = promptmix.split_quota(10, [44, 44, 42])
-    assert sum(q) == 10 and all(x > 0 for x in q)
-    assert promptmix.split_quota(99, [3, 4]) == [3, 4]
-    assert promptmix.split_quota(5, []) == []
-
-
-def _item(i, artist, bucket="other", tier="neutral"):
-    return {"id": f"{artist}{i}", "title": f"t{i}", "artist": artist, "bucket": bucket, "tier": tier}
-
-
-def test_finish_caps_tops_up_and_spreads():
-    pool = [_item(i, "Eminem", "focus") for i in range(6)] + [_item(i, f"A{i % 4}") for i in range(20)]
-    picked = [_item(i, "A0") for i in range(5)] + pool[:3]              # the model took 5 songs of one other artist
-    out = promptmix.finish(picked, pool, 12, 2, 3, random.Random(3))
-    assert len(out) == 12 and len({t["id"] for t in out}) == 12
-    per = {}
-    for t in out:
-        if t["bucket"] != "focus":
-            per[t["artist"]] = per.get(t["artist"], 0) + 1
-    assert max(per.values()) <= 3                                       # cap of 2 only relaxed if the pool runs dry
-    assert sum(1 for t in out if t["bucket"] == "focus") == 3           # named artists stay at their share
-    assert all(a["artist"] != b["artist"] for a, b in zip(out, out[1:]))
-
-
-def test_pick_chunk_keeps_valid_ids_and_fills_the_rest(monkeypatch):
-    ctx = {"base": "b", "key": "", "model": "m", "ok": 0, "errors": 0, "calls": 0, "short": 0}
-    items = [_item(i, f"X{i}", tier="loved" if i == 5 else "neutral") for i in range(10)]
-    monkeypatch.setattr(promptmix, "_ask", lambda *a, **k: '{"ids":[2, 99, "x", 2, 4]}')
-    got = promptmix.pick_chunk(ctx, items, 4, [])
-    assert [t["id"] for t in got[:2]] == ["X11", "X33"] and len(got) == 4 and len({t["id"] for t in got}) == 4
-    assert "X55" in {t["id"] for t in got}                               # filled with the best-liked leftover
-    assert ctx["ok"] == 1 and ctx["short"] == 1
-
-
-def test_pick_chunk_gives_up_only_when_the_model_is_unreachable(monkeypatch):
-    import pytest
-    ctx = {"base": "b", "key": "", "model": "m", "ok": 0, "errors": 0, "calls": 0, "short": 0}
-
-    def boom(*a, **k):
-        raise RuntimeError("the model did not answer")
-    monkeypatch.setattr(promptmix, "_ask", boom)
-    items = [_item(i, "X") for i in range(5)]
-    assert len(promptmix.pick_chunk(ctx, items, 2, [])) == 2            # first failure: carry on with a fill
-    with pytest.raises(RuntimeError):
-        promptmix.pick_chunk(ctx, items, 2, [])
-
-
 def _fake_library(monkeypatch, ask):
     lib = []
     for ai, a in enumerate(["Logic", "Eminem"] + [f"Artist{i}" for i in range(40)]):
@@ -122,7 +63,7 @@ def _fake_library(monkeypatch, ask):
     monkeypatch.setattr(promptmix.mix_job, "llm_config", lambda c: ("http://x/v1", "", "nvidia-nemotron-3.5-bolt-e4b-4gb"))
     monkeypatch.setattr(promptmix.mix_job, "all_tracks", lambda: lib)
     monkeypatch.setattr(promptmix.mix_job, "load_stats", lambda c: {})
-    monkeypatch.setattr(promptmix, "_ask", ask)
+    monkeypatch.setattr(staged, "_ask", ask)
 
 
 def test_run_builds_a_playlist_in_stages(monkeypatch):

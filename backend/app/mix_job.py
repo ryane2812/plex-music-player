@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
-from . import activity, db, llmcfg, mix, plex
+from . import activity, db, llmcfg, mix, plex, staged
 from .ranking import Grade
 
 TZ = ZoneInfo(os.environ.get("TZ", "America/Chicago"))
@@ -15,7 +15,7 @@ WINDOW_START_H, WINDOW_END_H = 3, 5
 RETRY_EVERY_S = 15 * 60
 
 _lock = threading.Lock()
-state = {"generating": False, "last_error": None}
+state = {"generating": False, "last_error": None, "stage": "", "sub": 0.0}
 
 
 def now_local():
@@ -127,39 +127,41 @@ def generate(note_prefix="", allow_fallback=True):
         day = now_local().date().isoformat()
         tracks = all_tracks()
         by_id = {t["id"]: t for t in tracks}
-        pool = mix.build_pool(tracks, load_stats(conn), cfg["style"], cfg["length"])
-        if not pool:
+        focus, others, want_f = mix.daily_candidates(tracks, load_stats(conn), cfg["style"], cfg["length"])
+        n_cand = len(focus) + sum(len(v) for v in others.values())
+        if not n_cand:
             raise RuntimeError("no candidate tracks found")
-        run = {"at": now_local().isoformat(timespec="seconds"), "pool": len(pool), "model": model}
+        run = {"at": now_local().isoformat(timespec="seconds"), "pool": n_cand, "model": model}
         t0 = time.time()
         try:
             if not base:
                 raise RuntimeError("No model server address is set. Add it in Settings > AI model.")
-            msgs = mix.build_messages(pool, cfg["length"], cfg["style"], model)
-            activity.start("Daily Mix", base, model, f"{len(pool)} candidate songs, picking {cfg['length']}")
-            try:
-                reply = mix.call_model(base, key, model, msgs, track=True)
-            except Exception:
-                time.sleep(15)  # the model may have been loading or Ollama restarting; try once more
-                reply = mix.call_model(base, key, model, msgs, track=True)
-            run["reply"] = (reply or "")[:400]
-            picked = mix.validate(mix.parse_ids(reply), [{"id": str(i + 1)} for i in range(len(pool))], cfg["length"])
-            run["valid"] = len(picked) if picked else 0
-            if picked is None:
-                raise RuntimeError("the model returned too few valid tracks (see Last run details)")
-            chosen = [by_id[pool[int(i) - 1]["id"]] for i in picked]
-            save_mix(conn, day, cfg, "llm", f"{base} {model}", note_prefix, chosen)
+            activity.start("Daily Mix", base, model, f"{cfg['style']} style, {cfg['length']} songs from {n_cand} candidates")
+
+            def progress(step, text, sub=0.0):
+                state.update(stage=text, sub=sub)
+            prompt = (f"a daily music mix in the {cfg['style']} style: about {want_f} of {cfg['length']} songs are favourites the "
+                      "listener already loves and the rest are songs they rarely play. Vary the artists and moods for good listening flow")
+            final, info = staged.pick_list(base, key, model, prompt, focus, others, cfg["length"], want_f, sample=300, chosen=40,
+                                           max_per_artist=2, focus_text="Songs the listener already loves", progress=progress)
+            run["valid"] = len(final)
+            run["reply"] = (f"{info['short']} of {info['calls']} steps used a fill-in" if info["short"] else "")
+            chosen = [by_id[t["id"]] for t in final]
+            note = note_prefix + (f"{info['short']} of {info['calls']} model steps gave no usable answer; best-liked songs filled in."
+                                  if info["short"] else "")
+            save_mix(conn, day, cfg, "llm", f"{base} {model}", note, chosen)
             run["ok"], run["error"] = True, None
-            activity.finish(True, picked=len(picked), wanted=cfg["length"], pool=len(pool), reply=(reply or "")[:600])
+            activity.finish(True, picked=len(final), wanted=cfg["length"], pool=n_cand, reply=run["reply"])
         except Exception as e:
-            activity.finish(False, str(e), picked=run.get("valid"), wanted=cfg["length"], pool=len(pool), reply=run.get("reply"))
+            activity.finish(False, str(e), picked=run.get("valid"), wanted=cfg["length"], pool=n_cand, reply=run.get("reply"))
             if not allow_fallback:
                 run.update(ok=False, error=str(e))
                 raise  # the nightly job retries first and only reuses yesterday's mix on its last try
             fb = fallback_tracks(conn, cfg["length"])
             if fb is None:
                 # First ever mix and the model failed: use the pool's best songs so there is something to play.
-                fb = [by_id[p["id"]] for p in sorted(pool, key=lambda p: p["tier"] != "loved")[: cfg["length"]]]
+                best = sorted(focus + [t for v in others.values() for t in v], key=lambda t: staged.ORDER.get(t["tier"], 2))
+                fb = [by_id[p["id"]] for p in best[: cfg["length"]]]
                 save_mix(conn, day, cfg, "fallback", None, f"model failed, ranked picks used: {e}", fb)
             else:
                 save_mix(conn, day, cfg, "fallback", None, f"model failed: {e}", fb)
@@ -176,7 +178,7 @@ def generate(note_prefix="", allow_fallback=True):
             pass
         raise
     finally:
-        state["generating"] = False
+        state.update(generating=False, stage="", sub=0.0)
         _lock.release()
 
 

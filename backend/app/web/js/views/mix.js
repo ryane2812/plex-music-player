@@ -37,11 +37,11 @@ export default async function () {
     try {
       await api.setMixSettings({ style: sel });
       await api.mixGenerate();
-      toast('Generating. This takes a minute or two.');
-      for (let i = 0; i < 90; i++) {
+      toast('Generating. This can take a few minutes.');
+      for (let i = 0; i < 300; i++) {
         await new Promise((r) => setTimeout(r, 4000));
         const r = await api.mixLatest();
-        status.textContent = r.generating ? 'Working…' : (r.error ? `Failed: ${r.error}` : 'Done.');
+        status.textContent = r.generating ? (r.stage ? `Working: ${r.stage}…` : 'Working…') : (r.error ? `Failed: ${r.error}` : 'Done.');
         if (!r.generating) { show(r); return; }
       }
     } catch (e) { toast(e.message, 'error'); }

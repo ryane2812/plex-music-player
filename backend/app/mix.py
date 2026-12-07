@@ -1,7 +1,7 @@
-"""Daily Mix: build a candidate pool from the library and listening history, ask the model to
-pick and order the tracks, validate the reply, and fall back to yesterday's mix if it fails.
+"""Daily Mix: build candidates from the library and listening history, have the model choose in stages
+(staged.py: artists, albums, songs, in small chunks), and fall back to yesterday's mix if that fails.
 
-Pure functions (build_pool, parse_ids, validate) are unit tested. Network and database code
+Pure functions (daily_candidates, parse_ids, validate) are unit tested. Network and database code
 is at the bottom. See spec 5.4, 7.4 and 7.6 and the LLM addendum.
 """
 import json
@@ -16,25 +16,14 @@ from .ranking import Grade, Tier, TrackHistory, rank
 STYLE_FAMILIAR_SHARE = {"familiar": 0.8, "balanced": 0.5, "exploratory": 0.2}
 DEFAULT_STYLE = "balanced"
 DEFAULT_LENGTH = 50
-POOL_FACTOR = 3          # candidates sent to the model per track wanted
-POOL_MAX = 150           # keeps the prompt inside a small (4096 token) context window
+FOCUS_FACTOR = 3         # familiar candidates offered per familiar song wanted
 MIN_VALID_FRACTION = 0.7  # fewer valid ids than this share of the length = generation failed
 EXPLORE_MAX_PLAYS = 2     # "rarely or never played"
 
 
-def build_pool(tracks, stats, style, length, rng=None):
-    """Pick the candidates sent to the model.
-
-    tracks: list of dicts with id, title, artist, album.
-    stats: {track_id: {"grades": [Grade...], "like": bool, "never": bool, "flag": str|None}}
-    Returns a list of dicts: the track plus "bucket" (familiar | new) and "tier".
-    """
-    rng = rng or random.Random()
-    share = STYLE_FAMILIAR_SHARE.get(style, STYLE_FAMILIAR_SHARE[DEFAULT_STYLE])
-    total = min(max(length * POOL_FACTOR, length), POOL_MAX)
-    want_fam = round(total * share)
-    want_new = total - want_fam
-
+def split_candidates(tracks, stats):
+    """Sort the eligible songs (not "never play", not flagged removal/broken, not ranked Avoid) into
+    (loved, liked, fresh, filler): fresh = rarely played, filler = played a lot without being liked, or skipped."""
     loved, liked, fresh, filler = [], [], [], []
     for t in tracks:
         s = stats.get(t["id"], {})
@@ -55,48 +44,34 @@ def build_pool(tracks, stats, style, length, rng=None):
             fresh.append(item)
         else:
             filler.append(item)
+    return loved, liked, fresh, filler
+
+
+def daily_candidates(tracks, stats, style, length, rng=None):
+    """Candidates for the Daily Mix, for staged picking (see staged.py).
+
+    Returns (focus, others, want_f): `focus` is a shuffled slice of the loved and liked songs (several times what the style
+    needs), `others` is {artist: [songs]} of rarely played songs to explore (topped up with played-a-lot songs when there are
+    too few, e.g. a cold start with no history), and `want_f` is how many familiar songs the style asks for.
+    """
+    rng = rng or random.Random()
+    share = STYLE_FAMILIAR_SHARE.get(style, STYLE_FAMILIAR_SHARE[DEFAULT_STYLE])
+    want_f = round(length * share)
+    loved, liked, fresh, filler = split_candidates(tracks, stats)
     for lst in (loved, liked, fresh, filler):
         rng.shuffle(lst)
-
-    # loved songs are favoured: take them first, then liked ones
-    fam_pick = (loved + liked)[:want_fam]
-    new_pick = fresh[:want_new]
-    # fill any shortfall from the other buckets so a cold start still gets a full pool
-    chosen = {t["id"] for t in fam_pick + new_pick}
-    for source in (fresh, loved + liked, filler):
-        if len(chosen) >= total:
-            break
-        for t in source:
-            if t["id"] not in chosen:
-                chosen.add(t["id"])
-                (fam_pick if t["tier"] in ("loved", "liked") else new_pick).append(t)
-                if len(chosen) >= total:
-                    break
-    out = [dict(t, bucket="familiar") for t in fam_pick] + [dict(t, bucket="new") for t in new_pick]
-    rng.shuffle(out)
-    return out
+    focus = (loved + liked)[: max(want_f * FOCUS_FACTOR, want_f + 12)]
+    need_new = length - min(want_f, len(focus))
+    new = fresh + (filler if len(fresh) < need_new * 4 else [])
+    others = {}
+    for t in new:
+        others.setdefault(t["artist"], []).append(t)
+    return focus, others, want_f
 
 
 def _clip(s, n):
     s = (s or "?").strip()
     return s if len(s) <= n else s[: n - 1] + "…"
-
-
-def build_messages(pool, length, style, model=""):
-    """Short numbered lines (1, 2, 3 ...) so the prompt stays small and the model cannot invent ids."""
-    share = round(STYLE_FAMILIAR_SHARE.get(style, 0.5) * 100)
-    lines = "\n".join(
-        f'{i}|{_clip(t.get("artist"), 24)} - {_clip(t["title"], 36)} [{"f" if t["bucket"] == "familiar" else "n"}]'
-        for i, t in enumerate(pool, 1))
-    system = (
-        f"You build a daily music mix. Each line is: number|artist - title [f or n]. f = familiar, n = new. "
-        f"Choose exactly {length} tracks and order them for a good listening flow: vary the artists, never put "
-        f"the same artist back to back, shape the energy. About {share}% should be f and the rest n. "
-        'Use only the numbers shown. Reply with ONLY JSON like {"ids":[12,5,88]} and nothing else.'
-    )
-    if "qwen3" in (model or "").lower():
-        system += " /no_think"
-    return [{"role": "system", "content": system}, {"role": "user", "content": lines}]
 
 
 def parse_ids(text):

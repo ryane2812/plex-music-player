@@ -1353,7 +1353,7 @@ def mix_activity():
 def mix_latest():
     conn = db.connect()
     m, heard = mix_job.unheard_first(mix_job.latest(conn), mix_job.heard_today(conn))
-    return {"generating": mix_job.state["generating"], "error": mix_job.state["last_error"], "mix": m, "heard_today": heard,
+    return {"generating": mix_job.state["generating"], "stage": mix_job.state.get("stage", ""), "error": mix_job.state["last_error"], "mix": m, "heard_today": heard,
             "last_run": db.get_setting(conn, "mix_last_run")}
 
 
