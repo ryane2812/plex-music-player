@@ -98,3 +98,10 @@ def test_stream_info_is_cached_for_an_hour():
     assert a["url"] == b["url"] and calls == ["abc"]
     ytm.stream_info("abc", fetch=fetch, now=lambda: t[0] + 4000)
     assert calls == ["abc", "abc"]
+
+
+def test_cards_for_artists_carry_ids():
+    a = ytm.normalize_item({"title": "Mac Miller", "browseId": "UCabc"})
+    assert a["kind"] == "artist" and a["browse_id"] == "UCabc"
+    s = ytm.normalize_item({"title": "S", "videoId": "v1", "artists": [{"name": "A", "id": "UCx"}]})
+    assert s["artist_id"] == "UCx"

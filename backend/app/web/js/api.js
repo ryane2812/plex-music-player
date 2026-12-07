@@ -60,6 +60,7 @@ export const api = {
   ytmDismiss: (browse_id) => post('/ytm/new/dismiss', { browse_id }),
   ytmDownload: (item) => post('/ytm/download', item),
   ytmJobs: () => get('/ytm/jobs'),
+  ytmOpen: (kind, id) => post('/ytm/open', { kind, id }),
   ytmTracks: (item) => post('/ytm/tracks', item),
   forgotten: (months = 6, length = 50) => post('/forgotten', { months, length }),
   radio: (kind, id, length = 60, exclude = []) => post('/radio', { kind, id, length, exclude }),

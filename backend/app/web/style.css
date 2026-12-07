@@ -226,5 +226,15 @@ h1.row { gap: 8px; }
 .ycard { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ycard img, .ycard .ph { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--surface2); }
 
-.earbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface2); border-radius: 10px; }
+.earbar { position: fixed; left: 220px; right: 0; bottom: 92px; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: #141821; border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(0,0,0,.35); }
 .earbar[hidden] { display: none; }
+.ear-art { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; flex: none; }
+.ear-info { width: 260px; min-width: 0; flex: none; }
+.ear-title { font-weight: 600; }
+.ear-btn { background: none; border: 0; color: inherit; font-size: 16px; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; }
+.ear-btn:hover { background: var(--surface2); }
+.ear-btn.big { width: 40px; height: 40px; background: var(--accent, #4f8cff); color: #fff; }
+.ear-seek { flex: 1 1 0; min-width: 0; accent-color: var(--accent, #4f8cff); }
+.ear-time { width: 5.5em; text-align: right; flex: none; }
+body.ear-on .shell > .main { padding-bottom: 72px; }
+@media (max-width: 800px) { .earbar { left: 0; } .ear-info { width: 120px; } .ear-time { display: none; } }

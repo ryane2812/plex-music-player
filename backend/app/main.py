@@ -200,6 +200,21 @@ class YtmDownload(BaseModel):
     browse_id: str | None = None
     playlist_id: str | None = None
     thumb: str | None = None
+    number: int | None = None
+
+
+class YtmOpen(BaseModel):
+    kind: str
+    id: str
+
+
+@app.post("/ytm/open", dependencies=[Depends(auth)])
+def ytm_open(b: YtmOpen):
+    """What is inside an album, playlist, mix or artist."""
+    from . import ytm
+    if not ytm.connected():
+        raise HTTPException(400, "connect YouTube Music first")
+    return _ytm_call(lambda: ytm.detail(b.kind, b.id, _library_keys()))
 
 
 @app.post("/ytm/download", dependencies=[Depends(auth)])

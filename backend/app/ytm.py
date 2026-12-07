@@ -141,13 +141,27 @@ def normalize_item(c: dict):
         kind = "album"
     elif c.get("playlistId"):
         kind = "playlist"
+    elif browse.startswith("UC"):
+        kind = "artist"
     else:
         return None
     album = c.get("album")
     return {"kind": kind, "title": c.get("title") or "", "artist": artist_names(c) or c.get("description", "") or "",
             "album": (album or {}).get("name") if isinstance(album, dict) else (album or ""),
             "year": c.get("year"), "video_id": c.get("videoId"), "browse_id": browse or None, "playlist_id": c.get("playlistId"),
-            "thumb": best_thumb(c.get("thumbnails")), "explicit": bool(c.get("isExplicit"))}
+            "thumb": best_thumb(c.get("thumbnails")), "explicit": bool(c.get("isExplicit")), "artist_id": first_artist_id(c)}
+
+
+def first_artist_id(item):
+    a = item.get("artists")
+    if isinstance(a, list):
+        for x in a:
+            if isinstance(x, dict) and x.get("id"):
+                return x["id"]
+    a = item.get("artist")
+    if isinstance(a, dict):
+        return a.get("id")
+    return None
 
 
 def normalize_home(shelves) -> list:
@@ -413,7 +427,7 @@ def expand(kind, browse_id=None, playlist_id=None, item=None) -> list:
     yt = client()
     if kind == "song":
         return [{"video_id": item["video_id"], "title": item["title"], "artist": item.get("artist", ""), "album": item.get("album") or "",
-                 "number": None, "year": item.get("year"), "thumb": item.get("thumb")}]
+                 "number": item.get("number"), "year": item.get("year"), "thumb": item.get("thumb")}]
     if kind == "album":
         a = yt.get_album(browse_id)
         art = artist_names(a) or (item or {}).get("artist", "")
@@ -452,6 +466,61 @@ def stream_info(video_id, fetch=None, now=time.time) -> dict:
         _stream_cache.clear()
     _stream_cache[video_id] = got
     return got
+
+
+# ---------- looking inside an album, playlist, mix or artist ----------
+
+def _track(t, artist="", album="", number=None, thumb=None):
+    alb = t.get("album")
+    return {"video_id": t.get("videoId"), "title": t.get("title") or "", "artist": artist_names(t) or artist,
+            "album": (alb.get("name") if isinstance(alb, dict) else alb) or album, "number": number,
+            "explicit": bool(t.get("isExplicit")), "duration": t.get("duration") or "", "artist_id": first_artist_id(t),
+            "thumb": best_thumb(t.get("thumbnails")) or thumb}
+
+
+def _mark(tracks, library):
+    for t in tracks:
+        t["in_library"] = in_library(library, t["artist"], t["title"])
+    return tracks
+
+
+def detail(kind, browse_id, library=frozenset()) -> dict:
+    """What is inside an album, playlist (or mix) or artist: {kind, title, artist, thumb, tracks, sections}."""
+    yt = client()
+    if kind == "album":
+        a = yt.get_album(browse_id)
+        art = artist_names(a)
+        th = best_thumb(a.get("thumbnails"))
+        tr = [_track(t, art, a.get("title", ""), t.get("trackNumber") or i + 1, th)
+              for i, t in enumerate(a.get("tracks") or []) if t.get("videoId")]
+        return {"kind": "album", "title": a.get("title", ""), "artist": art, "artist_id": first_artist_id(a), "year": a.get("year"), "thumb": th,
+                "browse_id": browse_id, "tracks": _mark(tr, library), "sections": []}
+    if kind == "playlist":
+        try:
+            p = yt.get_playlist(browse_id, limit=100)
+            tr = [_track(t) for t in p.get("tracks") or [] if t.get("videoId")]
+            title, th = p.get("title", ""), best_thumb(p.get("thumbnails"))
+        except Exception:  # noqa: BLE001  mixes and radios are not normal playlists
+            w = yt.get_watch_playlist(playlistId=browse_id, limit=50)
+            tr = [_track(t) for t in w.get("tracks") or [] if t.get("videoId")]
+            title, th = "Mix", (tr[0]["thumb"] if tr else None)
+        return {"kind": "playlist", "title": title, "artist": "", "thumb": th, "playlist_id": browse_id, "tracks": _mark(tr, library), "sections": []}
+    if kind == "artist":
+        a = yt.get_artist(browse_id)
+        name = a.get("name", "")
+        songs = [_track(t, name) for t in ((a.get("songs") or {}).get("results") or []) if t.get("videoId")]
+        secs = []
+        for key, label in (("albums", "Albums"), ("singles", "Singles and EPs")):
+            items = []
+            for c in ((a.get(key) or {}).get("results") or []):
+                it = normalize_item({**c, "artists": c.get("artists") or [{"name": name, "id": browse_id}]})
+                if it:
+                    it["in_library"] = in_library(library, name, album=it["title"])
+                    items.append(it)
+            if items:
+                secs.append({"title": label, "items": items})
+        return {"kind": "artist", "title": name, "artist": "", "thumb": best_thumb(a.get("thumbnails")), "tracks": _mark(songs, library), "sections": secs}
+    raise ValueError(f"cannot open a {kind}")
 
 
 def plan(tracks, library=frozenset()):

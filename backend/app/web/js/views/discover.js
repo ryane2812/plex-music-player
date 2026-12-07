@@ -1,35 +1,7 @@
-import { api, ytmPlayUrl } from '../api.js';
+import { api } from '../api.js';
 import { h, toast } from '../ui.js';
-import { pauseForPreview, getAudio } from '../player.js';
+import { listen as earListen } from '../ytmplayer.js';
 
-// Listening to YouTube Music songs here is separate from the main queue: nothing is saved or logged.
-const ear = new Audio();
-let earQueue = [];
-let earAt = 0;
-const earBar = h('div', { class: 'earbar', hidden: true });
-const earText = h('span', { class: 'grow ellipsis' });
-const earPlay = h('button', { class: 'btn small', onclick: () => (ear.paused ? ear.play() : ear.pause()) }, '⏸');
-const earNext = h('button', { class: 'btn small', onclick: () => earGo(earAt + 1) }, '⏭');
-const earStop = h('button', { class: 'btn small', onclick: () => earEnd() }, '✕');
-earBar.append(earText, earPlay, earNext, earStop);
-function earEnd() { ear.pause(); ear.removeAttribute('src'); earQueue = []; earBar.hidden = true; }
-function earGo(i) {
-  if (i >= earQueue.length) return earEnd();
-  earAt = i;
-  const t = earQueue[i];
-  pauseForPreview();
-  ear.src = ytmPlayUrl(t.video_id);
-  ear.play().catch(() => {});
-  earBar.hidden = false;
-  earText.textContent = `Listening: ${t.title}${t.artist ? ' · ' + t.artist : ''}${earQueue.length > 1 ? `  (${i + 1}/${earQueue.length})` : ''}`;
-}
-ear.addEventListener('play', () => { earPlay.textContent = '⏸'; });
-ear.addEventListener('pause', () => { earPlay.textContent = '▶'; });
-ear.addEventListener('ended', () => earGo(earAt + 1));
-ear.addEventListener('error', () => { if (!ear.src) return; toast(`Could not play "${earQueue[earAt]?.title}" from YouTube Music`, 'error'); earGo(earAt + 1); });
-getAudio().addEventListener('play', () => { if (!ear.paused) ear.pause(); });
-
-// Songs, albums and playlists from YouTube Music, with one tap to download what you do not have.
 export default async function () {
   const root = h('div', { class: 'stack' }, h('h2', null, 'Discover'));
   let st;
@@ -44,19 +16,19 @@ export default async function () {
   const tabs = h('div', { class: 'chips' });
   const chip = (key, label) => h('button', { class: 'btn' + (tab === key ? ' sel' : ''), onclick: (e) => { tab = key; [...tabs.children].forEach((c) => c.classList.remove('sel')); e.currentTarget.classList.add('sel'); show(); } }, label);
   tabs.append(chip('for-you', 'For you'), chip('new', 'New from your artists'));
-  root.append(earBar, tabs, jobs, body);
+  root.append(tabs, jobs, body);
 
   const card = (it) => {
     const btn = h('button', { class: 'btn small' + (it.in_library ? '' : ' primary') }, it.in_library ? 'In your library' : (it.kind === 'song' ? 'Download' : 'Download all'));
     const note = h('div', { class: 'small muted' });
     const listen = h('button', { class: 'btn small' }, '▶ Play');
     listen.onclick = async () => {
-      if (it.kind === 'song' && it.video_id) { earQueue = [{ video_id: it.video_id, title: it.title, artist: it.artist }]; return earGo(0); }
+      if (it.kind === 'song' && it.video_id) return earListen([{ video_id: it.video_id, title: it.title, artist: it.artist, thumb: it.thumb }]);
       listen.disabled = true; listen.textContent = 'Loading…';
       try {
         const t = await api.ytmTracks({ kind: it.kind, title: it.title, artist: it.artist || '', album: it.album || (it.kind === 'album' ? it.title : ''), year: it.year ? Number(it.year) : null,
           video_id: it.video_id || null, browse_id: it.browse_id || null, playlist_id: it.playlist_id || null, thumb: it.thumb || null });
-        if (!t.length) toast('Nothing to play there', 'error'); else { earQueue = t; earGo(0); }
+        if (!t.length) toast('Nothing to play there', 'error'); else earListen(t);
       } catch (e) { toast(e.message, 'error'); }
       listen.disabled = false; listen.textContent = '▶ Play';
     };
@@ -71,12 +43,13 @@ export default async function () {
         loadJobs();
       } catch (e) { btn.disabled = false; btn.textContent = 'Download'; toast(e.message, 'error'); }
     };
-    const extra = it.kind === 'playlist' ? 'Playlist' : (it.kind === 'album' ? `Album${it.year ? ' · ' + it.year : ''}` : 'Song');
+    const target = it.kind === 'album' ? `#/ytm/album/${it.browse_id}` : it.kind === 'artist' ? `#/ytm/artist/${it.browse_id}` : it.kind === 'playlist' ? `#/ytm/playlist/${it.playlist_id || it.browse_id}` : (it.album && it.browse_id ? `#/ytm/album/${it.browse_id}` : null);
+    const extra = it.kind === 'artist' ? 'Artist' : it.kind === 'playlist' ? 'Playlist' : (it.kind === 'album' ? `Album${it.year ? ' · ' + it.year : ''}` : 'Song');
     return h('div', { class: 'ycard' },
-      it.thumb ? h('img', { src: it.thumb, loading: 'lazy', referrerpolicy: 'no-referrer' }) : h('div', { class: 'ph' }),
-      h('div', { class: 'ellipsis', title: it.title }, it.explicit ? '🔞 ' : '', h('b', null, it.title)),
-      h('div', { class: 'muted small ellipsis' }, [it.artist, extra].filter(Boolean).join(' · ')),
-      h('div', { class: 'row' }, listen, btn), note,
+      (() => { const im = it.thumb ? h('img', { src: it.thumb, loading: 'lazy', referrerpolicy: 'no-referrer' }) : h('div', { class: 'ph' }); return target ? h('a', { href: target }, im) : im; })(),
+      h('div', { class: 'ellipsis', title: it.title }, it.explicit ? '🔞 ' : '', target ? h('a', { href: target }, h('b', null, it.title)) : h('b', null, it.title)),
+      h('div', { class: 'muted small ellipsis' }, it.artist_id && it.kind !== 'artist' ? h('span', null, h('a', { href: `#/ytm/artist/${it.artist_id}` }, it.artist), extra ? ' · ' + extra : '') : [it.artist, extra].filter(Boolean).join(' · ')),
+      it.kind === 'artist' ? h('a', { class: 'btn small primary', href: target }, 'Open') : h('div', { class: 'row' }, listen, btn), note,
       it.dismissable ? h('button', { class: 'btn small', onclick: async (e) => { await api.ytmDismiss(it.browse_id); e.currentTarget.closest('.ycard').remove(); } }, 'Hide') : null);
   };
 
