@@ -5,6 +5,7 @@ const P = {
   pause: '<rect x="7" y="5.5" width="3.6" height="13" rx=".6"/><rect x="13.4" y="5.5" width="3.6" height="13" rx=".6"/>',
   next: '<path d="M6 6v12l9-6z"/><rect x="16" y="6" width="2.6" height="12" rx=".5"/>',
   prev: '<path d="M18 6v12l-9-6z"/><rect x="5.4" y="6" width="2.6" height="12" rx=".5"/>',
+  wand: '<path d="M10.5 4l1.7 5 5 1.7-5 1.7-1.7 5-1.7-5-5-1.7 5-1.7z"/><path d="M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
   heart: '<path d="M12 19.2C5.6 14.6 4.4 11 5.8 8.6c1.2-2 4-2.2 6.2-.1 2.2-2.1 5-1.9 6.2.1 1.4 2.4.2 6-6.2 10.6z"/>',
   block: '<g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="6.4"/><path d="M7.6 16.4l8.8-8.8"/></g>',
   shuffle: '<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h3.5l5 8h3"/><path d="M5 16h3.5l5-8h3"/></g><path d="M16.4 5.6L20 8l-3.6 2.4zM16.4 13.6L20 16l-3.6 2.4z"/>',
