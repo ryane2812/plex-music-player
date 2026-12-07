@@ -16,14 +16,13 @@ def test_named_artists_whole_words():
     assert promptmix.named_artists("logical choices", ["Logic"]) == []
 
 
-def test_split_and_pool():
+def test_split_and_albums():
     matched, focus, others = promptmix.split_library(_tracks(), {}, "mostly Logic and Eminem")
     assert set(matched) == {"Logic", "Eminem"}
     assert focus and all(t["artist"] in ("Logic", "Eminem") for t in focus)
     assert "Logic" not in others and "Drake" in others
-    pool = promptmix.build_pool(focus, others, ["Drake", "Nas"], 10, 50, random.Random(1))
-    assert {t["artist"] for t in pool if t["bucket"] == "other"} <= {"Drake", "Nas"}
-    assert any(t["bucket"] == "focus" for t in pool)
+    albums = promptmix.albums_of(others, ["Drake", "Nas"])
+    assert {a["artist"] for a in albums} == {"Drake", "Nas"} and all(a["tracks"] for a in albums)
 
 
 def test_never_excluded():
@@ -54,21 +53,97 @@ def test_focus_share_reads_the_wording():
     assert promptmix.focus_share("chill songs", []) == 0.0
 
 
-def test_rebalance_swaps_surplus_named_songs_for_other_artists():
-    pool = [{"id": f"f{i}", "artist": "Eminem", "bucket": "focus"} for i in range(30)]
-    pool += [{"id": f"o{i}", "artist": f"Artist{i % 10}", "bucket": "other"} for i in range(40)]
-    picked = pool[:30]                                   # the model took only named-artist songs
-    out = promptmix.rebalance(picked, pool, 14, 2)
-    assert len(out) == 30
-    assert sum(1 for t in out if t["bucket"] == "focus") <= 16 + 0
+def test_cap_albums_spreads_over_artists():
+    albums = [{"artist": f"A{i // 3}", "album": f"al{i}", "tracks": [], "tier": "neutral" if i % 5 else "loved"} for i in range(30)]
+    picked = albums[:6]                                                 # the model took six albums of two artists
+    out = promptmix.cap_albums(picked, albums, 6)
+    assert len(out) == 6 and len({a["artist"] for a in out}) == 6
+    assert len(promptmix.cap_albums(picked, albums, 25)) == 25          # relaxes the one-per-artist cap when it must
+
+
+def test_chunked_and_quota():
+    assert promptmix.chunked([], 50) == []
+    parts = promptmix.chunked(list(range(130)), 50)
+    assert [len(p) for p in parts] == [44, 44, 42] and sum(parts, []) == list(range(130))
+    q = promptmix.split_quota(10, [44, 44, 42])
+    assert sum(q) == 10 and all(x > 0 for x in q)
+    assert promptmix.split_quota(99, [3, 4]) == [3, 4]
+    assert promptmix.split_quota(5, []) == []
+
+
+def _item(i, artist, bucket="other", tier="neutral"):
+    return {"id": f"{artist}{i}", "title": f"t{i}", "artist": artist, "bucket": bucket, "tier": tier}
+
+
+def test_finish_caps_tops_up_and_spreads():
+    pool = [_item(i, "Eminem", "focus") for i in range(6)] + [_item(i, f"A{i % 4}") for i in range(20)]
+    picked = [_item(i, "A0") for i in range(5)] + pool[:3]              # the model took 5 songs of one other artist
+    out = promptmix.finish(picked, pool, 12, 2, 3, random.Random(3))
+    assert len(out) == 12 and len({t["id"] for t in out}) == 12
     per = {}
     for t in out:
         if t["bucket"] != "focus":
             per[t["artist"]] = per.get(t["artist"], 0) + 1
-    assert max(per.values()) <= 2
-    assert len({t["id"] for t in out}) == 30
+    assert max(per.values()) <= 3                                       # cap of 2 only relaxed if the pool runs dry
+    assert sum(1 for t in out if t["bucket"] == "focus") == 3           # named artists stay at their share
+    assert all(a["artist"] != b["artist"] for a, b in zip(out, out[1:]))
 
 
-def test_rebalance_leaves_a_good_mix_alone():
-    pool = [{"id": "a", "artist": "X", "bucket": "focus"}, {"id": "b", "artist": "Y", "bucket": "other"}]
-    assert promptmix.rebalance(pool, pool, 1, 2) == pool
+def test_pick_chunk_keeps_valid_ids_and_fills_the_rest(monkeypatch):
+    ctx = {"base": "b", "key": "", "model": "m", "ok": 0, "errors": 0, "calls": 0, "short": 0}
+    items = [_item(i, f"X{i}", tier="loved" if i == 5 else "neutral") for i in range(10)]
+    monkeypatch.setattr(promptmix, "_ask", lambda *a, **k: '{"ids":[2, 99, "x", 2, 4]}')
+    got = promptmix.pick_chunk(ctx, items, 4, [])
+    assert [t["id"] for t in got[:2]] == ["X11", "X33"] and len(got) == 4 and len({t["id"] for t in got}) == 4
+    assert "X55" in {t["id"] for t in got}                               # filled with the best-liked leftover
+    assert ctx["ok"] == 1 and ctx["short"] == 1
+
+
+def test_pick_chunk_gives_up_only_when_the_model_is_unreachable(monkeypatch):
+    import pytest
+    ctx = {"base": "b", "key": "", "model": "m", "ok": 0, "errors": 0, "calls": 0, "short": 0}
+
+    def boom(*a, **k):
+        raise RuntimeError("the model did not answer")
+    monkeypatch.setattr(promptmix, "_ask", boom)
+    items = [_item(i, "X") for i in range(5)]
+    assert len(promptmix.pick_chunk(ctx, items, 2, [])) == 2            # first failure: carry on with a fill
+    with pytest.raises(RuntimeError):
+        promptmix.pick_chunk(ctx, items, 2, [])
+
+
+def _fake_library(monkeypatch, ask):
+    lib = []
+    for ai, a in enumerate(["Logic", "Eminem"] + [f"Artist{i}" for i in range(40)]):
+        for al in range(3):
+            for n in range(6):
+                lib.append({"id": f"{ai}-{al}-{n}", "title": f"s{n}", "artist": a, "album": f"al{al}"})
+    monkeypatch.setattr(promptmix.db, "connect", lambda: None)
+    monkeypatch.setattr(promptmix.mix_job, "llm_config", lambda c: ("http://x/v1", "", "nvidia-nemotron-3.5-bolt-e4b-4gb"))
+    monkeypatch.setattr(promptmix.mix_job, "all_tracks", lambda: lib)
+    monkeypatch.setattr(promptmix.mix_job, "load_stats", lambda c: {})
+    monkeypatch.setattr(promptmix, "_ask", ask)
+
+
+def test_run_builds_a_playlist_in_stages(monkeypatch):
+    asked = []
+
+    def ask(base, key, model, msgs, timeout, max_tokens, retry=True):
+        asked.append((msgs[0]["content"], max_tokens))
+        n = len([l for l in msgs[1]["content"].splitlines() if "|" in l])
+        return '{"ids":' + str(list(range(1, n + 1))) + "}"            # take the first ones, more than asked for
+    _fake_library(monkeypatch, ask)
+    out = promptmix._run("Logic and similar", 30, 50, None, False)
+    assert len(out["tracks"]) == 30 and len({t["id"] for t in out["tracks"]}) == 30
+    assert any(t["artist"] == "Logic" for t in out["tracks"])
+    assert all(a != b for a, b in zip([t["artist"] for t in out["tracks"]], [t["artist"] for t in out["tracks"]][1:]))
+    assert any("number|artist - album" in m for m, _ in asked) and any("number|artist - title" in m for m, _ in asked)
+    assert all(mt >= 2000 for _m, mt in asked)                          # room to think and still answer
+    assert all("/no_think" in m for m, _ in asked)                      # nemotron is told to skip thinking
+
+
+def test_run_fails_clearly_when_every_reply_is_empty(monkeypatch):
+    import pytest
+    _fake_library(monkeypatch, lambda *a, **k: "")
+    with pytest.raises(RuntimeError, match="could not be read"):
+        promptmix._run("Logic and similar", 30, 50, None, False)

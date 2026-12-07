@@ -1402,7 +1402,7 @@ def ai_playlist_cancel():
 def ai_playlist_status():
     from . import promptmix
     st = promptmix.state
-    return {"running": st["running"], "error": st["error"], "result": st["result"], "step": st["step"], "steps": st["steps"],
+    return {"running": st["running"], "error": st["error"], "result": st["result"], "step": st["step"], "steps": st["steps"], "sub": st.get("sub", 0.0),
             "stage": st["stage"], "elapsed_s": int(time.time() - st["started"]) if st["running"] else 0}
 
 
