@@ -363,6 +363,42 @@ def explicit_apply(b: ExplicitApply):
     return {"trashed": trashed, "queued": queued, "errors": errors}
 
 
+class PullBody(BaseModel):
+    name: str
+    id: str | None = None
+
+
+class PullGo(BaseModel):
+    albums: list[str] | None = None
+
+
+@app.post("/ytm/pull/prepare", dependencies=[Depends(auth)])
+def ytm_pull_prepare(b: PullBody):
+    """Works out everything this artist has on YouTube Music that you do not have. Downloads nothing yet."""
+    from . import pull, ytm
+    if not ytm.connected():
+        raise HTTPException(400, "connect YouTube Music first")
+    started = pull.prepare(b.name, b.id if b.id and b.id != "-" else None, _library_keys())
+    return {"started": started}
+
+
+@app.get("/ytm/pull", dependencies=[Depends(auth)])
+def ytm_pull_status():
+    from . import pull
+    return pull.PULL
+
+
+@app.post("/ytm/pull/go", dependencies=[Depends(auth)])
+def ytm_pull_go(b: PullGo):
+    from . import pull, ytm
+    tracks = pull.selected(b.albums)
+    if not tracks:
+        raise HTTPException(400, "nothing to download")
+    ytm._on_idle = _rescan
+    job = ytm.enqueue(f"{pull.PULL['artist']}: everything missing ({len(tracks)})", tracks)
+    return {"queued": len(tracks), "job": job}
+
+
 @app.post("/ytm/open", dependencies=[Depends(auth)])
 def ytm_open(b: YtmOpen):
     """What is inside an album, playlist, mix or artist."""

@@ -19,7 +19,8 @@ export default async function ({ params: [id] }) {
       h('button', { class: 'btn primary', onclick: play(false) }, iconLabel('play', 'Play all')),
       h('button', { class: 'btn', onclick: play(true) }, 'Shuffle'),
       h('button', { class: 'btn', title: 'Endless songs that sound like this artist', onclick: async () => { try { toast('Starting radio…'); await P.startRadio('artist', id); } catch (e) { toast(e.message, 'error'); } } }, iconLabel('music', 'Radio')),
-      h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'), selectButton()),
+      h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'),
+      h('a', { class: 'btn', href: `#/pull/${encodeURIComponent(name)}`, title: 'Find everything this artist has on YouTube Music that you do not have' }, 'Get missing music…'), selectButton()),
     h('h3', null, 'Albums'),
     // one list in release order: the artist's own albums and the shared ones together
     h('div', { class: 'grid' }, [...own.map((a) => [a, a.year ? String(a.year) : '']), ...shared.map((a) => [a, a.artist || 'Shared album'])]

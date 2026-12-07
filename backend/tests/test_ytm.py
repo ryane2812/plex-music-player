@@ -122,3 +122,12 @@ def test_explicit_fix_rules():
     assert ef.pick_explicit(res[:1] + res[2:], "Logic", "Song", "A", 200) is None
     p = ef.plan_one({"id": "9", "title": "Nope", "artist": "X", "duration_s": 100}, [], set(), search=lambda a, t: [])
     assert p["action"] == "none"
+
+
+def test_pull_keeps_one_copy_and_prefers_explicit():
+    from app import pull
+    c = [{"title": "Song", "explicit": False, "release": "Album"}, {"title": "Song (Explicit)", "explicit": True, "release": "Deluxe"},
+         {"title": "Other", "explicit": False, "release": "Album"}, {"title": "Other", "explicit": False, "release": "Single"}]
+    out = pull.choose(c)
+    assert len(out) == 2
+    assert [t for t in out if t["title"].startswith("Song")][0]["explicit"] is True

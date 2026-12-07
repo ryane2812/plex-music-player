@@ -26,7 +26,8 @@ export default async function ({ params: [kind, id] }) {
       d.tracks.length ? h('div', { class: 'row', style: { marginTop: '14px' } },
         h('button', { class: 'btn primary', onclick: () => listen(queue(d.tracks), 0) }, '▶ Play'),
         h('button', { class: 'btn', onclick: () => listen(queue([...d.tracks].sort(() => Math.random() - 0.5)), 0) }, 'Shuffle'),
-        downloadAll) : null)));
+        downloadAll,
+        kind === 'artist' ? h('a', { class: 'btn', href: `#/pull/${encodeURIComponent(d.title)}/${id}` }, 'Get everything I do not have…') : null) : null)));
 
   if (d.tracks.length) {
     root.append(h('h3', null, kind === 'artist' ? 'Top songs' : 'Songs'));

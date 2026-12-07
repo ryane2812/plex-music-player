@@ -27,6 +27,8 @@ route('#/bulk', () => import('./views/bulk.js'));
 route('#/tags/:id', () => import('./views/tags.js'));
 route('#/checks', () => import('./views/checks.js'));
 route('#/checks/:kind', () => import('./views/check_list.js'));
+route('#/pull/:name', () => import('./views/ytm_pull.js'));
+route('#/pull/:name/:id', () => import('./views/ytm_pull.js'));
 route('#/explicit', () => import('./views/explicit_fix.js'));
 route('#/explicit/:album', () => import('./views/explicit_fix.js'));
 route('#/flags', () => import('./views/flags.js'));
@@ -54,7 +56,7 @@ async function render() {
       const el = await mod.default({ params: m.slice(1).map(decodeURIComponent), main });
       if (token !== renderToken) return;
       // pages opened from another page get a Back link (the edit and trim pages have their own)
-      const needsBack = /^#\/(ytm|explicit|album|artist|playlist|mix|aiplaylist|bulk|cleanup\/|checks|flags|rename|trash|leftovers|changes)/.test(hash);
+      const needsBack = /^#\/(ytm|pull|explicit|album|artist|playlist|mix|aiplaylist|bulk|cleanup\/|checks|flags|rename|trash|leftovers|changes)/.test(hash);
       main.replaceChildren(needsBack ? h('a', { href: '#/home', class: 'backlink', onclick: (e) => { e.preventDefault(); if (history.length > 1) history.back(); else location.hash = '#/home'; } }, '‹ Back') : null, el);
     } catch (e) {
       if (token !== renderToken) return;
