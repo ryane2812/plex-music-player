@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { iconLabel } from '../icons.js';
 import { h, toast } from '../ui.js';
-import { tile, albumMenu, artistTracks, shuffle, go, trackTable, groupBadge, selectButton } from '../components.js';
+import { sortBar, tile, albumMenu, artistTracks, shuffle, go, trackTable, groupBadge, selectButton } from '../components.js';
 import * as P from '../player.js';
 
 export default async function ({ params: [id] }) {
@@ -27,9 +27,19 @@ export default async function ({ params: [id] }) {
         .sort((x, y) => (x[0].year || 9999) - (y[0].year || 9999) || String(x[0].title).localeCompare(String(y[0].title)));
       const isSingle = (x) => x.tracks != null && x.tracks <= 3;
       const albums = all.filter(([x]) => !isSingle(x)), singles = all.filter(([x]) => isSingle(x));
-      return [h('h3', null, `Albums (${albums.length})`), h('div', { class: 'grid' }, albums.map(([x, sub]) => albumTile(x, sub))),
-        ...(singles.length ? [h('h3', null, `Singles (${singles.length})`), h('p', { class: 'muted small' }, 'Releases with three songs or fewer.'),
-          h('div', { class: 'grid' }, singles.map(([x, sub]) => albumTile(x, sub)))] : [])];
+      const grid = (list) => {
+        const g = h('div', { class: 'grid' });
+        g.draw = (key, dir) => {
+          const l = key ? [...list].sort((p, q) => { const x = key === 'year' ? (p[0].year || 0) : String(p[0].title).toLowerCase(), y = key === 'year' ? (q[0].year || 0) : String(q[0].title).toLowerCase(); return (x < y ? -1 : x > y ? 1 : 0) * dir; }) : list;
+          g.replaceChildren(...l.map(([x, sub]) => albumTile(x, sub)));
+        };
+        g.draw(null, 1);
+        return g;
+      };
+      const ga = grid(albums), gs = grid(singles);
+      const bar = sortBar([['year', 'Year'], ['title', 'Title']], (k, d) => { ga.draw(k, d); gs.draw(k, d); });
+      return [h('h3', null, `Albums (${albums.length})`), bar, ga,
+        ...(singles.length ? [h('h3', null, `Singles (${singles.length})`), h('p', { class: 'muted small' }, 'Releases with three songs or fewer.'), gs] : [])];
     })());
   if (features.length) {
     root.append(h('h3', null, `Features (${features.length})`),

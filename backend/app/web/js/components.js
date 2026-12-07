@@ -201,10 +201,13 @@ export async function loadFlags() { try { const r = await api.flags(); flagged.c
 
 // ---- song table ----
 export function trackTable(tracks, { source = '', art = false, album = true, afterChange, creditArtist = null } = {}) {
+  let sortKey = null, dir = 1;   // click a heading: up, then down, then back to the original order
+  const keyOf = { title: (t) => String(t.title || '').toLowerCase(), artist: (t) => String(t.artist || '').toLowerCase(), album: (t) => String(t.album || '').toLowerCase(), time: (t) => t.duration_s || 0 };
+  const ordered = () => (sortKey ? [...tracks].sort((a, b) => { const x = keyOf[sortKey](a), y = keyOf[sortKey](b); return (x < y ? -1 : x > y ? 1 : 0) * dir; }) : tracks);
   P.ensureRanks(tracks.slice(0, 300).map((t) => t.id));
   loadFlags();
   const rows = tracks.map((t, i) => {
-    const tr = h('tr', { class: 'clickable', onclick: (e) => { if (e.target.closest('a,button,input')) return; if (sel.active) { toggle('track', t.id, t.title); return; } P.playQueue(tracks, i, source); } },
+    const tr = h('tr', { class: 'clickable', onclick: (e) => { if (e.target.closest('a,button,input')) return; if (sel.active) { toggle('track', t.id, t.title); return; } const list = ordered(); P.playQueue(list, list.indexOf(t), source); } },
       h('td', { class: 'num' }, t.number || i + 1),
       art ? h('td', null, artImg(t.thumb, 80, '')) : null,
       h('td', null, h('div', { class: 'ellipsis' }, flagSpan(t.id), t.title), h('div', { class: 'muted small ellipsis' },
@@ -221,9 +224,24 @@ export function trackTable(tracks, { source = '', art = false, album = true, aft
     const off = onSelect(() => { if (tr.isConnected) paintPick(); else off(); });
     return tr;
   });
+  const body = h('tbody', null, rows);
+  const heads = [];
+  const sortTh = (label, key) => {
+    const th = h('th', { class: 'sortable', title: 'Click to sort up, again for down, again to clear', style: { cursor: 'pointer' } }, label);
+    th.dataset.key = key; th.dataset.label = label;
+    th.onclick = () => {
+      if (sortKey !== key) { sortKey = key; dir = 1; } else if (dir === 1) dir = -1; else { sortKey = null; dir = 1; }
+      const want = ordered();
+      body.replaceChildren(...want.map((t) => rows[tracks.indexOf(t)]));
+      for (const x of heads) x.textContent = x.dataset.label + (x.dataset.key === sortKey ? (dir === 1 ? ' ▲' : ' ▼') : '');
+    };
+    heads.push(th);
+    return th;
+  };
+  const numTh = h('th', { style: { cursor: 'pointer' }, title: 'Back to the original order', onclick: () => { if (sortKey) { sortKey = null; dir = 1; body.replaceChildren(...rows); for (const x of heads) x.textContent = x.dataset.label; } } }, '#');
   const table = h('table', { class: 'tracks' },
-    h('thead', null, h('tr', null, h('th', null, '#'), art ? h('th') : null, h('th', null, 'Title'), album ? h('th', null, 'Album') : null, h('th'), h('th', null, 'Time'), h('th'))),
-    h('tbody', null, rows));
+    h('thead', null, h('tr', null, numTh, art ? h('th') : null, sortTh('Title', 'title'), album ? sortTh('Album', 'album') : null, h('th'), sortTh('Time', 'time'), h('th'))),
+    body);
   const mark = () => { const id = P.current()?.id; for (const r of rows) r.classList.toggle('playing', r.dataset.id === id); };
   mark();
   P.on('track', () => { if (table.isConnected) mark(); });
@@ -239,4 +257,17 @@ export function selectButton() {
   b.onclick = () => setActive(!sel.active);
   const off = onSelect(() => { if (b.isConnected) paint(); else off(); });
   return b;
+}
+
+/** Sort buttons for a grid of albums: each press goes up, then down, then back to the default order. */
+export function sortBar(options, onChange) {
+  let key = null, dir = 1;
+  const bar = h('div', { class: 'row small' }, h('span', { class: 'muted' }, 'Sort:'));
+  const paint = () => { for (const b of bar.querySelectorAll('button[data-k]')) { const on = b.dataset.k === key; b.classList.toggle('sel', on); b.textContent = b.dataset.l + (on ? (dir === 1 ? ' ▲' : ' ▼') : ''); } };
+  for (const [k, l] of options) {
+    const b = h('button', { class: 'btn small', onclick: () => { if (key !== k) { key = k; dir = 1; } else if (dir === 1) dir = -1; else { key = null; dir = 1; } paint(); onChange(key, dir); } }, l);
+    b.dataset.k = k; b.dataset.l = l; bar.append(b);
+  }
+  bar.append(h('button', { class: 'btn small', title: 'Back to the default order', onclick: () => { key = null; dir = 1; paint(); onChange(null, 1); } }, 'Clear'));
+  return bar;
 }
