@@ -37,21 +37,16 @@ def parse_headers(text: str) -> dict:
         raise ValueError("nothing pasted")
     h = {}
     if text.lower().startswith("curl"):
-        try:
-            parts = shlex.split(text.replace("\\\n", " "))
-        except ValueError:
-            parts = []
-        i = 0
-        while i < len(parts):
-            a = parts[i]
-            if a in ("-H", "--header") and i + 1 < len(parts):
-                k, _, v = parts[i + 1].partition(":")
+        # read the -H / -b options with patterns, not a shell parser: the request body that follows can hold quote marks
+        # that confuse one, and then every header is lost
+        opt = re.compile(r"""(?:^|\s)(-H|--header|-b|--cookie)\s+\$?(?:'((?:[^']|'\\'')*)'|"((?:[^"\\]|\\.)*)")""", re.S)
+        for m in opt.finditer(text.replace("\r", "")):
+            flag, val = m.group(1), m.group(2) if m.group(2) is not None else (m.group(3) or "")
+            if flag in ("-b", "--cookie"):
+                h["cookie"] = val.strip()
+            else:
+                k, _, v = val.partition(":")
                 h[k.strip().lower()] = v.strip()
-                i += 1
-            elif a in ("-b", "--cookie") and i + 1 < len(parts):
-                h["cookie"] = parts[i + 1].strip()
-                i += 1
-            i += 1
     else:
         lines = [ln.rstrip() for ln in text.splitlines() if ln.strip()]
         if any(": " in ln or ln.endswith(":") for ln in lines if not ln.startswith(":")):

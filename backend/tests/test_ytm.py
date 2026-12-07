@@ -131,3 +131,10 @@ def test_pull_keeps_one_copy_and_prefers_explicit():
     out = pull.choose(c)
     assert len(out) == 2
     assert [t for t in out if t["title"].startswith("Song")][0]["explicit"] is True
+
+
+def test_parse_curl_with_windows_line_ends_and_quotes_in_body():
+    t = ("curl 'https://music.youtube.com/youtubei/v1/browse' \\\r\n  -H 'Accept: */*' \\\r\n  -H 'Cookie: SID=abc; SAPISID=q' \\\r\n"
+         "  --data-raw $'{\"a\":\"Don\\'t\"}'")
+    h = ytm.parse_headers(t)
+    assert h["cookie"] == "SID=abc; SAPISID=q" and h["accept"] == "*/*"
