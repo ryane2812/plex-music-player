@@ -217,6 +217,50 @@ def ytm_download(b: YtmDownload):
     return {"queued": len(todo), "skipped": [{"title": t["title"], "why": w} for t, w in skipped], "job": job}
 
 
+@app.post("/ytm/tracks", dependencies=[Depends(auth)])
+def ytm_tracks(b: YtmDownload):
+    """The songs behind a card, so an album or playlist can be listened to."""
+    from . import ytm
+    if not ytm.connected():
+        raise HTTPException(400, "connect YouTube Music first")
+    t = _ytm_call(lambda: ytm.expand(b.kind, b.browse_id, b.playlist_id, b.model_dump()))
+    return [{k: x.get(k) for k in ("video_id", "title", "artist", "album", "thumb")} for x in t]
+
+
+@app.get("/ytm/play/{video_id}", dependencies=[Depends(auth_or_query)])
+def ytm_play(video_id: str, request: Request):
+    """Listen to a YouTube Music song without saving it. Relayed through this server so it works from any device."""
+    import requests as _requests
+    from starlette.background import BackgroundTask
+    from starlette.responses import StreamingResponse
+    from . import ytm
+    if not video_id.replace("-", "").replace("_", "").isalnum() or len(video_id) > 20:
+        raise HTTPException(400, "bad video id")
+
+    def open_stream(force=False):
+        if force:
+            ytm._stream_cache.pop(video_id, None)
+        info = ytm.stream_info(video_id)
+        fwd = dict(info["headers"])
+        if request.headers.get("range"):
+            fwd["Range"] = request.headers["range"]
+        return _requests.get(info["url"], headers=fwd, stream=True, timeout=(5, 60))
+    try:
+        r = open_stream()
+        if r.status_code >= 400:  # the link may have expired
+            r.close()
+            r = open_stream(force=True)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"could not get that song from YouTube Music: {e}")
+    if r.status_code >= 400:
+        r.close()
+        raise HTTPException(502, f"YouTube Music answered {r.status_code}")
+    headers = {k: r.headers[k] for k in ("Content-Type", "Content-Length", "Content-Range") if k in r.headers}
+    headers["Accept-Ranges"] = "bytes"
+    headers["Content-Encoding"] = "identity"
+    return StreamingResponse(r.iter_content(65536), status_code=r.status_code, headers=headers, background=BackgroundTask(r.close))
+
+
 @app.get("/ytm/jobs", dependencies=[Depends(auth)])
 def ytm_jobs():
     from . import ytm

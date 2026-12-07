@@ -225,3 +225,6 @@ h1.row { gap: 8px; }
 .ygrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
 .ycard { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ycard img, .ycard .ph { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--surface2); }
+
+.earbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface2); border-radius: 10px; }
+.earbar[hidden] { display: none; }

@@ -86,3 +86,15 @@ def test_info_json_ids_count_as_downloaded(monkeypatch, tmp_path):
     monkeypatch.setattr(ytm, "ARCHIVE", str(tmp_path / "ours.txt"))
     monkeypatch.setattr(ytm, "DOWNLOAD_DIR", str(tmp_path / "dl"))
     assert "vid9" in ytm.known_video_ids(force=True)
+
+
+def test_stream_info_is_cached_for_an_hour():
+    calls = []
+    fetch = lambda vid: (calls.append(vid), {"url": "u", "headers": {}})[1]
+    ytm._stream_cache.clear()
+    t = [1000.0]
+    a = ytm.stream_info("abc", fetch=fetch, now=lambda: t[0])
+    b = ytm.stream_info("abc", fetch=fetch, now=lambda: t[0] + 100)
+    assert a["url"] == b["url"] and calls == ["abc"]
+    ytm.stream_info("abc", fetch=fetch, now=lambda: t[0] + 4000)
+    assert calls == ["abc", "abc"]

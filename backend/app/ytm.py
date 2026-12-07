@@ -429,6 +429,31 @@ def expand(kind, browse_id=None, playlist_id=None, item=None) -> list:
     raise ValueError(f"cannot download a {kind}")
 
 
+_stream_cache: dict = {}
+STREAM_TTL = 3600
+
+
+def stream_info(video_id, fetch=None, now=time.time) -> dict:
+    """{url, headers} for listening to a song without saving it. YouTube's link expires, so it is kept for an hour."""
+    hit = _stream_cache.get(video_id)
+    if hit and now() - hit["at"] < STREAM_TTL:
+        return hit
+    if fetch is None:
+        def fetch(vid):
+            import yt_dlp
+            opts = {"format": "bestaudio[ext=m4a]/bestaudio", "quiet": True, "noplaylist": True, "skip_download": True,
+                    "cookiefile": COOKIE_FILE if os.path.exists(COOKIE_FILE) else None}
+            with yt_dlp.YoutubeDL({k: v for k, v in opts.items() if v is not None}) as y:
+                i = y.extract_info(f"{ORIGIN}/watch?v={vid}", download=False)
+            return {"url": i["url"], "headers": i.get("http_headers") or {}}
+    got = fetch(video_id)
+    got["at"] = now()
+    if len(_stream_cache) > 200:
+        _stream_cache.clear()
+    _stream_cache[video_id] = got
+    return got
+
+
 def plan(tracks, library=frozenset()):
     """Splits tracks into those to download and those skipped, with a reason, so nothing is downloaded twice."""
     have = known_video_ids()

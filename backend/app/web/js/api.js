@@ -27,6 +27,7 @@ const get = (p) => call('GET', p);
 const post = (p, b) => call('POST', p, b === undefined ? {} : b);
 
 export const streamUrl = (id) => `/play/${id}?key=${enc(getKey())}`;
+export const ytmPlayUrl = (vid) => `/ytm/play/${enc(vid)}?key=${enc(getKey())}`;
 export const artUrl = (thumb, size = 300) => (thumb ? `/art?path=${enc(thumb)}&size=${size}&key=${enc(getKey())}` : null);
 
 const cache = new Map();
@@ -59,6 +60,7 @@ export const api = {
   ytmDismiss: (browse_id) => post('/ytm/new/dismiss', { browse_id }),
   ytmDownload: (item) => post('/ytm/download', item),
   ytmJobs: () => get('/ytm/jobs'),
+  ytmTracks: (item) => post('/ytm/tracks', item),
   forgotten: (months = 6, length = 50) => post('/forgotten', { months, length }),
   radio: (kind, id, length = 60, exclude = []) => post('/radio', { kind, id, length, exclude }),
   updateApply: () => post('/update/apply', {}),
