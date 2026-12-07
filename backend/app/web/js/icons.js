@@ -50,7 +50,7 @@ export function iconLabel(name, text, size = 20) {
 export function prexLogo(px = 28) {
   const s = document.createElement('span');
   s.style.display = 'inline-flex';
-  s.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="${px}" height="${px}"><rect width="120" height="120" rx="28" fill="var(--accent)"/><g transform="translate(1.5,0)"><path d="M40 94 V40 M40 40 H62 a21 21 0 0 1 0 42 H40" fill="none" stroke="var(--accent-ink)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><polygon points="56,52 56,70 71,61" fill="var(--accent-ink)"/></g></svg>`;
+  s.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="${px}" height="${px}"><rect width="120" height="120" rx="28" fill="var(--accent)"/><g transform="translate(1.5,-7)"><path d="M40 94 V40 M40 40 H62 a21 21 0 0 1 0 42 H40" fill="none" stroke="var(--accent-ink)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><polygon points="56,52 56,70 71,61" fill="var(--accent-ink)"/></g></svg>`;
   return s;
 }
 
@@ -58,7 +58,7 @@ export function prexLogo(px = 28) {
 export function paintFavicon() {
   const st = getComputedStyle(document.documentElement);
   const bg = (st.getPropertyValue('--accent') || '#3dd6c4').trim(), ink = (st.getPropertyValue('--accent-ink') || '#0b1214').trim();
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="28" fill="${bg}"/><g transform="translate(1.5,0)"><path d="M40 94 V40 M40 40 H62 a21 21 0 0 1 0 42 H40" fill="none" stroke="${ink}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><polygon points="56,52 56,70 71,61" fill="${ink}"/></g></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="28" fill="${bg}"/><g transform="translate(1.5,-7)"><path d="M40 94 V40 M40 40 H62 a21 21 0 0 1 0 42 H40" fill="none" stroke="${ink}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><polygon points="56,52 56,70 71,61" fill="${ink}"/></g></svg>`;
   let link = document.querySelector('link[rel="icon"]');
   if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.append(link); }
   link.type = 'image/svg+xml';
