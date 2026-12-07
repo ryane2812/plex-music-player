@@ -81,8 +81,15 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(
 export function openMenu(x, y, items, above = false) {
   closeMenu();
   const m = h('div', { class: 'menu', onclick: (e) => e.stopPropagation() },
-    items.map((it) => it === '-' ? h('hr') :
-      h('button', { class: it.danger ? 'danger' : '', onclick: () => { closeMenu(); it.run(); } }, it.label)));
+    items.map((it) => {
+      if (it === '-') return h('hr');
+      const main = h('button', { class: it.danger ? 'danger' : '', style: it.onPin ? { flex: '1' } : null, onclick: () => { closeMenu(); it.run(); } }, it.label);
+      if (!it.onPin) return main;
+      // a star at the right pins this action as a button under the play button in the full player
+      const star = h('button', { class: 'pinstar', style: { width: 'auto', flex: 'none' }, title: 'Pin as a button under the play button in the full player' }, it.pinned ? '★' : '☆');
+      star.onclick = (e) => { e.stopPropagation(); it.pinned = !it.pinned; star.textContent = it.pinned ? '★' : '☆'; it.onPin(it.pinned); };
+      return h('div', { style: { display: 'flex', alignItems: 'center' } }, main, star);
+    }));
   document.body.append(m);
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';

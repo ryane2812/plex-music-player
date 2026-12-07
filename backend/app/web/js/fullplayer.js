@@ -2,7 +2,7 @@
 import { api } from './api.js';
 import { h, fmtTime, toast } from './ui.js';
 import * as P from './player.js';
-import { artImg, trackMenu } from './components.js';
+import { artImg, trackMenu, pinnedButtons } from './components.js';
 import { icon, setIcon } from './icons.js';
 
 let overlay = null;
@@ -23,9 +23,10 @@ export function openFullPlayer(renderQueue) {
   const like = h('button', { class: 'btn', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'like').then(() => toast(P.state.ranks.get(t.id)?.manual === 'like' ? 'Marked: really like' : 'Like removed')); } });
   const never = h('button', { class: 'btn', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'never').then(() => toast(P.state.ranks.get(t.id)?.manual === 'never' ? 'Marked: never again' : 'Never again removed')); } });
   const queue = h('div', { class: 'queue fp-queue' });
+  const pins = h('div', { class: 'row', style: { justifyContent: 'center', flexWrap: 'wrap' } });
   const close = h('button', { class: 'icon ic fp-close', title: 'Close (Esc)', onclick: closeFullPlayer }, icon('close', 36));
   const el = h('div', { class: 'fullplayer' }, close,
-    h('div', { class: 'fp-main' }, cover, title, sub, h('div', { class: 'seek fp-seek' }, tcur, wave, tend), controls, h('div', { class: 'row', style: { justifyContent: 'center' } }, like, never,
+    h('div', { class: 'fp-main' }, cover, title, sub, h('div', { class: 'seek fp-seek' }, tcur, wave, tend), controls, pins, h('div', { class: 'row', style: { justifyContent: 'center' } }, like, never,
       h('button', { class: 'icon ic', title: 'More: add to playlist, go to album, flag, edit…', onclick: (e) => { const t = P.current(); if (t) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 100, r.top - 8, undefined, true); } } }, icon('more', 32)))),
     queue);
 
@@ -62,6 +63,7 @@ export function openFullPlayer(renderQueue) {
     sub.replaceChildren(t.artist_id ? link(`#/artist/${t.artist_id}`, t.artist) : (t.artist || ''), t.album ? ' · ' : '', t.album_id ? link(`#/album/${t.album_id}`, t.album) : (t.album || ''));
     tend.textContent = fmtTime(t.duration_s);
     paintLike();
+    pins.replaceChildren(...pinnedButtons(t, closeFullPlayer));
     if (waveFor !== t.id) {
       waveFor = t.id; points = [];
       try { const p = await api.waveform(t.id, 300); if (waveFor === t.id) points = p; } catch { /* no waveform */ }
@@ -74,11 +76,11 @@ export function openFullPlayer(renderQueue) {
   const onQueue = () => renderQueue(queue);
   const onKey = (e) => { if (e.key === 'Escape') closeFullPlayer(); };
   P.on('track', onTrack); P.on('queue', onQueue); P.on('state', onState); P.on('time', onTime); P.on('ranks', paintLike);
-  addEventListener('keydown', onKey); addEventListener('resize', draw);
+  addEventListener('keydown', onKey); addEventListener('resize', draw); addEventListener('pinschange', refresh);
   document.body.append(el);
   overlay = { el, cleanup: () => {
     for (const [ev, fn] of [['track', onTrack], ['queue', onQueue], ['state', onState], ['time', onTime], ['ranks', paintLike]]) P.off(ev, fn);
-    removeEventListener('keydown', onKey); removeEventListener('resize', draw); overlay.dead = true;
+    removeEventListener('keydown', onKey); removeEventListener('resize', draw); removeEventListener('pinschange', refresh); overlay.dead = true;
   } };
   onState(); refresh(); renderQueue(queue);
 }

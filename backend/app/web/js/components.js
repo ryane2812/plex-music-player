@@ -103,34 +103,59 @@ function radio(kind, id) {
   return async () => { try { toast('Starting radio…'); await P.startRadio(kind, id); } catch (e) { toast(e.message, 'error'); } };
 }
 
-export function trackMenu(t, x, y, afterChange, above = false, creditArtist = null) {
+// ---- favourite actions: starred in the three-dot menu, shown as buttons under the play button in the full player ----
+const PIN_KEY = 'pmp_pins';
+export const getPins = () => { try { return JSON.parse(localStorage.getItem(PIN_KEY) || '[]'); } catch { return []; } };
+function setPin(key, on) {
+  const p = getPins().filter((k) => k !== key);
+  if (on) p.push(key);
+  try { localStorage.setItem(PIN_KEY, JSON.stringify(p)); } catch { /* private mode */ }
+  dispatchEvent(new Event('pinschange'));
+}
+
+/** Every action for a song: {key, short, label, run, nav?, danger?}. Dividers are the string '-'. */
+function trackActions(t, afterChange, creditArtist) {
   const m = P.state.ranks.get(t.id)?.manual;
   const items = [
-    { label: '▶  Play now', run: () => P.playQueue([t], 0, 'Song') },
-    { label: 'Play next', run: () => P.playNext([t]) },
-    { label: 'Add to queue', run: () => P.addToQueue([t]) },
-    { label: '📻  Start radio from this song', run: radio('track', t.id) },
+    { key: 'play', short: '▶ Play', label: '▶  Play now', run: () => P.playQueue([t], 0, 'Song') },
+    { key: 'next', short: 'Play next', label: 'Play next', run: () => P.playNext([t]) },
+    { key: 'queue', short: 'Add to queue', label: 'Add to queue', run: () => P.addToQueue([t]) },
+    { key: 'radio', short: '📻 Radio', label: '📻  Start radio from this song', run: radio('track', t.id) },
     '-',
     { label: m === 'like' ? '♥  Remove "Really like"' : '♥  Really like', run: () => P.setLike(t.id, 'like') },
     { label: m === 'never' ? '🚫  Remove "Never again"' : '🚫  Never again', run: () => P.setLike(t.id, 'never') },
-    { label: 'Needs explicit version', run: () => flag(t, 'explicit') },
-    { label: 'Flag for removal', run: () => flag(t, 'removal') },
-    { label: 'Flag as broken file', run: () => flag(t, 'broken') },
+    { key: 'explicit', short: '🔞 Needs explicit', label: 'Needs explicit version', run: () => flag(t, 'explicit') },
+    { key: 'removal', short: 'Flag for removal', label: 'Flag for removal', run: () => flag(t, 'removal') },
+    { key: 'broken', short: 'Flag broken', label: 'Flag as broken file', run: () => flag(t, 'broken') },
     '-',
   ];
-  if (t.artist_id && t.artist) items.push({ label: `Go to artist  ·  ${t.artist}`, run: () => go(`#/artist/${t.artist_id}`) });
-  if (t.album_id && t.album) items.push({ label: `Go to album  ·  ${t.album}`, run: () => go(`#/album/${t.album_id}`) });
-  items.push('-', { label: 'Also credit to another artist…', run: () => creditTo('song', t.id, t.title) });
+  if (t.artist_id && t.artist) items.push({ key: 'artist', short: 'Go to artist', nav: true, label: `Go to artist  ·  ${t.artist}`, run: () => go(`#/artist/${t.artist_id}`) });
+  if (t.album_id && t.album) items.push({ key: 'album', short: 'Go to album', nav: true, label: `Go to album  ·  ${t.album}`, run: () => go(`#/album/${t.album_id}`) });
+  items.push('-', { key: 'credit', short: 'Also credit to…', label: 'Also credit to another artist…', run: () => creditTo('song', t.id, t.title) });
   if (creditArtist) items.push({ label: 'Remove from this artist\'s features', run: async () => {
     try { await api.creditOverride('song', t.id, creditArtist, 'remove'); toast('Removed. It will not show under this artist.'); afterChange?.(); } catch (e) { toast(e.message, 'error'); }
   } });
   items.push('-',
-    { label: 'Edit tags and cover', run: () => go(`#/tags/${t.id}`) },
-    { label: '✂  Trim / cut skits', run: () => go(`#/trim/${t.id}`) },
-    { label: '🗑  Delete file', danger: true, run: async () => {
+    { key: 'tags', short: 'Edit tags', nav: true, label: 'Edit tags and cover', run: () => go(`#/tags/${t.id}`) },
+    { key: 'trim', short: '✂ Trim', nav: true, label: '✂  Trim / cut skits', run: () => go(`#/trim/${t.id}`) },
+    { key: 'delete', short: '🗑 Delete file', danger: true, label: '🗑  Delete file', run: async () => {
       if (!(await confirmDialog('Move to trash', `Move "${t.title}" to the cleanup trash? You can restore it from the trash.`, 'Move to trash'))) return;
       try { const r = await api.deleteFiles([t.id]); toast(`Moved ${r.moved} file(s) to the trash. Plex is rescanning.`); afterChange?.(); } catch (e) { toast(e.message, 'error'); }
     } });
+  return items;
+}
+
+/** The starred actions as buttons for this song. onNav runs first for actions that leave the page. */
+export function pinnedButtons(t, onNav = () => {}) {
+  const pins = getPins();
+  return trackActions(t, undefined, null).filter((it) => it !== '-' && it.key && pins.includes(it.key))
+    .sort((x, y) => pins.indexOf(x.key) - pins.indexOf(y.key))
+    .map((it) => h('button', { class: 'btn' + (it.danger ? ' danger' : ''), title: it.label, onclick: () => { if (it.nav) onNav(); it.run(); } }, it.short));
+}
+
+export function trackMenu(t, x, y, afterChange, above = false, creditArtist = null) {
+  const pins = getPins();
+  const items = trackActions(t, afterChange, creditArtist).map((it) => (it !== '-' && it.key ? { ...it, pinned: pins.includes(it.key), onPin: (on) => setPin(it.key, on) } : it));
   openMenu(x, y, items, above);
 }
 // show a song or album under another artist too (fixes a missed feature or shared album by hand)
