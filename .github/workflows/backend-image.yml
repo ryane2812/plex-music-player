@@ -36,7 +36,9 @@ jobs:
         with:
           context: backend
           push: true
-          tags: ghcr.io/ryane2812/plex-music-player:latest
+          tags: |
+            ghcr.io/ryane2812/plex-music-player:latest
+            ghcr.io/ryane2812/plex-music-player:${{ steps.ver.outputs.v }}
           build-args: |
             BUILT_AT=${{ github.event.head_commit.timestamp || '' }}
             BUILD_NUMBER=${{ github.run_number }}

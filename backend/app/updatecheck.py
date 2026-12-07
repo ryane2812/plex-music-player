@@ -42,7 +42,37 @@ def _latest():
     r.raise_for_status()
     c = r.json()[0]
     when = datetime.fromisoformat(c["commit"]["committer"]["date"].replace("Z", "+00:00")).timestamp()
-    return {"sha": c["sha"][:7], "message": c["commit"]["message"].splitlines()[0], "time": int(when), "version": _latest_version(c["sha"])}
+    return {"sha": c["sha"][:7], "full": c["sha"], "message": c["commit"]["message"].splitlines()[0], "time": int(when)}
+
+
+IMAGE = os.environ.get("UPDATE_IMAGE", REPO)
+
+
+def parse_version(v):
+    """'1.5.15' -> (1, 5, 15); anything else -> None."""
+    try:
+        p = tuple(int(x) for x in str(v).strip().split("."))
+        return p if len(p) == 3 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _registry_latest() -> str | None:
+    """The newest version number published as an image tag on GitHub's container registry (no GitHub API limits apply)."""
+    tok = requests.get("https://ghcr.io/token", params={"scope": f"repository:{IMAGE}:pull"}, timeout=6).json()["token"]
+    url, best = f"https://ghcr.io/v2/{IMAGE}/tags/list?n=1000", None
+    for _ in range(6):
+        r = requests.get(url, headers={"Authorization": f"Bearer {tok}"}, timeout=6)
+        r.raise_for_status()
+        for t in r.json().get("tags") or []:
+            v = parse_version(t)
+            if v and (best is None or v > best):
+                best = v
+        nxt = r.links.get("next", {}).get("url")
+        if not nxt:
+            break
+        url = nxt if nxt.startswith("http") else "https://ghcr.io" + nxt
+    return ".".join(map(str, best)) if best else None
 
 
 def _latest_version(head_sha) -> str | None:
@@ -64,7 +94,7 @@ def compare(built: int | None, latest: dict | None) -> bool:
     return bool(built and latest and latest["time"] > built + 60)
 
 
-def check(fetch=_latest, now=time.time):
+def check(fetch=_latest, now=time.time, registry=_registry_latest):
     """Cached for ten minutes so the web app can ask often without hitting GitHub."""
     b = built_at()
     if _cache["data"] is None or now() - _cache["at"] > TTL:
@@ -72,9 +102,23 @@ def check(fetch=_latest, now=time.time):
             _cache["data"] = fetch()
         except Exception:
             _cache["data"] = _cache["data"]  # keep the last answer if GitHub cannot be reached
+        try:
+            _cache["reg"] = registry()
+        except Exception:
+            _cache["reg"] = None
         _cache["at"] = now()
-    latest = _cache["data"]
-    return {"version": version(), "built_at": b, "available": compare(b, latest),
+    latest = dict(_cache["data"]) if _cache["data"] else None
+    reg = _cache.get("reg")
+    running = version()
+    if latest is not None:
+        ver = reg
+        if not ver and latest.get("full"):
+            ver = _latest_version(latest["full"])     # fall back to counting commits with the GitHub API
+        latest["version"] = ver
+    have, want = parse_version(running["version"]), parse_version(reg)
+    # the published image tags are the truth about what can be installed; fall back to commit times if they cannot be read
+    available = (want > have) if (have and want) else compare(b, latest)
+    return {"version": running, "built_at": b, "available": available,
             "latest": latest, "reachable": latest is not None, "can_apply": apply_enabled()}
 
 
