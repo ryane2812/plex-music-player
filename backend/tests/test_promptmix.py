@@ -147,3 +147,27 @@ def test_run_fails_clearly_when_every_reply_is_empty(monkeypatch):
     _fake_library(monkeypatch, lambda *a, **k: "")
     with pytest.raises(RuntimeError, match="could not be read"):
         promptmix._run("Logic and similar", 30, 50, None, False)
+
+
+def test_exclusions_are_parsed_from_the_wording():
+    lib = ["Logic", "Nas", "Eminem", "Lil Nas X", "Drake"]
+    text, ex = promptmix.parse_exclusions("logic and similar no Nas", lib)
+    assert ex == ["Nas"] and "nas" not in text.lower()
+    assert set(promptmix.parse_exclusions("mostly logic, without nas or eminem", lib)[1]) == {"Nas", "Eminem"}
+    assert promptmix.parse_exclusions("logic but not nas, plus some drake", lib)[1] == ["Nas"]
+    assert promptmix.parse_exclusions("songs with no swearing", lib)[1] == []        # nothing in the library named
+    assert promptmix.parse_exclusions("logic and drake", lib)[1] == []
+
+
+def test_excluded_artist_is_left_out_everywhere():
+    tr = _tracks() + [{"id": "c1", "title": "Collab (feat. Nas)", "artist": "Logic", "album": "x"},
+                      {"id": "c2", "title": "Joint", "artist": "Logic, Nas", "album": "x"},
+                      {"id": "ln", "title": "Old Town", "artist": "Lil Nas X", "album": "x"}]
+    tr += [{"id": f"nas{i}", "title": f"n{i}", "artist": "Nas", "album": "x"} for i in range(5)]
+    matched, focus, others = promptmix.split_library(tr, {}, "logic and similar no Nas")
+    assert matched == ["Logic"] and "Nas" not in others
+    ids = {t["id"] for t in focus} | {t["id"] for ts in others.values() for t in ts}
+    assert not ({"c1", "c2"} | {f"nas{i}" for i in range(5)}) & ids
+    assert "ln" in ids                                                      # Lil Nas X is a different artist
+    matched, _f, others = promptmix.split_library(tr, {}, "logic and similar")
+    assert "Nas" in others

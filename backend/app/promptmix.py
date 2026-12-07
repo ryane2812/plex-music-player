@@ -68,6 +68,39 @@ def named_artists(prompt, artists):
     return found
 
 
+_NOT = (r"(?:but\s+not|nothing\s+by|none\s+of|do\s+not\s+include|don'?t\s+include|no|not|without|except|excluding|exclude|"
+        r"skip|avoid|minus|never)")
+_STOP = r"(?=[.;\n]|\b(?:plus|but|with|and\s+(?:some|more|lots|a\s+little|similar|songs?)|mostly|mainly|only)\b|$)"
+
+
+def parse_exclusions(prompt, artists):
+    """Split the request into (wanted_text, excluded_artists). "logic and similar, no Nas" or "without Nas or Eminem"
+    excludes those library artists entirely; the rest of the text is what names the focus artists."""
+    text = prompt or ""
+    excluded, keep, pos = [], [], 0
+    for m in re.finditer(rf"\b{_NOT}\b\s+(.+?){_STOP}", text, flags=re.I):
+        seg = m.group(1)
+        found = named_artists(seg, artists)
+        if found:
+            excluded += [a for a in found if a not in excluded]
+            keep.append(text[pos:m.start()])
+            pos = m.end()
+    keep.append(text[pos:])
+    return " ".join(keep), excluded
+
+
+def is_excluded(t, ex_norms):
+    """True if the song is by an excluded artist: the artist tag, any one name in a combined tag ("A, B", "A feat. B"),
+    or a guest named in the title ("(feat. B)"). Whole names only, so excluding Nas does not drop Lil Nas X."""
+    if not ex_norms:
+        return False
+    parts = re.split(r",|&|;|\bfeat\.?|\bft\.?|\bwith\b|\band\b|\bx\b", (t.get("artist") or "").lower())
+    if any(_norm(p) in ex_norms for p in parts):
+        return True
+    title = f" {_norm(t.get('title'))} "
+    return bool(re.search(r"\b(feat|ft|with)\b", title)) and any(f" {n} " in title for n in ex_norms)
+
+
 def focus_share(prompt, matched):
     """How much of the playlist should be the named artists, read from the wording. "Mostly" is most of it,
     "a little" is a sprinkle, and anything else is about half, so "and similar" really brings in other artists."""
@@ -88,12 +121,18 @@ def _params(variety):
 
 
 def split_library(tracks, stats, prompt, rng=None):
-    """Returns (matched_names, focus_tracks, others) where others maps artist -> eligible tracks."""
+    """Returns (matched_names, focus_tracks, others) where others maps artist -> eligible tracks. Artists the request
+    excludes ("no Nas") are left out of everything."""
     rng = rng or random.Random()
-    matched = named_artists(prompt, [t["artist"] for t in tracks])
+    names = [t["artist"] for t in tracks]
+    wanted_text, excluded = parse_exclusions(prompt, names)
+    ex = {_norm(a) for a in excluded}
+    matched = [a for a in named_artists(wanted_text, names) if _norm(a) not in ex]
     want = {_norm(a) for a in matched}
     focus, others = [], {}
     for t in tracks:
+        if is_excluded(t, ex):
+            continue
         s = stats.get(t["id"], {})
         if s.get("never") or s.get("flag") in ("removal", "broken"):
             continue
@@ -419,7 +458,8 @@ def _run(prompt, length, variety, gen, save):
             if ctx["short"] else "")
     out = {"title": title, "playlist_id": None, "saved": False, "matched": matched, "model": model, "tracks": chosen_tracks,
            "artists_considered": len(names), "artists_chosen": len({t.get("artist") for t in chosen_tracks}),
-           "albums_considered": len(albums), "note": note}
+           "albums_considered": len(albums), "note": note,
+           "excluded": parse_exclusions(prompt, [t["artist"] for t in tracks])[1]}
     if save:
         _stage(5, "Saving the playlist to Plex", gen)
         out.update(save_playlist(title, chosen_tracks))
