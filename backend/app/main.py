@@ -156,7 +156,7 @@ def ytm_disconnect():
 @app.get("/ytm/discover", dependencies=[Depends(auth)])
 def ytm_discover():
     from . import ytm
-    return _ytm_call(lambda: {"shelves": ytm.discover(_library_keys())})
+    return _ytm_call(lambda: {"shelves": ytm.discover(_library_keys()), **ytm.LAST_DISCOVER})
 
 
 @app.get("/ytm/new", dependencies=[Depends(auth)])

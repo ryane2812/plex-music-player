@@ -316,9 +316,19 @@ def status(check=False) -> dict:
 
 # ---------- discover ----------
 
+GENERIC_SHELF = re.compile(r"community|trending|charts?\b|featured", re.I)   # YouTube's one-size-fits-all shelves, not yours
+LAST_DISCOVER = {"hidden": [], "account": ""}
+
+
 def discover(library=frozenset()) -> list:
     yt = client()
     shelves = normalize_home(yt.get_home(limit=8))
+    LAST_DISCOVER["hidden"] = [sh["title"] for sh in shelves if GENERIC_SHELF.search(sh["title"])]
+    shelves = [sh for sh in shelves if not GENERIC_SHELF.search(sh["title"])]
+    try:
+        LAST_DISCOVER["account"] = (yt.get_account_info() or {}).get("accountName", "")
+    except Exception:  # noqa: BLE001
+        LAST_DISCOVER["account"] = ""
     for sh in shelves:
         for it in sh["items"]:
             it["in_library"] = in_library(library, it["artist"], it["title"] if it["kind"] == "song" else None,

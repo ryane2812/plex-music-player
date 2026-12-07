@@ -58,8 +58,9 @@ export default async function () {
     try {
       if (tab === 'for-you') {
         const r = await api.ytmDiscover();
-        body.replaceChildren(...r.shelves.map((sh) => h('div', { class: 'stack' }, h('h3', null, sh.title), h('div', { class: 'ygrid' }, ...sh.items.map(card)))));
-        if (!r.shelves.length) body.append(h('p', { class: 'muted' }, 'YouTube Music returned nothing. Try again in a minute.'));
+        const who = h('p', { class: 'muted small' }, (r.account ? `Signed in to YouTube Music as ${r.account}. ` : '') + (r.hidden && r.hidden.length ? `Hid YouTube's general shelves (${r.hidden.join(', ')}). ` : '') + `Shelves shown: ${r.shelves.map((s) => s.title).join(', ') || 'none'}.`);
+        body.replaceChildren(who, ...r.shelves.map((sh) => h('div', { class: 'stack' }, h('h3', null, sh.title), h('div', { class: 'ygrid' }, ...sh.items.map(card)))));
+        if (!r.shelves.length) body.append(h('p', { class: 'muted' }, 'YouTube Music gave no shelves made for you. If the name above is not your account, paste fresh headers in Settings while signed in to the right one.'));
       } else {
         const r = await api.ytmNew();
         const running = r.status && r.status.running;
