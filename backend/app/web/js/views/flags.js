@@ -28,6 +28,6 @@ export default async function () {
   };
   for (const [k, l] of [['all', 'All'], ['explicit', 'Explicit'], ['removal', 'Remove'], ['broken', 'Broken'], ['attention', 'Attention']])
     chips.append(h('button', { class: 'btn' + (k === 'all' ? ' sel' : ''), onclick: (e) => { filter = k; [...chips.children].forEach((c) => c.classList.remove('sel')); e.currentTarget.classList.add('sel'); draw(); } }, l));
-  root.append(chips, list); draw();
+  root.append(h('a', { class: 'btn primary', href: '#/explicit', title: 'Trash the marked copy if you already have another, otherwise download the explicit version' }, 'Fix "needs explicit" songs…'), chips, list); draw();
   return root;
 }

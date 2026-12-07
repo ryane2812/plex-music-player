@@ -616,10 +616,13 @@ def _download_one(t) -> bool:
     import yt_dlp
     mp3 = FORMAT == "mp3"
     ext = "mp3" if mp3 else "m4a"
-    base = target_path(t["album_artist"] if t.get("album_artist") else t["artist"], t["album"], t["title"], t.get("number"), ext)
-    if os.path.exists(base):
-        remember(t["video_id"])
-        return False
+    if t.get("dest_dir"):    # replacing a file: download beside it under a temporary name
+        base = os.path.join(t["dest_dir"], f".pmp-new-{t['video_id']}.{ext}")
+    else:
+        base = target_path(t["album_artist"] if t.get("album_artist") else t["artist"], t["album"], t["title"], t.get("number"), ext)
+        if os.path.exists(base):
+            remember(t["video_id"])
+            return False
     os.makedirs(os.path.dirname(base), exist_ok=True)
     opts = {"format": "bestaudio/best" if mp3 else "bestaudio[ext=m4a]/bestaudio", "outtmpl": base[: -len(ext) - 1] + ".%(ext)s",
             "quiet": True, "noprogress": True, "noplaylist": True, "retries": 3, "ratelimit": 2 * 1024 * 1024,
@@ -634,6 +637,8 @@ def _download_one(t) -> bool:
     elif path.endswith(".m4a"):
         _tag(path, t)
     remember(t["video_id"])
+    if t.get("after"):
+        t["after"](path)
     return True
 
 

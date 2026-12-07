@@ -105,3 +105,20 @@ def test_cards_for_artists_carry_ids():
     assert a["kind"] == "artist" and a["browse_id"] == "UCabc"
     s = ytm.normalize_item({"title": "S", "videoId": "v1", "artists": [{"name": "A", "id": "UCx"}]})
     assert s["artist_id"] == "UCx"
+
+
+def test_explicit_fix_rules():
+    from app import explicitfix as ef
+    flagged = {"id": "1", "title": "Song (Clean)", "artist": "Logic", "album": "A", "duration_s": 200}
+    lib = [flagged, {"id": "2", "title": "Song", "artist": "Logic", "album": "B", "duration_s": 201.5},
+           {"id": "3", "title": "Song - Clean", "artist": "Logic", "album": "C", "duration_s": 200}]
+    assert ef.find_copy(flagged, lib, {"1"})["id"] == "2"
+    assert ef.find_copy(flagged, lib, {"1", "2"}) is None          # the other copy is marked too
+    assert ef.find_copy(dict(flagged, duration_s=260), lib, {"1"}) is None   # a different length is a different song
+    res = [{"videoId": "a", "title": "Song", "artists": [{"name": "Logic"}], "isExplicit": False, "duration_seconds": 200},
+           {"videoId": "b", "title": "Song", "artists": [{"name": "Logic"}], "isExplicit": True, "duration_seconds": 201, "album": {"name": "A"}},
+           {"videoId": "c", "title": "Other", "artists": [{"name": "Logic"}], "isExplicit": True, "duration_seconds": 200}]
+    assert ef.pick_explicit(res, "Logic", "Song", "A", 200)["videoId"] == "b"
+    assert ef.pick_explicit(res[:1] + res[2:], "Logic", "Song", "A", 200) is None
+    p = ef.plan_one({"id": "9", "title": "Nope", "artist": "X", "duration_s": 100}, [], set(), search=lambda a, t: [])
+    assert p["action"] == "none"

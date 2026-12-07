@@ -20,5 +20,11 @@ export default async function ({ params: [id] }) {
         selectButton(),
         t0.id ? h('button', { class: 'btn', onclick: () => go(`#/tags/${t0.id}`) }, 'Edit tags and cover') : null))));
   root.append(trackTable(tracks, { source: t0.album, album: false, afterChange: () => go(location.hash) }));
+  api.flags().then((fl) => {
+    const ids = new Set(fl.filter((f) => f.flag === 'explicit').map((f) => f.track_id));
+    const n = tracks.filter((t) => ids.has(t.id)).length;
+    const row = root.querySelector('.hero .row');
+    if (n && row) row.append(h('a', { class: 'btn', href: `#/explicit/${id}` }, `Fix explicit (${n})`));
+  }).catch(() => {});
   return root;
 }

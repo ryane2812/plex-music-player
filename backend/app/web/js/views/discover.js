@@ -47,7 +47,7 @@ export default async function () {
     const extra = it.kind === 'artist' ? 'Artist' : it.kind === 'playlist' ? 'Playlist' : (it.kind === 'album' ? `Album${it.year ? ' · ' + it.year : ''}` : 'Song');
     return h('div', { class: 'ycard' },
       (() => { const im = it.thumb ? h('img', { src: it.thumb, loading: 'lazy', referrerpolicy: 'no-referrer' }) : h('div', { class: 'ph' }); return target ? h('a', { href: target }, im) : im; })(),
-      h('div', { class: 'ellipsis', title: it.title }, it.explicit ? '🔞 ' : '', target ? h('a', { href: target }, h('b', null, it.title)) : h('b', null, it.title)),
+      h('div', { class: 'ellipsis', title: it.title }, it.explicit ? '🅴 ' : '', target ? h('a', { href: target }, h('b', null, it.title)) : h('b', null, it.title)),
       h('div', { class: 'muted small ellipsis' }, it.artist_id && it.kind !== 'artist' ? h('span', null, h('a', { href: `#/ytm/artist/${it.artist_id}` }, it.artist), extra ? ' · ' + extra : '') : [it.artist, extra].filter(Boolean).join(' · ')),
       it.kind === 'artist' ? h('a', { class: 'btn small primary', href: target }, 'Open') : h('div', { class: 'row' }, listen, btn), note,
       it.dismissable ? h('button', { class: 'btn small', onclick: async (e) => { await api.ytmDismiss(it.browse_id); e.currentTarget.closest('.ycard').remove(); } }, 'Hide') : null);

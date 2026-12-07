@@ -41,7 +41,7 @@ export default async function ({ params: [kind, id] }) {
       root.append(h('div', { class: 'row small ytrack' },
         h('button', { class: 'btn small', title: 'Play from here', onclick: () => listen(queue(d.tracks), i) }, '▶'),
         h('span', { class: 'muted', style: { width: '2em', textAlign: 'right' } }, t.number || i + 1),
-        h('span', { class: 'grow ellipsis' }, t.explicit ? '🔞 ' : '', t.title, kind !== 'album' && t.artist ? h('span', { class: 'muted' }, ' · ', t.artist_id ? h('a', { href: `#/ytm/artist/${t.artist_id}` }, t.artist) : t.artist) : null),
+        h('span', { class: 'grow ellipsis' }, t.explicit ? '🅴 ' : '', t.title, kind !== 'album' && t.artist ? h('span', { class: 'muted' }, ' · ', t.artist_id ? h('a', { href: `#/ytm/artist/${t.artist_id}` }, t.artist) : t.artist) : null),
         h('span', { class: 'muted' }, t.duration || ''), dl));
     });
   }

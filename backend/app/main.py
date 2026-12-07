@@ -208,6 +208,98 @@ class YtmOpen(BaseModel):
     id: str
 
 
+# ---- songs marked "needs explicit version" ----
+
+def _trash_one(tid):
+    """Moves one song's file to the trash folder (restorable). Returns its folder, file name and track number."""
+    conn = db.connect()
+    t, _pp, path = _track_file(tid)
+    if not path:
+        raise RuntimeError("file not found in the music mount")
+    why = _tags.check_writable(path)
+    if why:
+        raise RuntimeError(why)
+    trash = os.path.join(_tags.MUSIC_ROOT, ".pmp-trash")
+    os.makedirs(trash, exist_ok=True)
+    dest = os.path.join(trash, f"{_uuid.uuid4().hex[:8]}_{os.path.basename(path)}")
+    _shutil.move(path, dest)
+    conn.execute("INSERT INTO trashed_files(track_id, title, original_path, trash_path, deleted_at) VALUES(?,?,?,?,?)",
+                 (tid, t.title, path, dest, now()))
+    conn.execute("DELETE FROM flags WHERE track_id=?", (tid,))
+    conn.commit()
+    return os.path.dirname(path), os.path.splitext(os.path.basename(path))[0]
+
+
+@app.post("/explicit/plan", dependencies=[Depends(auth)])
+def explicit_plan(album_id: str = ""):
+    """Looks at every song marked 'needs explicit' (or just one album's) and works out what to do. Changes nothing."""
+    from . import explicitfix as ef
+    conn = db.connect()
+    ids = [r["track_id"] for r in conn.execute("SELECT track_id FROM flags WHERE flag='explicit'")]
+    if not ids:
+        return {"started": False, "total": 0}
+
+    def go():
+        library = mix_job.all_tracks()
+        by_id = {t["id"]: t for t in library}
+        flagged = [by_id[i] for i in ids if i in by_id and (not album_id or by_id[i].get("album_id") == album_id)]
+        return ef.start(flagged, library, set(ids)), len(flagged)
+    started, n = _plex(go)
+    return {"started": started, "total": n}
+
+
+@app.get("/explicit/plan", dependencies=[Depends(auth)])
+def explicit_plan_status():
+    from . import explicitfix as ef
+    return ef.PLAN
+
+
+class ExplicitApply(BaseModel):
+    track_ids: list[str]
+
+
+@app.post("/explicit/apply", dependencies=[Depends(auth)])
+def explicit_apply(b: ExplicitApply):
+    """Does the planned fix for these songs: trash the marked file, or download the explicit one and then trash it."""
+    from . import explicitfix as ef, ytm
+    items = {i["track_id"]: i for i in ef.PLAN["items"]}
+    trashed, queued, errors = 0, 0, []
+    todo = []
+    for tid in b.track_ids:
+        it = items.get(tid)
+        if not it or it["action"] not in ("trash", "replace"):
+            continue
+        try:
+            if it["action"] == "trash":
+                _plex(lambda tid=tid: _trash_one(tid))
+                trashed += 1
+            else:
+                t, _pp, path = _plex(lambda tid=tid: _track_file(tid))
+                if not path:
+                    raise RuntimeError("file not found in the music mount")
+                y = it["ytm"]
+
+                def after(newpath, tid=tid, path=path):
+                    folder, stem = _trash_one(tid)
+                    ext = os.path.splitext(newpath)[1]
+                    final = os.path.join(folder, stem + ext)
+                    if os.path.exists(final):
+                        final = os.path.join(folder, stem + " (explicit)" + ext)
+                    os.replace(newpath, final)
+                todo.append({"video_id": y["video_id"], "title": t.title, "artist": y["artist"] or it["artist"], "album": t.parentTitle,
+                             "album_artist": t.grandparentTitle, "number": t.index, "year": getattr(t, "year", None), "thumb": y.get("thumb"),
+                             "dest_dir": os.path.dirname(path), "after": after})
+        except Exception as e:  # noqa: BLE001
+            errors.append({"track_id": tid, "title": it["title"], "error": str(e)[:160]})
+    if todo:
+        ytm._on_idle = _rescan
+        ytm.enqueue(f"Explicit versions ({len(todo)})", todo)
+        queued = len(todo)
+    if trashed:
+        _rescan()
+    return {"trashed": trashed, "queued": queued, "errors": errors}
+
+
 @app.post("/ytm/open", dependencies=[Depends(auth)])
 def ytm_open(b: YtmOpen):
     """What is inside an album, playlist, mix or artist."""
