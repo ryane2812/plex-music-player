@@ -35,10 +35,11 @@ export default async function () {
   upNow.onclick = guard(upNow, () => updateNow((t) => { upMsg.textContent = t; }));
   upBtn.onclick = guard(upBtn, async () => {
     const r = await api.updateCheck(true);
-    const built = r.built_at ? new Date(r.built_at * 1000).toLocaleString() : 'unknown';
-    if (!r.reachable) upMsg.textContent = `This server was built ${built}. It could not reach GitHub to compare.`;
-    else if (r.available) { upMsg.textContent = `Update available: ${r.latest.message} (${r.latest.sha}). Running build: ${built}. ` + (r.can_apply ? 'Press Update now.' : 'Press Redeploy in Dockge, then reload.'); upNow.style.display = r.can_apply ? '' : 'none'; }
-    else upMsg.textContent = `Up to date. Running build: ${built}.`;
+    const v = r.version && r.version.version && r.version.version !== 'dev' ? r.version.version : '';
+    const running = v ? `version ${v}` : 'an unknown version';
+    if (!r.reachable) upMsg.textContent = `This server is running ${running}. It could not reach GitHub to compare.`;
+    else if (r.available) { const nv = r.latest.version ? `version ${r.latest.version}` : r.latest.message; upMsg.textContent = `Update available: ${nv} (${r.latest.sha}). Running ${running}. ` + (r.can_apply ? 'Press Update now.' : 'Press Redeploy in Dockge, then reload.'); upNow.style.display = r.can_apply ? '' : 'none'; }
+    else upMsg.textContent = `Up to date. Running ${running}.`;
   });
   upBox.append(upMsg, h('div', { class: 'row' }, upBtn, upNow, h('button', { class: 'btn', onclick: () => location.reload() }, 'Reload this page')));
   root.append(upBox);
