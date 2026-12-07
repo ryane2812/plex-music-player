@@ -186,15 +186,18 @@ export function shuffle(list) {
 
 // ---- 🔞 next to songs flagged "needs explicit version" ----
 const flagged = new Map();   // track id -> flag
+const knownExplicit = new Set();   // songs whose file says explicit
 const flagMarks = new Set(); // the little spans on screen
 export const flagSpan = (id) => { const el = h('span', { class: 'flagmark' }); el.dataset.id = id; flagMarks.add(el); paintFlag(el); return el; };
 function paintFlag(el) {
   const f = flagged.get(String(el.dataset.id));
-  el.textContent = f === 'explicit' ? '🔞 ' : '';
-  el.title = f === 'explicit' ? 'Flagged: needs explicit version' : '';
+  const e = knownExplicit.has(String(el.dataset.id));
+  el.textContent = f === 'explicit' ? '🔞 ' : (e ? '🅴 ' : '');
+  el.title = f === 'explicit' ? 'Flagged: needs explicit version' : (e ? 'Explicit' : '');
 }
 function paintFlags() { for (const el of flagMarks) { if (!el.isConnected) flagMarks.delete(el); else paintFlag(el); } }
-export async function loadFlags() { try { const r = await api.flags(); flagged.clear(); for (const x of r) flagged.set(String(x.track_id), x.flag); paintFlags(); } catch { /* flags are optional */ } }
+export async function loadFlags() { try { const r = await api.flags(); flagged.clear(); for (const x of r) flagged.set(String(x.track_id), x.flag); paintFlags(); } catch { /* flags are optional */ }
+  try { const k = await api.explicitKnown(); knownExplicit.clear(); for (const i of k.ids) knownExplicit.add(String(i)); paintFlags(); } catch { /* optional */ } }
 
 // ---- song table ----
 export function trackTable(tracks, { source = '', art = false, album = true, afterChange, creditArtist = null } = {}) {

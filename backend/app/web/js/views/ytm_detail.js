@@ -6,7 +6,7 @@ import { listen } from '../ytmplayer.js';
 export default async function ({ params: [kind, id] }) {
   const d = await api.ytmOpen(kind, id);
   const root = h('div', { class: 'stack' });
-  const body = (t) => ({ kind: 'song', title: t.title, artist: t.artist, album: t.album || d.title || '', video_id: t.video_id, number: t.number || null, thumb: t.thumb || d.thumb || null, year: d.year ? Number(d.year) : null });
+  const body = (t) => ({ kind: 'song', title: t.title, artist: t.artist, album: t.album || d.title || '', video_id: t.video_id, number: t.number || null, explicit: !!t.explicit, thumb: t.thumb || d.thumb || null, year: d.year ? Number(d.year) : null });
   const queue = (tracks) => tracks.map((t) => ({ video_id: t.video_id, title: t.title, artist: t.artist, thumb: t.thumb || d.thumb }));
 
   const downloadAll = h('button', { class: 'btn primary' }, kind === 'artist' ? 'Download top songs' : 'Download all');

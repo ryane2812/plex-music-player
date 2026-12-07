@@ -437,18 +437,18 @@ def expand(kind, browse_id=None, playlist_id=None, item=None) -> list:
     yt = client()
     if kind == "song":
         return [{"video_id": item["video_id"], "title": item["title"], "artist": item.get("artist", ""), "album": item.get("album") or "",
-                 "number": item.get("number"), "year": item.get("year"), "thumb": item.get("thumb")}]
+                 "explicit": bool(item.get("explicit")), "number": item.get("number"), "year": item.get("year"), "thumb": item.get("thumb")}]
     if kind == "album":
         a = yt.get_album(browse_id)
         art = artist_names(a) or (item or {}).get("artist", "")
         thumb = best_thumb(a.get("thumbnails"))
         return [{"video_id": t["videoId"], "title": t["title"], "artist": artist_names(t) or art, "album": a.get("title", ""),
-                 "number": t.get("trackNumber") or (i + 1), "year": a.get("year"), "album_artist": art, "thumb": thumb}
+                 "number": t.get("trackNumber") or (i + 1), "year": a.get("year"), "album_artist": art, "thumb": thumb, "explicit": bool(t.get("isExplicit"))}
                 for i, t in enumerate(a.get("tracks") or []) if t.get("videoId") and t.get("isAvailable", True)]
     if kind == "playlist":
         p = yt.get_playlist(playlist_id or browse_id, limit=100)
         return [{"video_id": t["videoId"], "title": t["title"], "artist": artist_names(t), "album": (t.get("album") or {}).get("name", "") if isinstance(t.get("album"), dict) else "",
-                 "number": None, "year": None, "thumb": best_thumb(t.get("thumbnails"))}
+                 "number": None, "year": None, "thumb": best_thumb(t.get("thumbnails")), "explicit": bool(t.get("isExplicit"))}
                 for t in p.get("tracks") or [] if t.get("videoId")]
     raise ValueError(f"cannot download a {kind}")
 
@@ -637,6 +637,9 @@ def _download_one(t) -> bool:
     elif path.endswith(".m4a"):
         _tag(path, t)
     remember(t["video_id"])
+    if t.get("explicit"):
+        from . import advisory
+        advisory.write(path, True)
     if t.get("after"):
         t["after"](path)
     return True

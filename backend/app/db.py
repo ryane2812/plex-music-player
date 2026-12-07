@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS feedback (
     never_play INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS explicit_known (
+    track_id TEXT PRIMARY KEY,
+    explicit INTEGER,                 -- 1 explicit, 0 clean, NULL no mark in the file
+    checked_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS flags (
     track_id TEXT PRIMARY KEY,
     flag TEXT NOT NULL,               -- removal | explicit | broken | attention

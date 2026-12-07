@@ -36,7 +36,7 @@ export default async function () {
       btn.disabled = true; btn.textContent = 'Queuing…';
       try {
         const r = await api.ytmDownload({ kind: it.kind, title: it.title, artist: it.artist || '', album: it.album || (it.kind === 'album' ? it.title : ''), year: it.year ? Number(it.year) : null,
-          video_id: it.video_id || null, browse_id: it.browse_id || null, playlist_id: it.playlist_id || null, thumb: it.thumb || null });
+          video_id: it.video_id || null, browse_id: it.browse_id || null, playlist_id: it.playlist_id || null, thumb: it.thumb || null, explicit: !!it.explicit });
         btn.textContent = r.queued ? `Queued ${r.queued}` : 'Nothing new';
         const sk = r.skipped.length;
         note.textContent = sk ? `${sk} skipped: ${[...new Set(r.skipped.map((x) => x.why))].join(', ')}` : '';

@@ -201,11 +201,74 @@ class YtmDownload(BaseModel):
     playlist_id: str | None = None
     thumb: str | None = None
     number: int | None = None
+    explicit: bool = False
 
 
 class YtmOpen(BaseModel):
     kind: str
     id: str
+
+
+# ---- which songs are known to be explicit (the advisory mark inside the files) ----
+EXPL_SCAN = {"running": False, "done": 0, "total": 0}
+
+
+def _scan_explicit(force=False):
+    from . import advisory
+    if EXPL_SCAN["running"]:
+        return
+    EXPL_SCAN.update(running=True, done=0, total=0)
+    try:
+        conn = db.connect()
+        have = set() if force else {r["track_id"] for r in conn.execute("SELECT track_id FROM explicit_known")}
+        offset = 0
+        while True:
+            page = plex.page_raw("track", offset, 500)
+            EXPL_SCAN["total"] += len(page)
+            for t in page:
+                tid = str(t.ratingKey)
+                EXPL_SCAN["done"] += 1
+                if tid in have:
+                    continue
+                try:
+                    pp = t.media[0].parts[0].file
+                except Exception:  # noqa: BLE001
+                    continue
+                path = _tags.resolve_path(pp)
+                if not path:
+                    continue
+                v = advisory.read(path)
+                conn.execute("INSERT OR REPLACE INTO explicit_known(track_id, explicit, checked_at) VALUES(?,?,?)",
+                             (tid, None if v is None else int(v), now()))
+            conn.commit()
+            if len(page) < 500:
+                break
+            offset += 500
+    except Exception:  # noqa: BLE001
+        pass
+    EXPL_SCAN["running"] = False
+
+
+@app.on_event("startup")
+def _explicit_startup():
+    import threading as _th
+    t = _th.Timer(60, _scan_explicit)
+    t.daemon = True
+    t.start()
+
+
+@app.get("/explicit/known", dependencies=[Depends(auth)])
+def explicit_known():
+    rows = db.connect().execute("SELECT track_id FROM explicit_known WHERE explicit=1").fetchall()
+    return {"ids": [r["track_id"] for r in rows], "scan": EXPL_SCAN}
+
+
+@app.post("/explicit/scan", dependencies=[Depends(auth)])
+def explicit_scan(force: bool = False):
+    import threading as _th
+    if not EXPL_SCAN["running"]:
+        _th.Thread(target=_scan_explicit, args=(force,), daemon=True).start()
+    return EXPL_SCAN
 
 
 # ---- songs marked "needs explicit version" ----
@@ -287,7 +350,7 @@ def explicit_apply(b: ExplicitApply):
                         final = os.path.join(folder, stem + " (explicit)" + ext)
                     os.replace(newpath, final)
                 todo.append({"video_id": y["video_id"], "title": t.title, "artist": y["artist"] or it["artist"], "album": t.parentTitle,
-                             "album_artist": t.grandparentTitle, "number": t.index, "year": getattr(t, "year", None), "thumb": y.get("thumb"),
+                             "album_artist": t.grandparentTitle, "explicit": True, "number": t.index, "year": getattr(t, "year", None), "thumb": y.get("thumb"),
                              "dest_dir": os.path.dirname(path), "after": after})
         except Exception as e:  # noqa: BLE001
             errors.append({"track_id": tid, "title": it["title"], "error": str(e)[:160]})
@@ -974,6 +1037,10 @@ def _rescan():
     try:
         plex.music().update()
         plex._cache.clear()
+        import threading as _th
+        t = _th.Timer(240, _scan_explicit)      # pick up new files once Plex has read them
+        t.daemon = True
+        t.start()
         return "started"
     except Exception as e:
         return f"could not start: {e}"

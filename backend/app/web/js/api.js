@@ -60,6 +60,8 @@ export const api = {
   ytmDismiss: (browse_id) => post('/ytm/new/dismiss', { browse_id }),
   ytmDownload: (item) => post('/ytm/download', item),
   ytmJobs: () => get('/ytm/jobs'),
+  explicitKnown: () => get('/explicit/known'),
+  explicitScan: (force) => post('/explicit/scan' + (force ? '?force=true' : '')),
   explicitPlan: (album) => post('/explicit/plan' + (album ? '?album_id=' + enc(album) : '')),
   explicitStatus: () => get('/explicit/plan'),
   explicitApply: (track_ids) => post('/explicit/apply', { track_ids }),
