@@ -3,6 +3,7 @@ import { icon, iconLabel } from '../icons.js';
 import { h, toast } from '../ui.js';
 import { trackTable, collage, shuffle } from '../components.js';
 import * as P from '../player.js';
+import { activityPanel } from '../activity.js';
 
 // "Save for the day": the playlist stays on Home as a tile until midnight (kept in this browser)
 const dayStamp = () => new Date().toLocaleDateString('en-CA');
@@ -98,7 +99,7 @@ export async function aiPanel(compact = false) {
     h('p', { class: 'muted small' }, compact ? 'Say what you want to hear, e.g. mostly Logic and Eminem plus songs like those. Tick Save to Plex to keep it as a playlist, or Save for the day to keep it on Home until midnight.' : 'Name the artists you want and how much of them, and what the rest should sound like. Artists named here that are in your library become the focus; the AI fills in similar songs. It is saved as a Plex playlist, so it also shows on your phone and in the car.'),
     prompt, h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('span', { class: 'muted small' }, 'Songs:'), len,
       h('span', { class: 'muted small', style: { marginLeft: '12px' } }, 'Closer to what I like'), variety, h('span', { class: 'muted small' }, 'More variety'),
-      h('label', { class: 'row small' }, saveBox, 'Save to Plex'), h('label', { class: 'row small', title: 'Keeps it as a tile on Home until midnight' }, dayBox, 'Save for the day'), go, stop), barBox, status, doneBox, body);
+      h('label', { class: 'row small' }, saveBox, 'Save to Plex'), h('label', { class: 'row small', title: 'Keeps it as a tile on Home until midnight' }, dayBox, 'Save for the day'), go, stop), barBox, status, doneBox, body, compact ? null : activityPanel());
   const cur = await api.aiPlaylistStatus().catch(() => null);
   if (cur?.running) { go.disabled = true; root.dataset.open = '1'; poll(); } else if (cur?.result && keyOf(cur.result) !== dismissedKey()) { root.dataset.open = '1'; show(cur.result); }
   return root;

@@ -8,6 +8,7 @@ import json
 import os
 import random
 import re
+import urllib.error
 import urllib.request
 
 from .ranking import Grade, Tier, TrackHistory, rank
@@ -125,24 +126,77 @@ def validate(ids, pool, length):
     return kept if len(kept) >= min(need, len(pool)) else None
 
 
-def call_model(base_url, api_key, model, messages, timeout=600, max_tokens=None, no_think=False):
-    """One chat completion on any OpenAI-compatible endpoint (Ollama, Hermes Agent, ...).
+def call_model(base_url, api_key, model, messages, timeout=600, max_tokens=None, no_think=False, track=False):
+    """One chat completion on any OpenAI-compatible endpoint (Ollama, LM Studio, Hermes Agent, ...).
 
     max_tokens caps the reply length (a list of numbers needs few). no_think asks reasoning models to skip their long
-    "thinking" phase, which is what makes a small model look stuck."""
+    "thinking" phase, which is what makes a small model look stuck. track=True streams the reply so the web app can
+    show tokens and tokens per second while it is being written (see activity.py)."""
     payload = {"model": model, "messages": messages, "temperature": 0.7, "stream": False}
     if max_tokens:
         payload["max_tokens"] = max_tokens
     if no_think:
         payload["reasoning_effort"] = "none"
-    body = json.dumps(payload).encode()
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
-    req = urllib.request.Request(base_url.rstrip("/") + "/chat/completions", data=body, headers=headers)
+    url = base_url.rstrip("/") + "/chat/completions"
+    if track:
+        return _call_streaming(url, headers, payload, timeout)
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.loads(r.read().decode("utf-8", "replace"))
     return data["choices"][0]["message"]["content"]
+
+
+def _open(url, headers, payload, timeout):
+    return urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers), timeout=timeout)
+
+
+def _call_streaming(url, headers, payload, timeout):
+    from . import activity
+    payload = dict(payload, stream=True, stream_options={"include_usage": True})
+    usage = {}
+    activity.call_begin()
+    try:
+        try:
+            r = _open(url, headers, payload, timeout)
+        except urllib.error.HTTPError as e:
+            if e.code not in (400, 422):
+                raise
+            payload.pop("stream_options")       # a server that does not know this option
+            r = _open(url, headers, payload, timeout)
+        with r:
+            if "event-stream" not in (r.headers.get("Content-Type") or ""):     # a server that ignored stream=true
+                data = json.loads(r.read().decode("utf-8", "replace"))
+                usage = data.get("usage") or {}
+                return data["choices"][0]["message"]["content"]
+            parts = []
+            for raw in r:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                body = line[5:].strip()
+                if body == "[DONE]":
+                    break
+                try:
+                    d = json.loads(body)
+                except ValueError:
+                    continue
+                if d.get("error"):
+                    raise RuntimeError(str(d["error"])[:300])
+                if d.get("usage"):
+                    usage = d["usage"]
+                choices = d.get("choices") or []
+                delta = (choices[0].get("delta") or {}) if choices else {}
+                if delta.get("content"):
+                    parts.append(delta["content"])
+                    activity.chunk("content")
+                elif delta.get("reasoning_content") or delta.get("reasoning"):
+                    activity.chunk("think")
+            return "".join(parts)
+    finally:
+        activity.call_end(usage.get("prompt_tokens"), usage.get("completion_tokens"))
 
 
 def llm_models(base_url, api_key, timeout=8):

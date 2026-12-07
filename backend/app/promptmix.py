@@ -10,7 +10,7 @@ import re
 import threading
 import time
 
-from . import db, mix, mix_job, plex
+from . import activity, db, mix, mix_job, plex
 from .ranking import Tier, TrackHistory, rank
 
 FOCUS_MAX = 70
@@ -225,7 +225,7 @@ def _ask(base, key, model, msgs, timeout, max_tokens, retry=True):
     last_ex = None
     for attempt in range(2 if retry else 1):
         try:
-            return mix.call_model(base, key, model, msgs, timeout=timeout, max_tokens=max_tokens, no_think="qwen3" in (model or "").lower())
+            return mix.call_model(base, key, model, msgs, timeout=timeout, max_tokens=max_tokens, no_think="qwen3" in (model or "").lower(), track=True)
         except Exception as e:  # noqa: BLE001
             last_ex = e
             if attempt == 0 and retry:
@@ -235,6 +235,18 @@ def _ask(base, key, model, msgs, timeout, max_tokens, retry=True):
 
 def run(prompt, length, variety=50, gen=None, save=True):
     """Make the playlist. Raises on failure. Returns {title, playlist_id, matched, tracks}."""
+    base, _key, model = mix_job.llm_config(db.connect())
+    activity.start("AI playlist", base, model, " ".join(prompt.split())[:80])
+    try:
+        out = _run(prompt, length, variety, gen, save)
+    except Exception as e:  # noqa: BLE001
+        activity.finish(False, e)
+        raise
+    activity.finish(True, picked=len(out["tracks"]), wanted=length)
+    return out
+
+
+def _run(prompt, length, variety, gen, save):
     conn = db.connect()
     _stage(1, "Reading your library", gen)
     base, key, model = mix_job.llm_config(conn)

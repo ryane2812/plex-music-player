@@ -3,6 +3,7 @@ import { iconLabel } from '../icons.js';
 import { h, toast, when } from '../ui.js';
 import { trackTable, collage, shuffle } from '../components.js';
 import * as P from '../player.js';
+import { activityPanel } from '../activity.js';
 
 export default async function () {
   const root = h('div');
@@ -12,7 +13,7 @@ export default async function () {
   const body = h('div');
   root.append(h('h2', null, 'Daily Mix'), body, h('h3', null, 'Make a new mix now'),
     h('p', { class: 'muted small' }, 'Familiar leans on songs you already like. Exploratory brings in more you have not heard much.'),
-    style, h('div', { class: 'spacer' }), status);
+    style, h('div', { class: 'spacer' }), status, activityPanel());
 
   const drawChips = () => style.replaceChildren(...['familiar', 'balanced', 'exploratory'].map((s) =>
     h('button', { class: 'btn' + (s === sel ? ' sel' : ''), onclick: () => { sel = s; drawChips(); } }, s[0].toUpperCase() + s.slice(1))),

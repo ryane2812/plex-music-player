@@ -1324,6 +1324,13 @@ def test_mix_model(t: LlmTest):
     return out
 
 
+@app.get("/mix/activity", dependencies=[Depends(auth)])
+def mix_activity():
+    """Live tokens and tokens per second while the model works, plus the last finished run."""
+    from . import activity
+    return activity.snapshot()
+
+
 @app.get("/mix/latest", dependencies=[Depends(auth_or_query)])
 def mix_latest():
     conn = db.connect()

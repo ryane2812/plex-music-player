@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
-from . import db, llmcfg, mix, plex
+from . import activity, db, llmcfg, mix, plex
 from .ranking import Grade
 
 TZ = ZoneInfo(os.environ.get("TZ", "America/Chicago"))
@@ -136,11 +136,12 @@ def generate(note_prefix="", allow_fallback=True):
             if not base:
                 raise RuntimeError("No model server address is set. Add it in Settings > AI model.")
             msgs = mix.build_messages(pool, cfg["length"], cfg["style"], model)
+            activity.start("Daily Mix", base, model, f"{len(pool)} candidate songs, picking {cfg['length']}")
             try:
-                reply = mix.call_model(base, key, model, msgs)
+                reply = mix.call_model(base, key, model, msgs, track=True)
             except Exception:
                 time.sleep(15)  # the model may have been loading or Ollama restarting; try once more
-                reply = mix.call_model(base, key, model, msgs)
+                reply = mix.call_model(base, key, model, msgs, track=True)
             run["reply"] = (reply or "")[:400]
             picked = mix.validate(mix.parse_ids(reply), [{"id": str(i + 1)} for i in range(len(pool))], cfg["length"])
             run["valid"] = len(picked) if picked else 0
@@ -149,7 +150,9 @@ def generate(note_prefix="", allow_fallback=True):
             chosen = [by_id[pool[int(i) - 1]["id"]] for i in picked]
             save_mix(conn, day, cfg, "llm", f"{base} {model}", note_prefix, chosen)
             run["ok"], run["error"] = True, None
+            activity.finish(True, picked=len(picked), wanted=cfg["length"], pool=len(pool), reply=(reply or "")[:600])
         except Exception as e:
+            activity.finish(False, str(e), picked=run.get("valid"), wanted=cfg["length"], pool=len(pool), reply=run.get("reply"))
             if not allow_fallback:
                 run.update(ok=False, error=str(e))
                 raise  # the nightly job retries first and only reuses yesterday's mix on its last try
