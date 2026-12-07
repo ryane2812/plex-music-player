@@ -74,12 +74,15 @@ export function inputDialog(title, text, suggestions = [], okLabel = 'OK') {
 
 let openMenuEl = null;
 export function closeMenu() { if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; } }
-document.addEventListener('click', closeMenu);
+// a click that is still opening a menu must not close it again (buttons that forget to stop the click reaching the page)
+let justOpened = false;
+document.addEventListener('click', () => { if (!justOpened) closeMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
 /** items: [{label, run, danger}] or '-' for a divider. */
 export function openMenu(x, y, items, above = false) {
   closeMenu();
+  justOpened = true; setTimeout(() => { justOpened = false; }, 0);
   const m = h('div', { class: 'menu', onclick: (e) => e.stopPropagation() },
     items.map((it) => {
       if (it === '-') return h('hr');

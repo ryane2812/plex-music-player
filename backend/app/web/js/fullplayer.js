@@ -27,7 +27,7 @@ export function openFullPlayer(renderQueue) {
   const close = h('button', { class: 'icon ic fp-close', title: 'Close (Esc)', onclick: closeFullPlayer }, icon('close', 36));
   const el = h('div', { class: 'fullplayer' }, close,
     h('div', { class: 'fp-main' }, cover, title, sub, h('div', { class: 'seek fp-seek' }, tcur, wave, tend), controls, pins, h('div', { class: 'row', style: { justifyContent: 'center' } }, like, never,
-      h('button', { class: 'icon ic', title: 'More: add to playlist, go to album, flag, edit…', onclick: (e) => { const t = P.current(); if (t) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 100, r.top - 8, undefined, true); } } }, icon('more', 32)))),
+      h('button', { class: 'icon ic', title: 'More: add to playlist, go to album, flag, edit…', onclick: (e) => { e.stopPropagation(); const t = P.current(); if (t) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 100, r.top - 8, undefined, true); } } }, icon('more', 32)))),
     queue);
 
   let points = [], waveFor = null;
