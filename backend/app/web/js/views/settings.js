@@ -93,8 +93,15 @@ export default async function () {
     let s;
     try { s = await api.mixSettings(); } catch (e) { aiBox.replaceChildren(h('b', null, 'AI model'), h('p', { class: 'err' }, e.message)); return; }
     const addr = h('input', { type: 'text', value: keep?.addr ?? s.base_url ?? '', placeholder: 'http://192.168.1.50:11434/v1', autocomplete: 'off', spellcheck: 'false' });
-    const list = h('datalist', { id: 'ai-models' }, (s.models || []).map((m) => h('option', { value: m })));
-    const model = h('input', { type: 'text', value: keep?.model ?? s.model ?? '', list: 'ai-models', autocomplete: 'off', spellcheck: 'false' });
+    const model = h('input', { type: 'text', value: keep?.model ?? s.model ?? '', autocomplete: 'off', spellcheck: 'false' });
+    // dropdown of the models the server says are installed; filled on load and again after every test
+    const pick = h('select', { style: { display: 'none', marginTop: '6px' } });
+    const fillModels = (ids) => {
+      pick.replaceChildren(h('option', { value: '' }, `Installed models (${ids.length}), pick one…`), ids.map((m) => h('option', { value: m, selected: m === model.value.trim() }, m)));
+      pick.style.display = ids.length ? '' : 'none';
+    };
+    pick.onchange = () => { if (pick.value) model.value = pick.value; };
+    fillModels(s.models || []);
     const key = h('input', { type: 'password', value: '', autocomplete: 'new-password', placeholder: s.key_set ? 'Key is set. Type a new one to replace it.' : 'No key (Ollama and LM Studio do not need one)' });
     const out = h('div', { class: 'stack' });
     const typed = () => ({ base_url: addr.value.trim(), model: model.value.trim(), ...(key.value ? { api_key: key.value } : {}) });
@@ -107,6 +114,8 @@ export default async function () {
     const show = (r) => {
       const lines = [];
       if (r.error) lines.push(h('p', { class: 'err small' }, r.error));
+      if (r.models?.length) fillModels(r.models);
+      else if (r.reachable) lines.push(h('p', { class: 'muted small' }, 'This server did not list its models. Type the model name.'));
       if (r.reachable) lines.push(h('p', { class: 'ok small' }, `Server reachable${r.models?.length ? `, ${r.models.length} model${r.models.length === 1 ? '' : 's'} listed` : ''}.`));
       if (r.reachable && r.model_found === true) lines.push(h('p', { class: 'ok small' }, `Model "${r.model}" found.`));
       if (r.json_ok) lines.push(h('p', { class: 'ok small' }, `Test request returned valid JSON (${r.seconds}s).`));
@@ -150,7 +159,7 @@ export default async function () {
       h('p', { class: 'muted small' }, 'Any OpenAI-compatible server works. Changes apply to the next mix, no restart needed. Values saved here override the ones in Dockge\'s .env.'),
       h('div', { class: 'row wrap' }, h('span', { class: 'muted small' }, 'Fill in the usual address for:'), PRESETS.map(([n, p]) => h('button', { class: 'btn small', onclick: () => preset(p) }, n))),
       h('label', { class: 'field' }, h('span', null, `Server address (${src(s.base_url_source)})`), addr),
-      h('label', { class: 'field' }, h('span', null, `Model name (${src(s.model_source)}). Pick from the server's list or type one.`), model, list),
+      h('label', { class: 'field' }, h('span', null, `Model name (${src(s.model_source)}). Test the connection to list the installed models.`), model, pick),
       h('label', { class: 'field' }, h('span', null, `API key (${s.key_set ? src(s.key_source) : 'none'}). Never shown again after saving.`), key),
       h('div', { class: 'row wrap' }, test, save), out,
       resetBtns.length ? h('div', { class: 'row wrap' }, resetBtns) : null);
