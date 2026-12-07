@@ -28,6 +28,9 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** Which list (album, playlist, mix) each song was last shown in. Android Auto sends only the song id when you tap it. */
+    private val parentOf = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     private val likeCmd = SessionCommand("pmp.like", Bundle.EMPTY)
     private val neverCmd = SessionCommand("pmp.never", Bundle.EMPTY)
 
@@ -36,6 +39,9 @@ class PlaybackService : MediaLibraryService() {
         PlayerHub.holder(this) // makes sure play logging is running
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        setMediaNotificationProvider(
+            androidx.media3.session.DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_stat_prex) },
         )
         session = MediaLibrarySession.Builder(this, PlayerHub.player(this), Callback())
             .setSessionActivity(open).build()
@@ -62,6 +68,7 @@ class PlaybackService : MediaLibraryService() {
         val a = api()
         val ranks = runCatching { a.ranks(tracks.map { it.id }.take(500)) }.getOrDefault(emptyMap())
         return tracks.map { t ->
+            parentOf[t.id] = parent
             val r = ranks[t.id]
             val shown = if (r != null && (r.plays > 0 || r.manual != null)) "${r.emoji} ${t.title}" else t.title
             PlayerHub.trackItem(a, t, parent, shown)
@@ -164,7 +171,7 @@ class PlaybackService : MediaLibraryService() {
             mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             val one = mediaItems.singleOrNull()
-            val parent = one?.mediaMetadata?.extras?.getString("parent")
+            val parent = one?.mediaMetadata?.extras?.getString("parent") ?: one?.let { parentOf[it.mediaId] }
             if (one == null || parent == null) return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
             val f = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
             scope.launch {
