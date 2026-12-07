@@ -61,13 +61,13 @@ export default async function () {
     const msg = h('p', { class: 'small' });
     go.onclick = guard(go, async () => {
       msg.textContent = ''; msg.className = 'small';
-      try { await api.ytmConnect(box.value); toast('Connected to YouTube Music.'); drawYt(); } catch (e) { msg.className = 'small err'; msg.textContent = e.message; }
+      try { const r = await api.ytmConnect(box.value); if (r.signed_in === false) { toast('Saved, but YouTube treats it as signed out', 'error'); msg.className = 'small err'; msg.textContent = 'YouTube is not treating these headers as signed in, so your feed will be generic. Copy them again from a private window (see the tip below) and paste them here.'; return; } toast('Connected to YouTube Music.'); drawYt(); } catch (e) { msg.className = 'small err'; msg.textContent = e.message; }
     });
     ytBox.replaceChildren(h('b', null, 'YouTube Music'),
       h('ol', { class: 'muted small', style: { margin: '0', paddingLeft: '18px' } },
-        h('li', null, 'Open music.youtube.com in your browser while signed in.'),
+        h('li', null, 'Open a PRIVATE / incognito window, go to music.youtube.com and sign in. (A normal window refreshes its login every few minutes, which makes copied headers stop working.)'),
         h('li', null, 'Press F12, open the Network tab, type "browse" in the filter, and click any song or the Home button so a "browse" request appears.'),
-        h('li', null, 'Right-click that request, Copy, then Copy as cURL (or copy its Request Headers). Paste it below.')),
+        h('li', null, 'Right-click that request, Copy, then Copy as cURL (or copy its Request Headers). Paste it below, then close the private window without signing out.')),
       box, h('div', { class: 'row' }, go), msg,
       h('p', { class: 'muted small' }, 'The login is stored only on your server. It lasts until you sign out of Google or change your password.'));
   };

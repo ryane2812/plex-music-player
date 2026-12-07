@@ -336,6 +336,16 @@ def status(check=False) -> dict:
         yt = client()
         yt.get_home(limit=1)   # raises when the cookie is not accepted
         out["ok"] = True
+        # the home feed answers even when signed out, so ask for something only a signed-in account has
+        try:
+            yt.get_account_info()
+            out["signed_in"] = True
+        except Exception:  # noqa: BLE001
+            try:
+                yt.get_history()
+                out["signed_in"] = True
+            except Exception:  # noqa: BLE001
+                out["signed_in"] = False
     return out
 
 
