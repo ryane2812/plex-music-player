@@ -153,6 +153,14 @@ def ytm_disconnect():
     return {"connected": False}
 
 
+@app.get("/ytm/diagnose", dependencies=[Depends(auth)])
+def ytm_diagnose():
+    from . import ytm
+    if not ytm.connected():
+        raise HTTPException(400, "connect YouTube Music first")
+    return _ytm_call(ytm.diagnose)
+
+
 @app.get("/ytm/discover", dependencies=[Depends(auth)])
 def ytm_discover():
     from . import ytm

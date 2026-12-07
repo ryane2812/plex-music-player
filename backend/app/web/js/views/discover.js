@@ -16,7 +16,10 @@ export default async function () {
   const tabs = h('div', { class: 'chips' });
   const chip = (key, label) => h('button', { class: 'btn' + (tab === key ? ' sel' : ''), onclick: (e) => { tab = key; [...tabs.children].forEach((c) => c.classList.remove('sel')); e.currentTarget.classList.add('sel'); show(); } }, label);
   tabs.append(chip('for-you', 'For you'), chip('new', 'New from your artists'));
-  root.append(tabs, jobs, body);
+  const diag = h('pre', { class: 'small muted', style: { whiteSpace: 'pre-wrap' } });
+  const diagBtn = h('button', { class: 'btn small', title: 'Shows which YouTube account these settings are signed in to and what it returns' }, 'Not your feed? Check connection');
+  diagBtn.onclick = async () => { diagBtn.disabled = true; diag.textContent = 'Checking…'; try { diag.textContent = JSON.stringify(await api.ytmDiagnose(), null, 1); } catch (e) { diag.textContent = e.message; } diagBtn.disabled = false; };
+  root.append(tabs, jobs, h('div', { class: 'row' }, diagBtn), diag, body);
 
   const card = (it) => {
     const btn = h('button', { class: 'btn small' + (it.in_library ? '' : ' primary') }, it.in_library ? 'In your library' : (it.kind === 'song' ? 'Download' : 'Download all'));

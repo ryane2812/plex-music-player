@@ -68,6 +68,7 @@ export const api = {
   pullPrepare: (name, id) => post('/ytm/pull/prepare', { name, id: id || null }),
   pullStatus: () => get('/ytm/pull'),
   pullGo: (albums) => post('/ytm/pull/go', { albums }),
+  ytmDiagnose: () => get('/ytm/diagnose'),
   ytmOpen: (kind, id) => post('/ytm/open', { kind, id }),
   ytmTracks: (item) => post('/ytm/tracks', item),
   forgotten: (months = 6, length = 50) => post('/forgotten', { months, length }),

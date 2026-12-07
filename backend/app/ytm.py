@@ -303,6 +303,31 @@ def client():
     return YTMusic(auth=json.dumps(build_auth(json.loads(raw))))
 
 
+def diagnose() -> dict:
+    """What YouTube Music thinks of the pasted headers, so a feed that is not yours can be traced."""
+    h = json.loads(db.get_setting(db.connect(), SETTING))
+    out = {"cookie_names": sorted({p.strip().partition("=")[0] for p in h.get("cookie", "").split(";") if "=" in p}),
+           "authuser": h.get("x-goog-authuser", "(none, so 0)"), "origin_header": h.get("origin") or h.get("x-origin") or "(none)"}
+    yt = client()
+    try:
+        ai = yt.get_account_info() or {}
+        out["account"] = ai.get("accountName")
+        out["handle"] = ai.get("channelHandle")
+    except Exception as e:  # noqa: BLE001
+        out["account_error"] = str(e)[:160]
+    try:
+        hist = yt.get_history() or []
+        out["history_count"] = len(hist)
+        out["history_sample"] = [f"{t.get('title')} - {artist_names(t)}" for t in hist[:3]]
+    except Exception as e:  # noqa: BLE001
+        out["history_error"] = str(e)[:160]
+    try:
+        out["home_shelves"] = [sh.get("title") for sh in (yt.get_home(limit=6) or [])]
+    except Exception as e:  # noqa: BLE001
+        out["home_error"] = str(e)[:160]
+    return out
+
+
 def status(check=False) -> dict:
     if not connected():
         return {"connected": False}
@@ -329,6 +354,20 @@ def discover(library=frozenset()) -> list:
         LAST_DISCOVER["account"] = (yt.get_account_info() or {}).get("accountName", "")
     except Exception:  # noqa: BLE001
         LAST_DISCOVER["account"] = ""
+    try:   # your own history is always yours, even when the home feed is not personalised
+        seen, items = set(), []
+        for t in yt.get_history() or []:
+            it = normalize_item(t)
+            if it and it["video_id"] not in seen:
+                seen.add(it["video_id"])
+                it["in_library"] = in_library(library, it["artist"], it["title"])
+                items.append(it)
+            if len(items) >= 20:
+                break
+        if items:
+            shelves.insert(0, {"title": "Listen again (your history)", "items": items})
+    except Exception:  # noqa: BLE001
+        pass
     for sh in shelves:
         for it in sh["items"]:
             it["in_library"] = in_library(library, it["artist"], it["title"] if it["kind"] == "song" else None,
