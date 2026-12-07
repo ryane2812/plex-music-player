@@ -39,7 +39,8 @@ def artist_dict(a):
 
 def album_dict(a):
     return {"id": str(a.ratingKey), "title": a.title, "artist": a.parentTitle,
-            "artist_id": str(a.parentRatingKey), "year": a.year, "thumb": a.thumb}
+            "artist_id": str(a.parentRatingKey), "year": a.year, "thumb": a.thumb,
+            "tracks": getattr(a, "leafCount", None)}
 
 
 def in_release_order(albums):

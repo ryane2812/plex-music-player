@@ -21,11 +21,16 @@ export default async function ({ params: [id] }) {
       h('button', { class: 'btn', title: 'Endless songs that sound like this artist', onclick: async () => { try { toast('Starting radio…'); await P.startRadio('artist', id); } catch (e) { toast(e.message, 'error'); } } }, iconLabel('music', 'Radio')),
       h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'),
       h('a', { class: 'btn', href: `#/pull/${encodeURIComponent(name)}`, title: 'Find everything this artist has on YouTube Music that you do not have' }, 'Get missing music…'), selectButton()),
-    h('h3', null, 'Albums'),
-    // one list in release order: the artist's own albums and the shared ones together
-    h('div', { class: 'grid' }, [...own.map((a) => [a, a.year ? String(a.year) : '']), ...shared.map((a) => [a, a.artist || 'Shared album'])]
-      .sort((x, y) => (x[0].year || 9999) - (y[0].year || 9999) || String(x[0].title).localeCompare(String(y[0].title)))
-      .map(([a, sub]) => albumTile(a, sub))));
+    ...(() => {
+      // one list in release order: the artist's own albums and the shared ones together, split into albums and singles
+      const all = [...own.map((x) => [x, x.year ? String(x.year) : '']), ...shared.map((x) => [x, x.artist || 'Shared album'])]
+        .sort((x, y) => (x[0].year || 9999) - (y[0].year || 9999) || String(x[0].title).localeCompare(String(y[0].title)));
+      const isSingle = (x) => x.tracks != null && x.tracks <= 3;
+      const albums = all.filter(([x]) => !isSingle(x)), singles = all.filter(([x]) => isSingle(x));
+      return [h('h3', null, `Albums (${albums.length})`), h('div', { class: 'grid' }, albums.map(([x, sub]) => albumTile(x, sub))),
+        ...(singles.length ? [h('h3', null, `Singles (${singles.length})`), h('p', { class: 'muted small' }, 'Releases with three songs or fewer.'),
+          h('div', { class: 'grid' }, singles.map(([x, sub]) => albumTile(x, sub)))] : [])];
+    })());
   if (features.length) {
     root.append(h('h3', null, `Features (${features.length})`),
       h('p', { class: 'muted small' }, 'Songs where this artist is a guest or collaborator. They are filed under another artist.'),
