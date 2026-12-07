@@ -45,3 +45,25 @@ def test_only_played_copy_safe_when_equal_quality():
 
 def test_unknown_album_needs_review():
     assert checks.classify([row(1, "flac", 2800, album="[Unknown Album]"), row(2, album="[Unknown Album]")])[0] == "review"
+
+
+def test_explicit_copy_beats_clean_and_flagged():
+    items = [row(1), row(2, album="Alb2"), row(3)]
+    r = checks.explicit_rule(items, flags={"3": "explicit"}, explicit={"1", "2"})
+    assert r[1] in ("1", "2") and r[2] == ["3"]
+
+
+def test_explicit_rule_removes_unmarked_copy_but_never_an_explicit_one():
+    items = [row(1, "flac", 2800), row(2, br=128), row(3)]
+    r = checks.explicit_rule(items, explicit={"2", "1"})
+    assert r[1] == "1" and r[2] == ["3"]
+
+
+def test_explicit_rule_skips_liked_copy_and_all_explicit_groups():
+    assert checks.explicit_rule([row(1), row(2)], liked={"2"}, explicit={"1"}) is None
+    assert checks.explicit_rule([row(1), row(2)], explicit={"1", "2"}) is None
+    assert checks.explicit_rule([row(1), row(2)], explicit=set()) is None
+
+
+def test_flagged_copy_never_counts_as_explicit():
+    assert checks.explicit_rule([row(1), row(2)], flags={"1": "explicit"}, explicit={"1"}) is None

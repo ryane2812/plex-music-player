@@ -1887,15 +1887,22 @@ def _dup_groups():
     plays = {r["track_id"]: r["n"] for r in conn.execute("SELECT track_id, COUNT(*) AS n FROM plays GROUP BY track_id").fetchall()}
     flags = {r["track_id"]: r["flag"] for r in conn.execute("SELECT track_id, flag FROM flags")}
     liked = {r["track_id"] for r in conn.execute("SELECT track_id FROM feedback WHERE really_like=1")}
+    explicit = {r["track_id"] for r in conn.execute("SELECT track_id FROM explicit_known WHERE explicit=1")}
     ign = _ignored("duplicate")
     out = []
     for g in _checks.find_duplicates(rows, plays):
         if g["key"] in ign:
             continue
         its = [{**r, "plays": r["plays"]} for r in g["items"]]
-        bucket, reason, keep = _checks.classify(its, flags, liked)
-        out.append({"key": g["key"], "bucket": bucket, "reason": reason, "safe_keep": keep,
-                    "items": [_item(r, plays=r["plays"], keep=(r["track_id"] == keep) if keep else r["keep"], path=r.get("path"), flag=flags.get(r["track_id"]))
+        ex = _checks.explicit_rule(its, flags, liked, explicit)
+        if ex:
+            bucket, reason, keep, remove = "safe", ex[0], ex[1], ex[2]
+        else:
+            bucket, reason, keep = _checks.classify(its, flags, liked)
+            remove = [r["track_id"] for r in its if r["track_id"] != keep] if keep else []
+        out.append({"key": g["key"], "bucket": bucket, "reason": reason, "safe_keep": keep, "safe_remove": remove,
+                    "items": [_item(r, plays=r["plays"], keep=(r["track_id"] == keep) if keep else r["keep"], path=r.get("path"), flag=flags.get(r["track_id"]),
+                                    explicit=r["track_id"] in explicit)
                               for r in its]})
     return out
 
@@ -1912,10 +1919,10 @@ def checks_duplicates(bucket: str = "all"):
 def checks_duplicates_safe():
     """The files to remove if every safe group is settled: everything but the clearly better copy."""
     groups = [g for g in _dup_groups() if g["bucket"] == "safe"]
-    remove = [i["id"] for g in groups for i in g["items"] if i["id"] != g["safe_keep"]]
+    remove = [i for g in groups for i in g["safe_remove"]]
     return {"groups": len(groups), "remove": remove, "sample": [
         {"keep": next(i for i in g["items"] if i["id"] == g["safe_keep"]), "reason": g["reason"],
-         "remove": [i for i in g["items"] if i["id"] != g["safe_keep"]]} for g in groups[:5]]}
+         "remove": [i for i in g["items"] if i["id"] in g["safe_remove"]]} for g in groups[:5]]}
 
 
 class IgnoreBody(BaseModel):

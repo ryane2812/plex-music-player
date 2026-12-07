@@ -119,6 +119,23 @@ def classify(items, flags=None, liked=frozenset()):
     return "review", "no clear better copy", None
 
 
+def explicit_rule(items, flags=None, liked=frozenset(), explicit=frozenset()):
+    """Explicit-only libraries: a group with a copy whose file says explicit, and other copies that are not.
+
+    Returns (reason, keep_id, remove_ids) or None. keep_id is the best explicit copy; remove_ids are every copy that
+    is flagged 'needs explicit', or not marked explicit, and not liked. Explicit copies are never removed here.
+    """
+    flags = flags or {}
+    ex = [r for r in items if r["track_id"] in explicit and not flags.get(r["track_id"])]
+    rest = [r for r in items if r not in ex]
+    if not ex or not rest:
+        return None
+    if any(r["track_id"] in liked for r in rest):
+        return None
+    keep = max(ex, key=lambda r: quality_key(r, r.get("plays", 0)))
+    return "an explicit copy exists", keep["track_id"], [r["track_id"] for r in rest]
+
+
 # ---- the scan ----
 
 STATE = {"running": False, "phase": "", "done": 0, "total": 0, "error": "", "started_at": "", "finished_at": "", "cancel": False}

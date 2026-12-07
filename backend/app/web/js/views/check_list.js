@@ -52,7 +52,7 @@ export default async function ({ params: [kind] }) {
       reload();
     });
     summary.append(h('b', null, `${counts.safe + counts.review} groups of duplicates`),
-      h('span', { class: 'muted small' }, `${counts.safe} are certainly the same recording with one clearly better copy (lossless over lossy, or a much higher bitrate, or the only copy you have played), and none of the copies being removed has plays or a like. ${counts.review} need a look: different album, different length, flagged, or no clear winner.`),
+      h('span', { class: 'muted small' }, `${counts.safe} are certainly the same recording with one clearly better copy (lossless over lossy, a much higher bitrate, the only copy you have played, or an explicit copy next to clean or unmarked ones), and none of the copies being removed has a like (or plays, except where an explicit copy is kept). ${counts.review} need a look: different album, different length, flagged, or no clear winner.`),
       bulk, chips);
     const playAll = h('button', { class: 'btn', title: 'Plays every copy of the groups shown, one after the other. Skips here never count for or against a song.' }, '▶  Play these (skips do not count)');
     playAll.onclick = () => {
@@ -89,7 +89,7 @@ export default async function ({ params: [kind] }) {
         const box = h('div', { class: 'duprow' },
           canvas,
           h('div', { class: 'grow dupinfo' },
-            h('div', { class: 'ellipsis' }, it.flag === 'explicit' ? h('span', { title: 'Flagged: needs explicit version' }, '🔞 ') : null, rankBadge(it.id), part(it.artist, ref.artist), ' - ', part(it.album, ref.album), ' - ', part(it.title, ref.title)),
+            h('div', { class: 'ellipsis' }, it.flag === 'explicit' ? h('span', { title: 'Flagged: needs explicit version' }, '🔞 ') : null, it.explicit ? h('span', { title: 'Explicit' }, '🅴 ') : null, rankBadge(it.id), part(it.artist, ref.artist), ' - ', part(it.album, ref.album), ' - ', part(it.title, ref.title)),
             it.path ? h('div', { class: 'small muted ellipsis', title: it.path }, shortPath(it.path)) : null,
             h('div', { class: 'small muted' }, [fmtTime(it.duration_s), (it.codec || '').toUpperCase(), it.bitrate ? `${it.bitrate} kbps` : '', fmtMB(it.size), `${it.plays} plays`].filter(Boolean).join(' · '),
               diff ? h('span', { class: 'err' }, `  ${diff} vs suggested`) : null, it.keep ? h('span', { class: 'ok' }, '  Suggested to keep') : null)),
