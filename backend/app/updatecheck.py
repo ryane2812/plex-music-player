@@ -42,7 +42,21 @@ def _latest():
     r.raise_for_status()
     c = r.json()[0]
     when = datetime.fromisoformat(c["commit"]["committer"]["date"].replace("Z", "+00:00")).timestamp()
-    return {"sha": c["sha"][:7], "message": c["commit"]["message"].splitlines()[0], "time": int(when)}
+    return {"sha": c["sha"][:7], "message": c["commit"]["message"].splitlines()[0], "time": int(when), "version": _latest_version(c["sha"])}
+
+
+def _latest_version(head_sha) -> str | None:
+    """The version number GitHub's newest build will have: MAJOR.MINOR from the VERSION file plus the commits since it changed,
+    the same sum the build does. None if GitHub will not say."""
+    try:
+        h = {"Accept": "application/vnd.github+json"}
+        base = requests.get(f"https://api.github.com/repos/{REPO}/commits", params={"path": "VERSION", "per_page": 1}, timeout=6, headers=h).json()[0]["sha"]
+        ahead = requests.get(f"https://api.github.com/repos/{REPO}/compare/{base}...{head_sha}", timeout=6, headers=h).json()["ahead_by"]
+        mm = requests.get(f"https://api.github.com/repos/{REPO}/contents/VERSION", params={"ref": head_sha}, timeout=6,
+                          headers={"Accept": "application/vnd.github.raw+json"}).text.strip()
+        return f"{mm}.{ahead}"
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def compare(built: int | None, latest: dict | None) -> bool:

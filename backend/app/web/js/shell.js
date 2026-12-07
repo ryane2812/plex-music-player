@@ -47,8 +47,8 @@ function watchForUpdates(shell) {
       const r = await api.updateCheck();
       if (first === null) first = r.built_at;
       let text = '';
-      if (r.built_at && first && r.built_at !== first) text = 'Prex was updated. Reload to use the new version.';
-      else if (r.available && r.latest) text = `Update available: ${r.latest.message} (${r.latest.sha}).` + (r.can_apply ? '' : ' In Dockge, press Redeploy on the Prex stack, then Reload.');
+      if (r.built_at && first && r.built_at !== first) text = `Prex was updated${r.version && r.version.version ? ' to ' + r.version.version : ''}. Reload to use the new version.`;
+      else if (r.available && r.latest) text = `Update available: ${r.latest.version ? 'Prex ' + r.latest.version : r.latest.sha}${r.version && r.version.version && r.version.version !== 'dev' ? ' (you have ' + r.version.version + ')' : ''}: ${r.latest.message}.` + (r.can_apply ? '' : ' In Dockge, press Redeploy on the Prex stack, then Reload.');
       if (!text) { bar.hidden = true; return; }
       if (text !== dismissed) {
         const now = h('button', { class: 'btn primary small' }, r.can_apply && r.available ? 'Update now' : 'Reload');
