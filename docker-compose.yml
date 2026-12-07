@@ -13,7 +13,7 @@ services:
       API_KEY: ${API_KEY}
       PLEX_URL: ${PLEX_URL}
       PLEX_TOKEN: ${PLEX_TOKEN}
-      LLM_BASE_URL: ${LLM_BASE_URL}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
       TZ: ${TZ:-America/Chicago}

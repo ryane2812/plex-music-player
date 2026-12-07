@@ -145,12 +145,20 @@ def call_model(base_url, api_key, model, messages, timeout=600, max_tokens=None,
     return data["choices"][0]["message"]["content"]
 
 
+def llm_models(base_url, api_key, timeout=8):
+    """Ask an OpenAI-compatible server which models it offers. Raises if it cannot be reached."""
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    with urllib.request.urlopen(urllib.request.Request(base_url.rstrip("/") + "/models", headers=headers), timeout=timeout) as r:
+        data = json.loads(r.read().decode("utf-8", "replace"))
+    items = data.get("data") if isinstance(data, dict) else data
+    return sorted({str(m.get("id")) for m in (items or []) if isinstance(m, dict) and m.get("id")})[:500]
+
+
 def llm_reachable(base_url, api_key, timeout=8):
     if not base_url:
         return False
     try:
-        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-        urllib.request.urlopen(urllib.request.Request(base_url.rstrip("/") + "/models", headers=headers), timeout=timeout)
+        llm_models(base_url, api_key, timeout)
         return True
     except Exception:
         return False

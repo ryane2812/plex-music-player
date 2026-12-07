@@ -230,7 +230,7 @@ def _ask(base, key, model, msgs, timeout, max_tokens, retry=True):
             last_ex = e
             if attempt == 0 and retry:
                 time.sleep(5)       # the model may have been loading
-    raise RuntimeError(f"the model did not answer ({type(last_ex).__name__}: {last_ex}). Check that Ollama is running and the model is loaded.")
+    raise RuntimeError(f"the model did not answer ({type(last_ex).__name__}: {last_ex}). Check that the model server (Ollama, LM Studio, ...) is running and the model is loaded.")
 
 
 def run(prompt, length, variety=50, gen=None, save=True):
@@ -239,7 +239,7 @@ def run(prompt, length, variety=50, gen=None, save=True):
     _stage(1, "Reading your library", gen)
     base, key, model = mix_job.llm_config(conn)
     if not base:
-        raise RuntimeError("LLM_BASE_URL is not set")
+        raise RuntimeError("No model server address is set. Add it in Settings > AI model.")
     tracks = mix_job.all_tracks()
     by_id = {t["id"]: t for t in tracks}
     matched, focus, others = split_library(tracks, mix_job.load_stats(conn), prompt)

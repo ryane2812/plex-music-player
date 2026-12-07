@@ -1262,20 +1262,32 @@ class MixSettings(BaseModel):
     style: str | None = None
     length: int | None = None
     model: str | None = None
+    base_url: str | None = None      # model server address (saved in the app, overrides .env)
+    api_key: str | None = None       # None = leave alone, "" = no key, otherwise the new key (write-only)
+    reset: list[str] = []            # any of base_url, api_key, model: go back to the Dockge .env default
+
+
+class LlmTest(BaseModel):
+    base_url: str | None = None      # anything left out is taken from the saved settings
+    api_key: str | None = None
+    model: str | None = None
 
 
 @app.get("/mix/settings", dependencies=[Depends(auth)])
 def mix_settings():
-    from . import mix as _mix
+    from . import llmcfg
     conn = db.connect()
     base, key, model = mix_job.llm_config(conn)
     out = mix_job.settings(conn)
-    out.update({"endpoint": base, "endpoint_reachable": _mix.llm_reachable(base, key)})
+    models = llmcfg.list_models(base, key) if base else None
+    out.update(llmcfg.describe(conn))      # never contains the key itself
+    out.update({"endpoint": base, "endpoint_reachable": models is not None, "models": models or []})
     return out
 
 
 @app.put("/mix/settings", dependencies=[Depends(auth)])
 def put_mix_settings(s: MixSettings):
+    from . import llmcfg
     conn = db.connect()
     if s.style is not None:
         if s.style not in ("familiar", "balanced", "exploratory"):
@@ -1283,9 +1295,33 @@ def put_mix_settings(s: MixSettings):
         db.set_setting(conn, "mix_style", s.style)
     if s.length is not None:
         db.set_setting(conn, "mix_length", str(min(max(s.length, 10), 200)))
-    if s.model is not None and s.model.strip():
-        db.set_setting(conn, "llm_model", s.model.strip())
-    return mix_job.settings(conn)
+    try:
+        llmcfg.save(conn, base_url=s.base_url, api_key=s.api_key, model=s.model, reset=s.reset)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    out = mix_job.settings(conn)
+    out.update(llmcfg.describe(conn))
+    return out
+
+
+@app.post("/mix/settings/test", dependencies=[Depends(auth)])
+def test_mix_model(t: LlmTest):
+    """Test connection with the values typed on the Settings page (before they are saved)."""
+    from . import llmcfg
+    conn = db.connect()
+    base, key, model = mix_job.llm_config(conn)
+    if t.base_url is not None and t.base_url.strip():
+        try:
+            base = llmcfg.clean_base(t.base_url)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    if t.api_key is not None:
+        key = t.api_key.strip()
+    if t.model is not None and t.model.strip():
+        model = t.model.strip()
+    out = llmcfg.check(base, key, model)
+    out.update(base_url=base, model=model)
+    return out
 
 
 @app.get("/mix/latest", dependencies=[Depends(auth_or_query)])

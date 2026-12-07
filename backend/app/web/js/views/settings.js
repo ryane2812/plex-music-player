@@ -86,20 +86,89 @@ export default async function () {
   plexBox.append(h('div', { class: 'row' }, refresh, rescan));
   root.append(plexBox);
 
+  // AI model: where the Daily Mix and AI playlists get their answers. Saved here, it overrides Dockge's .env defaults.
+  const aiBox = h('div', { class: 'card stack' }, h('b', null, 'AI model'), h('p', { class: 'muted' }, 'Checking…'));
+  const PRESETS = [['Ollama', 11434], ['LM Studio', 1234], ['Hermes Agent', 8642]];
+  const drawAi = async (keep) => {
+    let s;
+    try { s = await api.mixSettings(); } catch (e) { aiBox.replaceChildren(h('b', null, 'AI model'), h('p', { class: 'err' }, e.message)); return; }
+    const addr = h('input', { type: 'text', value: keep?.addr ?? s.base_url ?? '', placeholder: 'http://192.168.1.50:11434/v1', autocomplete: 'off', spellcheck: 'false' });
+    const list = h('datalist', { id: 'ai-models' }, (s.models || []).map((m) => h('option', { value: m })));
+    const model = h('input', { type: 'text', value: keep?.model ?? s.model ?? '', list: 'ai-models', autocomplete: 'off', spellcheck: 'false' });
+    const key = h('input', { type: 'password', value: '', autocomplete: 'new-password', placeholder: s.key_set ? 'Key is set. Type a new one to replace it.' : 'No key (Ollama and LM Studio do not need one)' });
+    const out = h('div', { class: 'stack' });
+    const typed = () => ({ base_url: addr.value.trim(), model: model.value.trim(), ...(key.value ? { api_key: key.value } : {}) });
+    const preset = (port) => {
+      let host = '';
+      try { host = new URL(addr.value.trim()).hostname; } catch { /* nothing typed yet */ }
+      addr.value = `http://${host || 'HOST'}:${port}/v1`;
+      if (!host) { addr.focus(); addr.setSelectionRange(7, 11); }
+    };
+    const show = (r) => {
+      const lines = [];
+      if (r.error) lines.push(h('p', { class: 'err small' }, r.error));
+      if (r.reachable) lines.push(h('p', { class: 'ok small' }, `Server reachable${r.models?.length ? `, ${r.models.length} model${r.models.length === 1 ? '' : 's'} listed` : ''}.`));
+      if (r.reachable && r.model_found === true) lines.push(h('p', { class: 'ok small' }, `Model "${r.model}" found.`));
+      if (r.json_ok) lines.push(h('p', { class: 'ok small' }, `Test request returned valid JSON (${r.seconds}s).`));
+      out.replaceChildren(...lines);
+    };
+    const test = h('button', { class: 'btn' }, 'Test connection');
+    test.onclick = guard(test, async () => { out.replaceChildren(h('p', { class: 'muted small' }, 'Testing… a model that is not loaded yet can take a minute.')); show(await api.testMixModel(typed())); });
+    const doSave = async (extra) => {
+      await api.setMixSettings({ ...typed(), ...extra });
+      toast('Saved. The next mix uses these settings.');
+      await drawAi();
+    };
+    const save = h('button', { class: 'btn primary' }, 'Save');
+    save.onclick = guard(save, async () => {
+      out.replaceChildren(h('p', { class: 'muted small' }, 'Testing before saving…'));
+      const r = await api.testMixModel(typed());
+      if (!r.error) { await doSave(); return; }
+      show(r);
+      const anyway = h('button', { class: 'btn' }, 'Save anyway');
+      anyway.onclick = guard(anyway, () => doSave());
+      out.append(h('p', { class: 'small' }, 'The test failed, so nothing was saved and the previous settings are still in use.'), h('div', { class: 'row' }, anyway));
+    });
+    const resetBtns = [];
+    const resetOne = (field, label, saved, def) => {
+      if (saved !== 'app') return;
+      const b = h('button', { class: 'btn small' }, label);
+      b.onclick = guard(b, async () => { await api.setMixSettings({ reset: [field] }); toast('Back to the default from Dockge.'); await drawAi(); });
+      resetBtns.push(b);
+    };
+    resetOne('base_url', 'Address: use Dockge default', s.base_url_source);
+    resetOne('model', 'Model: use Dockge default', s.model_source);
+    resetOne('api_key', 'Key: use Dockge default', s.key_source);
+    if (s.key_set) {
+      const rm = h('button', { class: 'btn small' }, 'Remove key');
+      rm.onclick = guard(rm, async () => { await api.setMixSettings({ api_key: '' }); toast('Key removed.'); await drawAi(); });
+      resetBtns.push(rm);
+    }
+    const src = (x) => (x === 'app' ? 'saved here' : 'from Dockge');
+    aiBox.replaceChildren(h('b', null, 'AI model'),
+      h('p', { class: s.endpoint_reachable ? 'ok small' : 'err small' }, s.endpoint ? `Model server ${s.endpoint}: ${s.endpoint_reachable ? 'reachable' : 'not reachable'}` : 'No model server set yet.'),
+      h('p', { class: 'muted small' }, 'Any OpenAI-compatible server works. Changes apply to the next mix, no restart needed. Values saved here override the ones in Dockge\'s .env.'),
+      h('div', { class: 'row wrap' }, h('span', { class: 'muted small' }, 'Fill in the usual address for:'), PRESETS.map(([n, p]) => h('button', { class: 'btn small', onclick: () => preset(p) }, n))),
+      h('label', { class: 'field' }, h('span', null, `Server address (${src(s.base_url_source)})`), addr),
+      h('label', { class: 'field' }, h('span', null, `Model name (${src(s.model_source)}). Pick from the server's list or type one.`), model, list),
+      h('label', { class: 'field' }, h('span', null, `API key (${s.key_set ? src(s.key_source) : 'none'}). Never shown again after saving.`), key),
+      h('div', { class: 'row wrap' }, test, save), out,
+      resetBtns.length ? h('div', { class: 'row wrap' }, resetBtns) : null);
+  };
+  await drawAi();
+  root.append(aiBox);
+
   // Daily Mix
   const mixBox = h('div', { class: 'card stack' }, h('b', null, 'Daily Mix'));
   try {
     const s = await api.mixSettings();
     const style = h('select', null, ['familiar', 'balanced', 'exploratory'].map((v) => h('option', { value: v, selected: v === s.style }, v)));
     const len = h('input', { type: 'number', min: 10, max: 200, value: s.length });
-    const model = h('input', { type: 'text', value: s.model || '' });
     const save = h('button', { class: 'btn primary' }, 'Save');
-    save.onclick = guard(save, async () => { await api.setMixSettings({ style: style.value, length: Number(len.value), model: model.value }); toast('Saved'); });
+    save.onclick = guard(save, async () => { await api.setMixSettings({ style: style.value, length: Number(len.value) }); toast('Saved'); });
     mixBox.append(
-      h('p', { class: s.endpoint_reachable ? 'ok small' : 'err small' }, s.endpoint ? `Model server ${s.endpoint}: ${s.endpoint_reachable ? 'reachable' : 'not reachable'}` : 'No model server set (LLM_BASE_URL)'),
       h('label', { class: 'field' }, h('span', null, 'Default style'), style),
-      h('label', { class: 'field' }, h('span', null, 'Songs in the mix'), len),
-      h('label', { class: 'field' }, h('span', null, 'Model name'), model), save);
+      h('label', { class: 'field' }, h('span', null, 'Songs in the mix'), len), save);
   } catch (e) { mixBox.append(h('p', { class: 'err' }, e.message)); }
   root.append(mixBox);
 

@@ -109,6 +109,7 @@ export const api = {
   mixLatest: () => get('/mix/latest'),
   mixSettings: () => get('/mix/settings'),
   setMixSettings: (s) => call('PUT', '/mix/settings', s),
+  testMixModel: (s) => post('/mix/settings/test', s),
   mixGenerate: () => post('/mix/generate'),
   // flags
   setFlag: (id, flag) => call('PUT', `/flags/${id}`, { flag }),

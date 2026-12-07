@@ -28,5 +28,6 @@ makes it check immediately. One-time setup:
 - Watchtower needs `/var/run/docker.sock`, which gives it control of Docker on the server. It is limited
   to containers labelled `com.centurylinklabs.watchtower.enable=true`, which is only Prex.
 
-The repo is public and holds no secrets. The Plex token, API key and addresses live only in
-Dockge's `.env` on your server. Reach the backend over Tailscale only.
+The repo holds no secrets. The Plex token, API key and addresses live in Dockge's `.env` on your server.
+The model server address, model name and model key can also be changed in the app (Settings > AI model);
+those are saved on the server's data volume (never in the repo) and override the `.env` defaults. Reach the backend over Tailscale only.

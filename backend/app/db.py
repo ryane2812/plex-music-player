@@ -212,3 +212,8 @@ def set_setting(conn, key, value):
         (key, json.dumps(value)),
     )
     conn.commit()
+
+
+def delete_setting(conn, key):
+    conn.execute("DELETE FROM settings WHERE key=?", (key,))
+    conn.commit()

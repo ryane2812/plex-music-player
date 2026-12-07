@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
-from . import db, mix, plex
+from . import db, llmcfg, mix, plex
 from .ranking import Grade
 
 TZ = ZoneInfo(os.environ.get("TZ", "America/Chicago"))
@@ -26,12 +26,13 @@ def settings(conn):
     return {
         "style": db.get_setting(conn, "mix_style", mix.DEFAULT_STYLE),
         "length": int(db.get_setting(conn, "mix_length", str(mix.DEFAULT_LENGTH))),
-        "model": db.get_setting(conn, "llm_model", os.environ.get("LLM_MODEL", "qwen3:8b")),
+        "model": llmcfg.effective(conn)[2],
     }
 
 
 def llm_config(conn):
-    return os.environ.get("LLM_BASE_URL", ""), os.environ.get("LLM_API_KEY", ""), settings(conn)["model"]
+    """(address, key, model): values saved in Settings win over the Dockge .env defaults."""
+    return llmcfg.effective(conn)
 
 
 def all_tracks():
@@ -133,7 +134,7 @@ def generate(note_prefix="", allow_fallback=True):
         t0 = time.time()
         try:
             if not base:
-                raise RuntimeError("LLM_BASE_URL is not set")
+                raise RuntimeError("No model server address is set. Add it in Settings > AI model.")
             msgs = mix.build_messages(pool, cfg["length"], cfg["style"], model)
             try:
                 reply = mix.call_model(base, key, model, msgs)
