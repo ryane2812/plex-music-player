@@ -10,7 +10,7 @@ let forgotCache = null;   // { t, r } so coming back to Home does not ask the se
 export default async function () {
   const root = h('div');
   root.append(h('h2', null, 'Home'));
-  const mixBox = h('div', { class: 'grid' });
+  let mixBox = h('div', { class: 'grid' });
   const shuf = (tile({ art: h('div', { class: 'ph', style: { display: 'grid', placeItems: 'center' } }, icon('shuffle', 72)), title: 'Shuffle library', sub: 'A random mix of everything', onPlay: async () => { try { P.playQueue(await api.randomTracks(), 0, 'Shuffle library'); } catch (e) { toast(e.message, 'error'); } } })); const recentBox = h('div'); const playedBox = h('div');
   const forgot = tile({ art: h('div', { class: 'ph', style: { display: 'grid', placeItems: 'center' } }, icon('heart', 72)), title: 'Forgotten favorites', sub: 'Songs you loved but have not played in 6+ months',
     onPlay: async () => { try { toast('Finding songs…'); const r = (forgotCache && Date.now() - forgotCache.t < 600000) ? forgotCache.r : await api.forgotten(); if (!r.tracks.length) { toast('No forgotten favorites yet. It needs songs you played a lot or liked, and not played for 6 months.'); return; } P.playQueue(r.tracks, 0, r.title); } catch (e) { toast(e.message, 'error'); } } });
@@ -18,7 +18,33 @@ export default async function () {
   const aiTile = tile({ art: h('div', { class: 'ph', style: { display: 'grid', placeItems: 'center' } }, icon('wand', 72)), title: 'AI playlist', sub: 'Say what you want to hear',
     onPlay: () => { aiBox.style.display = aiBox.style.display === 'none' ? 'block' : 'none'; if (aiBox.style.display === 'block') aiBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
   const top = h('div', { class: 'grid' }, shuf, mixBox, forgot, aiTile);
-  root.append(top, aiBox, playedBox, recentBox);
+  // make a new Daily Mix right here: pick the style, press Generate
+  const mixStatus = h('span', { class: 'muted small' });
+  const mixChips = h('div', { class: 'chips', style: { alignItems: 'center' } });
+  let mixStyle = 'balanced', mixBusy = false;
+  const drawMixChips = () => mixChips.replaceChildren(h('b', { style: { marginRight: '8px' } }, 'New Daily Mix'),
+    ...['familiar', 'balanced', 'exploratory'].map((st) => h('button', { class: 'btn' + (st === mixStyle ? ' sel' : ''), disabled: mixBusy, onclick: () => { mixStyle = st; drawMixChips(); } }, st[0].toUpperCase() + st.slice(1))),
+    h('button', { class: 'btn primary', disabled: mixBusy, onclick: generateMix }, mixBusy ? 'Working…' : 'Generate'), mixStatus);
+  const drawMixTile = (m) => mixBox.replaceWith((mixBox = tile({ art: collage(m.tracks.map((t) => t.thumb)), title: 'Daily Mix', sub: `${m.tracks.length} songs · ${m.style}`, href: '#/mix' })));
+  async function generateMix() {
+    mixBusy = true; drawMixChips(); mixStatus.textContent = 'Generating. This takes a minute or two.';
+    try {
+      await api.setMixSettings({ style: mixStyle });
+      await api.mixGenerate();
+      for (let i = 0; i < 90 && root.isConnected; i++) {
+        await new Promise((r) => setTimeout(r, 4000));
+        const r = await api.mixLatest();
+        if (r.generating) continue;
+        if (r.error) { mixStatus.textContent = `Failed: ${r.error}`; toast(r.error, 'error'); }
+        else if (r.mix) { drawMixTile(r.mix); mixStatus.textContent = 'New mix ready.'; toast('New Daily Mix ready'); }
+        break;
+      }
+    } catch (e) { mixStatus.textContent = e.message; toast(e.message, 'error'); }
+    mixBusy = false; drawMixChips();
+  }
+  api.mixSettings().then((st) => { if (st?.style) { mixStyle = st.style; drawMixChips(); } }).catch(() => {});
+  drawMixChips();
+  root.append(top, mixChips, aiBox, playedBox, recentBox);
   aiPanel(true).then((p) => { aiBox.append(p); if (p.dataset.open) aiBox.style.display = 'block'; }).catch(() => {});
 
   // covers on the Forgotten favorites tile
@@ -47,7 +73,7 @@ export default async function () {
   api.mixLatest().then((r) => {
     if (!r.mix) return;
     const m = r.mix;
-    mixBox.replaceWith(tile({ art: collage(m.tracks.map((t) => t.thumb)), title: 'Daily Mix', sub: `${m.tracks.length} songs · ${m.style}`, href: '#/mix' }));
+    drawMixTile(m);
   }).catch(() => {});
 
   if (P.state.recent.length) {
