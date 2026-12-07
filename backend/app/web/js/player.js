@@ -164,7 +164,12 @@ export function previous() {
   if (audio.currentTime > 3 || state.index === 0) { audio.currentTime = 0; return; }
   jumpTo(state.index - 1);
 }
-export function seek(sec) { audio.currentTime = Math.max(0, sec); }
+// Jumps you make inside a song are sent to the server, so the trim tool can suggest cutting what you keep skipping.
+export function seek(sec, learn = true) {
+  const from = audio.currentTime, t = current();
+  audio.currentTime = Math.max(0, sec);
+  if (learn && t && !state.noLog && sec - from >= 8) api.logSeek({ track_id: t.id, from_s: from, to_s: sec });
+}
 export function setVolume(v) { audio.volume = v; localStorage.setItem('pmp_vol', String(v)); }
 export const getVolume = () => audio.volume;
 export function pauseForPreview() { if (!audio.paused) audio.pause(); }
@@ -223,7 +228,7 @@ function updateMediaSession() {
 if ('mediaSession' in navigator) {
   const set = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch { /* unsupported */ } };
   set('play', toggle); set('pause', toggle); set('nexttrack', next); set('previoustrack', previous);
-  set('seekto', (d) => seek(d.seekTime));
+  set('seekto', (d) => seek(d.seekTime, false));
 }
 
 // ---- saved state: what was playing comes back after a reload ----
@@ -257,8 +262,8 @@ addEventListener('keydown', (e) => {
   const tag = (e.target.tagName || '').toLowerCase();
   if (['input', 'textarea', 'select'].includes(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Space') { e.preventDefault(); toggle(); }
-  else if (e.key === 'ArrowRight') seek(audio.currentTime + 10);
-  else if (e.key === 'ArrowLeft') seek(audio.currentTime - 10);
+  else if (e.key === 'ArrowRight') seek(audio.currentTime + 10, false);
+  else if (e.key === 'ArrowLeft') seek(audio.currentTime - 10, false);
   else if (e.key === 'n') next();
   else if (e.key === 'p') previous();
 });

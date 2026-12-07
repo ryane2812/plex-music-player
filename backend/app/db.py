@@ -27,6 +27,14 @@ CREATE TABLE IF NOT EXISTS feedback (
     never_play INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS seek_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id TEXT NOT NULL,
+    from_s REAL NOT NULL,
+    to_s REAL NOT NULL,
+    at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS seek_track ON seek_events(track_id);
 CREATE TABLE IF NOT EXISTS ytm_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL,

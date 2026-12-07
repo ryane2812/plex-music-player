@@ -492,6 +492,21 @@ def health():
     return {"ok": True}
 
 
+class SeekEvent(BaseModel):
+    track_id: str
+    from_s: float
+    to_s: float
+
+
+@app.post("/events/seek", dependencies=[Depends(auth)])
+def log_seek(e: SeekEvent):
+    """You jumped inside a song. Repeated jumps over the same stretch become cut suggestions in the trim tool."""
+    conn = db.connect()
+    conn.execute("INSERT INTO seek_events(track_id, from_s, to_s, at) VALUES(?,?,?,?)", (e.track_id, e.from_s, e.to_s, now()))
+    conn.commit()
+    return {"ok": True}
+
+
 @app.post("/events/play", dependencies=[Depends(auth)])
 def log_play(e: PlayEvent):
     conn = db.connect()
@@ -1437,10 +1452,13 @@ def audio_analyze(track_id: str):
             raise HTTPException(404, "file not found in the music mount")
         dur = _audio.duration_of(path)
         sil = _audio.detect_silences(path, dur)
-        row = db.connect().execute("SELECT outro_s FROM outro_points WHERE track_id=?", (track_id,)).fetchone()
+        conn = db.connect()
+        row = conn.execute("SELECT outro_s FROM outro_points WHERE track_id=?", (track_id,)).fetchone()
+        from . import seeks as _seeks
+        ev = [(r["from_s"], r["to_s"]) for r in conn.execute("SELECT from_s, to_s FROM seek_events WHERE track_id=?", (track_id,))]
         return {"duration_s": dur, "writable": _tags.check_writable(path) is None,
                 "silences": [{"start": a, "end": b} for a, b in sil],
-                "suggestions": _audio.suggest_cuts(dur, sil, row["outro_s"] if row else None)}
+                "suggestions": _seeks.skip_suggestions(ev, dur) + _audio.suggest_cuts(dur, sil, row["outro_s"] if row else None)}
     return _plex(go)
 
 

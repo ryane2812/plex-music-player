@@ -95,6 +95,7 @@ export const api = {
   bulkApply: (b) => post('/edit/bulk/apply', b),
   groupRanks: (kind, ids) => post('/rank/groups', { kind, ids }),
   feedback: (id, like, never) => call('PUT', `/feedback/${id}`, { really_like: like, never_play: never }),
+  logSeek: (e) => fetch('/events/seek', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-API-Key': getKey() }, body: JSON.stringify(e) }).catch(() => {}),
   logPlay: (e, keepalive) => fetch('/events/play', { method: 'POST', keepalive: !!keepalive,
     headers: { 'X-API-Key': getKey(), 'Content-Type': 'application/json' }, body: JSON.stringify(e) }),
   emojis: () => get('/settings/emojis'),

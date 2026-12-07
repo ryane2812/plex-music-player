@@ -138,3 +138,11 @@ def test_parse_curl_with_windows_line_ends_and_quotes_in_body():
          "  --data-raw $'{\"a\":\"Don\\'t\"}'")
     h = ytm.parse_headers(t)
     assert h["cookie"] == "SID=abc; SAPISID=q" and h["accept"] == "*/*"
+
+
+def test_skip_suggestions_group_repeated_skips():
+    from app import seeks
+    ev = [(130.0, 165.0), (131.5, 164.0), (60.0, 63.0), (20.0, 90.0)]   # the 3 s hop is scrubbing, not a skip
+    s = seeks.skip_suggestions(ev, 200)
+    assert s[0]["count"] == 2 and 130 <= s[0]["start"] <= 132 and 164 <= s[0]["end"] <= 165
+    assert len(s) == 2
