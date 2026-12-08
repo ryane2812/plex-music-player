@@ -22,3 +22,4 @@ One line per version. Versions are MAJOR.MINOR.patch; the patch number is added 
 - 1.6.1: Phone: tap the artist name on an album page to open the artist, and tap the artist or album in the mini player from any screen.
 - 1.6.2: Phone artist page is split into Albums, EPs (4 to 6 songs, or "EP" in the title) and Singles (3 songs or fewer), each with a count.
 - 1.6.3: Web artist page now has an EPs section like the phone. New "Artist page" settings (web and phone, shared) set how many songs make a single or an EP, and whether "EP" in a title counts.
+- 1.6.4: Phone artist page shows albums, EPs and singles as a grid of large covers with the title and year underneath, like the web app. Two across on a phone held upright, more on wider screens.

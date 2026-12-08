@@ -1,6 +1,15 @@
 package com.ryane.plexplayer
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -148,6 +157,17 @@ private fun releaseKind(a: Album, rules: ReleaseRules): String {
     }
 }
 
+/** One release on the artist page: the cover as wide as its column, then the title and year. */
+@Composable
+private fun AlbumCell(a: Album, sub: String, onClick: () -> Unit, onHold: () -> Unit) {
+    Column(Modifier.fillMaxWidth().tapOrHold(onClick, onHold).padding(horizontal = 8.dp, vertical = 8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) { Art(a.thumb, maxWidth, 10.dp) }
+        MarkedName("album", a.id, a.title, Modifier.padding(top = 6.dp), fontSize = 14.sp, maxLines = 2)
+        if (sub.isNotEmpty()) Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @Composable
 fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
     val api = LocalApi.current
@@ -164,38 +184,35 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
             val albums = (own + (cr?.shared_albums ?: emptyList())).sortedWith(compareBy({ it.year ?: 9999 }, { it.title.lowercase() }))
             val features = cr?.features ?: emptyList()
             LaunchedEffect(albums) { player.loadGroupRanks("album", albums.map { it.id }) }
-            LazyColumn {
-                item(key = "artist-radio") {
+            // a cover grid like the web: two across on a phone held upright, more when there is room
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(140.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+                item(key = "artist-radio", span = full) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { RadioPill("artist", artist.id, Modifier.fillMaxWidth()) }
                 }
                 listOf("Albums", "EPs", "Singles").forEach { kind ->
-                val group = albums.filter { releaseKind(it, rules) == kind }
-                if (group.isNotEmpty()) item(key = "head-$kind") {
-                    Text("$kind (${group.size})", fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
-                }
-                items(group, key = { "a" + it.id }) { a ->
-                    Row(
-                        Modifier.fillMaxWidth().height(72.dp).tapOrHold({ onAlbum(a) }) { menu(MenuTarget.AlbumT(a)) }.padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Art(a.thumb, 56.dp, 8.dp)
-                        Column(Modifier.padding(start = 12.dp)) {
-                            MarkedName("album", a.id, a.title)
-                            val sub = if (a.artist_id != artist.id && !a.artist.isNullOrBlank()) a.artist.orEmpty() else (a.year?.toString() ?: "")
-                            Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        }
+                    val group = albums.filter { releaseKind(it, rules) == kind }
+                    if (group.isNotEmpty()) item(key = "head-$kind", span = full) {
+                        Text("$kind (${group.size})", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
+                    }
+                    gridItems(group, key = { "a" + it.id }) { a ->
+                        // shared albums also say whose they are
+                        val other = a.artist.takeIf { a.artist_id != artist.id && !it.isNullOrBlank() }
+                        AlbumCell(a, listOfNotNull(a.year?.toString(), other).joinToString(" · "), { onAlbum(a) }) { menu(MenuTarget.AlbumT(a)) }
                     }
                 }
-                }
                 if (features.isNotEmpty()) {
-                    item(key = "features-head") {
+                    item(key = "features-head", span = full) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Text("Features (${features.size})", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Text("Songs where ${artist.name} is a guest or collaborator", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    itemsIndexed(features, key = { _, t -> "t" + t.id }) { i, t ->
+                    gridItemsIndexed(features, key = { _, t -> "t" + t.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { i, t ->
                         TrackRow(t, false, true) { player.playQueue(features, i, "${artist.name}: features") }
                     }
                 }
