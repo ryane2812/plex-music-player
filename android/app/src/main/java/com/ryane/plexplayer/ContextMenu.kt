@@ -41,6 +41,9 @@ sealed interface MenuTarget {
 
 val LocalMenu = compositionLocalOf<(MenuTarget) -> Unit> { {} }
 
+/** Opens another page from anywhere, for tappable artist and album names. */
+val LocalNav = compositionLocalOf<(Dest) -> Unit> { {} }
+
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.tapOrHold(onClick: () -> Unit, onHold: () -> Unit): Modifier =
     this.combinedClickable(onClick = onClick, onLongClick = onHold)

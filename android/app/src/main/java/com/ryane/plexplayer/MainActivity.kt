@@ -102,6 +102,13 @@ fun Root(prefs: Prefs) {
 
     fun push(d: Dest) { stack = stack + d }
     fun top(d: Dest) { stack = listOf(d) }
+    // tapping the name of the page you are already on does nothing, instead of stacking a copy of it
+    fun open(d: Dest) {
+        val now = stack.last()
+        val same = (d is Dest.AlbumD && now is Dest.AlbumD && d.a.id == now.a.id) ||
+            (d is Dest.ArtistD && now is Dest.ArtistD && d.a.id == now.a.id)
+        if (!same) push(d)
+    }
     var menuTarget by remember { mutableStateOf<MenuTarget?>(null) }
     val dest = stack.last()
     BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
@@ -109,7 +116,7 @@ fun Root(prefs: Prefs) {
     val playFrom: (List<Track>, Int, String) -> Unit = { l, i, s -> player.playQueue(l, i, s) }
 
     AppTheme(light, AccentOptions[accent], BackgroundOptions[ground]) {
-        CompositionLocalProvider(LocalApi provides api, LocalLoader provides loader, LocalPlayer provides player, LocalMenu provides { menuTarget = it }) {
+        CompositionLocalProvider(LocalApi provides api, LocalLoader provides loader, LocalPlayer provides player, LocalMenu provides { menuTarget = it }, LocalNav provides { open(it) }) {
             androidx.compose.material3.Surface(
                 Modifier.fillMaxSize().background(if (light) SolidColor(MaterialTheme.colorScheme.background) else BackgroundOptions[ground].brush),
                 color = androidx.compose.ui.graphics.Color.Transparent,
@@ -190,7 +197,25 @@ private fun MiniPlayer(onOpen: () -> Unit) {
                 if (rank != null && (rank.plays > 0 || rank.manual != null)) RankIcon(rank, 18.dp, Modifier.padding(end = 5.dp))
                 Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(t.artist ?: "", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
+            // artist and album open their pages; the rest of the bar still opens Now Playing
+            val nav = LocalNav.current
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val artistId = t.artist_id
+                val albumId = t.album_id
+                if (!t.artist.isNullOrBlank()) {
+                    Text(t.artist, fontSize = 13.sp, color = LocalAccentText.current, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).clickable(enabled = artistId != null) {
+                            if (artistId != null) nav(Dest.ArtistD(Artist(artistId, t.artist, null)))
+                        }.padding(vertical = 5.dp))
+                }
+                if (!t.album.isNullOrBlank()) {
+                    Text("  ·  ", fontSize = 13.sp, color = cs.onSurfaceVariant)
+                    Text(t.album, fontSize = 13.sp, color = LocalAccentText.current, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).clickable(enabled = albumId != null) {
+                            if (albumId != null) nav(Dest.AlbumD(Album(albumId, t.album, t.artist, artistId, null, t.thumb)))
+                        }.padding(vertical = 5.dp))
+                }
+            }
         }
         Box(Modifier.width(44.dp).height(44.dp).clickable { player.toggle() }, contentAlignment = Alignment.Center) {
             PrexIcon(if (player.isPlaying) Ic.Pause else Ic.Play, 34.dp)

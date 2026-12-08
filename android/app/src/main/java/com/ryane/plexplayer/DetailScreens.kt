@@ -57,6 +57,7 @@ fun TrackListScreen(
     albumId: String? = null,
     radio: Pair<String, String>? = null,
     dlKey: String? = null,
+    artistLink: Artist? = null,
 ) {
     val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
@@ -71,7 +72,15 @@ fun TrackListScreen(
                         Column(Modifier.padding(start = 16.dp)) {
                             if (albumId != null) Row(Modifier.padding(bottom = 4.dp)) { GroupMarks("album", albumId, 24.dp) }
                             Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-                            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = cs.onSurfaceVariant)
+                            if (artistLink != null) {
+                                val nav = LocalNav.current
+                                Row(Modifier.height(40.dp).clickable { nav(Dest.ArtistD(artistLink)) }, verticalAlignment = Alignment.CenterVertically) {
+                                    PrexIcon(Ic.Artist, 28.dp)
+                                    Text(artistLink.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = LocalAccentText.current,
+                                        maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                                }
+                            }
+                            if (!subtitle.isNullOrBlank()) Text(subtitle, fontSize = 13.sp, color = cs.onSurfaceVariant)
                             Text("${tracks.size} songs", fontSize = 12.sp, color = cs.onSurfaceVariant)
                         }
                     }
@@ -109,7 +118,9 @@ fun AlbumScreen(album: Album, onBack: () -> Unit) {
     TrackListScreen(
         albumId = album.id,
         title = album.title,
-        subtitle = listOfNotNull(album.artist, album.year?.toString()).joinToString(" · "),
+        // the artist is its own tappable line; it is only plain text when there is no artist page to open
+        subtitle = listOfNotNull(album.artist.takeIf { album.artist_id == null }, album.year?.toString()).joinToString(" · "),
+        artistLink = album.artist_id?.let { id -> album.artist?.let { name -> Artist(id, name, null) } },
         thumb = album.thumb, from = album.title, showNumbers = true,
         load = { runCatching { api.albumTracks(album.id) }.getOrElse { Downloads.group("album:${album.id}")?.tracks ?: throw it } },
         onBack = onBack, radio = "album" to album.id, dlKey = "album:${album.id}",
