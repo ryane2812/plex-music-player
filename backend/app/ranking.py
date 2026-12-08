@@ -100,18 +100,51 @@ class TrackHistory:
     grades: list[Grade]
     really_like: bool = False
     never_play: bool = False
+    imported: int = 0        # play credits from the Plex import (see plexhistory.py)
+    starred: bool = False    # rated 4 stars or more in Plex
+
+    @classmethod
+    def from_stats(cls, s):
+        """Build from one entry of mix_job.load_stats() ({} for a song with no history)."""
+        return cls(s.get("grades", []), bool(s.get("like")), bool(s.get("never")),
+                   s.get("imported", 0), bool(s.get("starred")))
+
+    def credit(self) -> int:
+        """Imported plays still counted: each Prex play of the song replaces one."""
+        return max(0, self.imported - len(self.grades))
 
 
 def rank(history: TrackHistory) -> Tier:
-    """Rank a track using plays as well as skips."""
+    """Rank a track using plays as well as skips, with a head start from the Plex import.
+
+    Imported plays can never make a song Loved: that has to be earned in Prex.
+    A 4+ star song starts as Liked until Prex has logged enough plays of its own.
+    """
     if history.never_play:
         return Tier.AVOID
-    n = len(history.grades)
-    total = sum(GRADE_WEIGHT[g] for g in history.grades)
-    if history.really_like:
+    tier = _with_credit(history.grades, history.credit(), history.really_like)
+    if history.starred and len(history.grades) < MIN_PLAYS_FOR_TIER and tier not in (Tier.LIKED, Tier.LOVED):
+        return Tier.LIKED
+    return tier
+
+
+def _with_credit(grades, credit, really_like) -> Tier:
+    own = _score(grades, really_like)
+    if not credit:
+        return own
+    tier = _score(grades + [Grade.FINISHED] * credit, really_like)
+    if tier == Tier.LOVED and own != Tier.LOVED:
+        return Tier.LIKED
+    return tier
+
+
+def _score(grades, really_like) -> Tier:
+    n = len(grades)
+    total = sum(GRADE_WEIGHT[g] for g in grades)
+    if really_like:
         total += 2.0
         n += 2
-    if n < MIN_PLAYS_FOR_TIER and not history.really_like:
+    if n < MIN_PLAYS_FOR_TIER and not really_like:
         return Tier.NEUTRAL
     avg = total / (n + PRIOR_PLAYS)
     if avg >= 0.55 and n >= MIN_PLAYS_FOR_LOVED:
@@ -127,5 +160,5 @@ def rank(history: TrackHistory) -> Tier:
 
 def rank_group(histories: list[TrackHistory]) -> Tier:
     """Rank an album or artist from the combined history of its tracks."""
-    combined = TrackHistory(grades=[g for h in histories for g in h.grades])
-    return rank(combined)
+    grades = [g for h in histories for g in h.grades]
+    return _with_credit(grades, sum(h.credit() for h in histories), False)

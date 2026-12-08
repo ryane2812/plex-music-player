@@ -30,7 +30,7 @@ def split_candidates(tracks, stats):
         if s.get("never") or s.get("flag") in ("removal", "broken"):
             continue
         grades = s.get("grades", [])
-        tier = rank(TrackHistory(grades, bool(s.get("like")), False))
+        tier = rank(TrackHistory.from_stats(s))
         if tier == Tier.AVOID:
             continue
         item = dict(t, tier=tier.value)

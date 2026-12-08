@@ -109,6 +109,29 @@ def forgotten_favorites(body: ForgottenIn):
     return _plex(lambda: forgotten.build(min(max(body.months, 1), 60), min(max(body.length, 10), 150)))
 
 
+# ---------- Plex history import ----------
+@app.get("/plexhistory", dependencies=[Depends(auth)])
+def plex_history_status():
+    from . import plexhistory
+    return plexhistory.status(db.connect())
+
+
+@app.post("/plexhistory/import", dependencies=[Depends(auth)])
+def plex_history_import():
+    """Replace the imported Plex play counts and stars with what Plex has now."""
+    from . import plexhistory
+    try:
+        return _plex(plexhistory.run)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.delete("/plexhistory", dependencies=[Depends(auth)])
+def plex_history_clear():
+    from . import plexhistory
+    return plexhistory.clear(db.connect())
+
+
 # ---------- YouTube Music ----------
 
 def _library_keys():
@@ -561,11 +584,25 @@ def _emojis(conn) -> dict:
 @app.get("/rank/{track_id}", dependencies=[Depends(auth)])
 def track_rank(track_id: str):
     conn = db.connect()
+    history = _track_history(conn, track_id)
+    tier = rank(history)
+    return {"tier": tier.value, "emoji": _emojis(conn)[tier.value], "plays": _shown_plays(history.grades, tier)}
+
+
+def _track_history(conn, track_id) -> TrackHistory:
+    from . import plexhistory
     grades = [Grade(r["grade"]) for r in conn.execute(
         "SELECT grade FROM plays WHERE track_id=? AND grade IS NOT NULL", (track_id,))]
     fb = conn.execute("SELECT * FROM feedback WHERE track_id=?", (track_id,)).fetchone()
-    tier = rank(TrackHistory(grades, bool(fb and fb["really_like"]), bool(fb and fb["never_play"])))
-    return {"tier": tier.value, "emoji": _emojis(conn)[tier.value], "plays": len(grades)}
+    old = conn.execute("SELECT plays, rating FROM plex_history WHERE track_id=?", (track_id,)).fetchone()
+    return TrackHistory(grades, bool(fb and fb["really_like"]), bool(fb and fb["never_play"]),
+                        plexhistory.credit(old["plays"]) if old else 0,
+                        bool(old and (old["rating"] or 0) >= plexhistory.STAR_RATING))
+
+
+def _shown_plays(grades, tier) -> int:
+    """The apps only draw an emoji when plays > 0, so a rank that comes from the Plex import counts as 1."""
+    return len(grades) or int(tier != Tier.NEUTRAL)
 
 
 @app.get("/settings/emojis", dependencies=[Depends(auth)])
@@ -912,12 +949,11 @@ def rank_batch(b: RankBatch):
     emojis = _emojis(conn)
     out = {}
     for tid in b.ids[:500]:
-        grades = [Grade(r["grade"]) for r in conn.execute(
-            "SELECT grade FROM plays WHERE track_id=? AND grade IS NOT NULL", (tid,))]
-        fb = conn.execute("SELECT * FROM feedback WHERE track_id=?", (tid,)).fetchone()
-        tier = rank(TrackHistory(grades, bool(fb and fb["really_like"]), bool(fb and fb["never_play"])))
-        manual = "never" if (fb and fb["never_play"]) else ("like" if (fb and fb["really_like"]) else None)
-        out[tid] = {"tier": tier.value, "emoji": emojis[tier.value], "plays": len(grades), "manual": manual}
+        history = _track_history(conn, tid)
+        tier = rank(history)
+        manual = "never" if history.never_play else ("like" if history.really_like else None)
+        out[tid] = {"tier": tier.value, "emoji": emojis[tier.value],
+                    "plays": _shown_plays(history.grades, tier), "manual": manual}
     return out
 
 
@@ -936,11 +972,16 @@ def rank_groups(b: GroupRankBatch):
     emojis = _emojis(conn)
     out = {}
     explicit = _explicit_by_group(conn, col)
+    from . import plexhistory
     for gid in b.ids[:500]:
-        grades = [Grade(r["grade"]) for r in conn.execute(
-            f"SELECT grade FROM plays WHERE {col}=? AND grade IS NOT NULL", (gid,))]
-        tier = rank_group([TrackHistory(grades)])
-        out[gid] = {"tier": tier.value, "emoji": emojis[tier.value], "plays": len(grades), "manual": None,
+        songs = {}
+        for r in conn.execute(f"SELECT track_id, grade FROM plays WHERE {col}=? AND grade IS NOT NULL", (gid,)):
+            songs.setdefault(r["track_id"], TrackHistory([])).grades.append(Grade(r["grade"]))
+        for r in conn.execute(f"SELECT track_id, plays FROM plex_history WHERE {col}=?", (gid,)):
+            songs.setdefault(r["track_id"], TrackHistory([])).imported = plexhistory.credit(r["plays"])
+        grades = [g for h in songs.values() for g in h.grades]
+        tier = rank_group(list(songs.values()))
+        out[gid] = {"tier": tier.value, "emoji": emojis[tier.value], "plays": _shown_plays(grades, tier), "manual": None,
                     "explicit": explicit.get(gid, 0)}
     return out
 
@@ -2553,7 +2594,7 @@ def _remap_batch(batch: str, target: str):
         if found is None:
             continue
         if found != cur_id:
-            for tbl in ("plays", "feedback", "flags", "outro_points"):
+            for tbl in ("plays", "feedback", "flags", "outro_points", "plex_history"):
                 try:
                     conn.execute(f"UPDATE OR REPLACE {tbl} SET track_id=? WHERE track_id=?", (found, cur_id))
                 except Exception:

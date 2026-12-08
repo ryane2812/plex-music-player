@@ -192,6 +192,26 @@ export default async function () {
   } catch (e) { mixBox.append(h('p', { class: 'err' }, e.message)); }
   root.append(mixBox);
 
+  // Plex history: a one-off import of old play counts and stars
+  const phBox = h('div', { class: 'card stack' }, h('b', null, 'Plex history'),
+    h('p', { class: 'muted small' }, 'Gives Prex a head start from your old Plex listening. Every 20 Plex plays count as 1 play here, and songs rated 4 stars or more start as Liked. Your plays, likes and skips in Prex take over from there. Shuffle library is not affected.'));
+  const phMsg = h('p', { class: 'muted' }, 'Checking…');
+  const phRun = h('button', { class: 'btn primary' }, 'Import from Plex');
+  const phClear = h('button', { class: 'btn', style: { display: 'none' } }, 'Remove imported data');
+  const showPh = (s) => {
+    phMsg.textContent = s.imported_at ? `Imported ${new Date(s.imported_at).toLocaleString()}: ${s.songs} songs (${s.played} with plays, ${s.starred} rated 4 stars or more).` : 'Nothing imported yet.';
+    phRun.textContent = s.imported_at ? 'Import again' : 'Import from Plex';
+    phClear.style.display = s.imported_at ? '' : 'none';
+  };
+  phRun.onclick = guard(phRun, async () => {
+    phMsg.textContent = 'Reading your Plex library. This can take a minute…';
+    try { showPh(await api.importPlexHistory()); toast('Plex history imported'); } catch (e) { phMsg.textContent = `Import failed, nothing was changed: ${e.message}`; }
+  });
+  phClear.onclick = guard(phClear, async () => { showPh(await api.clearPlexHistory()); toast('Removed'); });
+  api.plexHistory().then(showPh).catch((e) => { phMsg.textContent = e.message; });
+  phBox.append(phMsg, h('div', { class: 'row' }, phRun, phClear));
+  root.append(phBox);
+
   // emojis
   const emBox = h('div', { class: 'card stack' }, h('b', null, 'Ranking emojis'), h('p', { class: 'muted small' }, 'Shown next to songs here and in the phone app (and in Android Auto).'));
   const em = await api.emojis();

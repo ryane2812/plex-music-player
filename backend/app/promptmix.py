@@ -189,7 +189,7 @@ def split_library(tracks, stats, prompt, rng=None, conn=None):
         s = stats.get(t["id"], {})
         if s.get("never") or s.get("flag") in ("removal", "broken"):
             continue
-        tier = rank(TrackHistory(s.get("grades", []), bool(s.get("like")), False))
+        tier = rank(TrackHistory.from_stats(s))
         if tier == Tier.AVOID:
             continue
         item = dict(t, tier=tier.value)

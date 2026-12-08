@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
-from . import activity, db, llmcfg, mix, plex, staged
+from . import activity, db, llmcfg, mix, plex, plexhistory, staged
 from .ranking import Grade
 
 TZ = ZoneInfo(os.environ.get("TZ", "America/Chicago"))
@@ -54,7 +54,7 @@ def load_stats(conn):
         s["like"], s["never"] = bool(r["really_like"]), bool(r["never_play"])
     for r in conn.execute("SELECT track_id, flag FROM flags"):
         stats.setdefault(r["track_id"], {"grades": []})["flag"] = r["flag"]
-    return stats
+    return plexhistory.add_to_stats(conn, stats)
 
 
 def save_mix(conn, day, cfg, source, model, note, tracks):

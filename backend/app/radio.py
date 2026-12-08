@@ -57,7 +57,7 @@ def pick(score, by_id, stats, length, exclude=(), seed_artist=None, seed_ids=(),
         st = stats.get(i, {})
         if st.get("never") or st.get("flag") in ("removal", "broken"):
             continue
-        tier = rank(TrackHistory(st.get("grades", []), bool(st.get("like")), False))
+        tier = rank(TrackHistory.from_stats(st))
         if tier == Tier.AVOID:
             continue
         adj.append((s + BOOST.get(tier.value, 0.0) + rng.random() * 0.25, t))
@@ -85,7 +85,7 @@ def seed_tracks(kind, seed_id, by_artist, by_album, stats, rng=None):
 
     def tier(t):
         st = stats.get(t["id"], {})
-        return order.get(rank(TrackHistory(st.get("grades", []), bool(st.get("like")), False)).value, 2)
+        return order.get(rank(TrackHistory.from_stats(st)).value, 2)
     pool.sort(key=tier)
     return [t["id"] for t in pool[: (4 if kind == "album" else 6)]]
 

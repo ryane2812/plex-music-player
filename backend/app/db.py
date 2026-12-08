@@ -165,6 +165,15 @@ CREATE TABLE IF NOT EXISTS audio_edits (
     created_at TEXT NOT NULL,
     undone_at TEXT
 );
+CREATE TABLE IF NOT EXISTS plex_history (
+    track_id TEXT PRIMARY KEY,        -- imported from Plex, kept apart from Prex's own plays
+    album_id TEXT,
+    artist_id TEXT,
+    plays INTEGER NOT NULL,
+    rating REAL,                      -- Plex stars on a 0-10 scale
+    last_viewed TEXT,
+    imported_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
