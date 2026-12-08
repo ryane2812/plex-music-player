@@ -150,7 +150,12 @@ fun AudioEditScreen(track: Track, onBack: () -> Unit) {
             scope.launch {
                 val c = cuts.getOrNull(i) ?: return@launch
                 val t = if (which == 0) c.s else c.e
-                val r = runCatching { api.audioSnap(track.id, t, snapWindow) }.getOrNull() ?: return@launch
+                // let go close to either end of the song: take the end itself, not a quiet spot short of it
+                val r = when {
+                    t <= snapWindow -> 0.0
+                    t >= dur - snapWindow -> dur
+                    else -> runCatching { api.audioSnap(track.id, t, snapWindow) }.getOrNull() ?: return@launch
+                }
                 val cur = cuts.getOrNull(i) ?: return@launch
                 cuts[i] = if (which == 0) cur.copy(s = minOf(r, cur.e - 0.05)) else cur.copy(e = maxOf(r, cur.s + 0.05))
             }

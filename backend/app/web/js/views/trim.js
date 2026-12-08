@@ -84,7 +84,11 @@ export default async function ({ params: [id] }) {
 
   async function snap(t, edge) { // snap to the quietest nearby spot, wider when zoomed out
     if (!snapOn) return t;
-    try { return clampT(await api.audioSnap(id, t, Math.min(1.5, Math.max(0.15, (ve - vs) / 40)))); } catch { return t; }
+    const win = Math.min(1.5, Math.max(0.15, (ve - vs) / 40));
+    const near = Math.max(win, 12 * (ve - vs) / canvas.clientWidth); // let go this close to either end of the song: take the end itself
+    if (t <= near) return 0;
+    if (t >= dur - near) return dur;
+    try { return clampT(await api.audioSnap(id, t, win)); } catch { return t; }
   }
 
   // mouse
