@@ -55,6 +55,13 @@ fun HomeScreen(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var mixResp by remember { mutableStateOf<MixResp?>(null) }
     var reloadTick by remember { mutableStateOf(0) }
+    var days by remember { mutableStateOf<List<DayList>>(emptyList()) }
+    LaunchedEffect(api) {   // checked again now and then, so one saved on the computer appears without reopening Home
+        while (true) {
+            runCatching { days = api.dayPlaylists() }
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
     LaunchedEffect(api) {
         runCatching { playlists = api.playlists() }
         runCatching { albums = api.recentAlbums() }
@@ -134,6 +141,17 @@ fun HomeScreen(
                     ) { Text(if (playable) "Shuffle" else "Generate now", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
+            }
+        }
+        if (days.isNotEmpty()) {
+            item { SectionTitle("Saved for today") }
+            item {
+                LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(days.size) { i ->
+                        val d = days[i]
+                        Tile(d.tracks.firstOrNull()?.thumb, d.title, "${d.tracks.size} songs") { player.playQueue(d.tracks, 0, d.title) }
+                    }
+                }
             }
         }
         item {

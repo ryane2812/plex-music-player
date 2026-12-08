@@ -44,6 +44,10 @@ data class Track(
     val thumb: String? = null,
 )
 
+/** A playlist "saved for the day" on the server; it is gone after midnight. */
+@Serializable
+data class DayList(val title: String, val tracks: List<Track> = emptyList())
+
 @Serializable
 data class Playlist(val id: String, val title: String, val count: Int = 0, val thumb: String? = null)
 
@@ -237,6 +241,7 @@ class Api(val base: String, val key: String) {
     suspend fun aiStatus(): AiStatus = json.decodeFromString(call("GET", "/playlists/ai/status"))
     suspend fun aiCancel() { call("POST", "/playlists/ai/cancel") }
     suspend fun aiSave() { call("POST", "/playlists/ai/save") }
+    suspend fun dayPlaylists(): List<DayList> = json.decodeFromString(call("GET", "/playlists/day"))
     suspend fun forgotten(months: Int = 6, length: Int = 50): RadioResp =
         json.decodeFromString(call("POST", "/forgotten", json.encodeToString(ForgottenBody.serializer(), ForgottenBody(months, length))))
     suspend fun radio(kind: String, id: String, length: Int = 60, exclude: List<String> = emptyList()): RadioResp =

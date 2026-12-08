@@ -95,6 +95,9 @@ CREATE TABLE IF NOT EXISTS mixes (
     note TEXT,
     tracks TEXT NOT NULL              -- JSON list of track dicts
 );
+CREATE TABLE IF NOT EXISTS day_playlists (
+    title TEXT PRIMARY KEY, day TEXT NOT NULL, tracks TEXT NOT NULL   -- "saved for the day"; tracks is JSON
+);
 CREATE TABLE IF NOT EXISTS rename_batches (
     id TEXT PRIMARY KEY, scope TEXT, name TEXT, created_at TEXT NOT NULL, undone_at TEXT
 );

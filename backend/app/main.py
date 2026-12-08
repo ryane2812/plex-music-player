@@ -1404,6 +1404,29 @@ def mix_generate():
     return {"started": mix_job.start_background()}
 
 
+# ---- playlists saved for the day ----
+
+class DayBody(BaseModel):
+    title: str
+    tracks: list[dict]
+
+
+@app.get("/playlists/day", dependencies=[Depends(auth)])
+def day_playlists():
+    """Today's "saved for the day" playlists. The day ends at midnight, server time."""
+    from . import daylist
+    return daylist.today(db.connect(), mix_job.now_local().date().isoformat())
+
+
+@app.post("/playlists/day", dependencies=[Depends(auth)])
+def day_playlist_save(b: DayBody):
+    from . import daylist
+    if not b.title.strip() or not b.tracks or any(not t.get("id") or not t.get("title") for t in b.tracks):
+        raise HTTPException(400, "a playlist needs a title and songs")
+    daylist.add(db.connect(), mix_job.now_local().date().isoformat(), b.title.strip(), b.tracks)
+    return {"ok": True}
+
+
 # ---- AI playlist from a typed request ----
 
 class PromptBody(BaseModel):

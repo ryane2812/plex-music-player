@@ -5,18 +5,20 @@ import { trackTable, collage, shuffle } from '../components.js';
 import * as P from '../player.js';
 import { activityPanel } from '../activity.js';
 
-// "Save for the day": the playlist stays on Home as a tile until midnight (kept in this browser)
-const dayStamp = () => new Date().toLocaleDateString('en-CA');
-export function getDay() {
-  try { const d = JSON.parse(localStorage.getItem('pmp_ai_day') || 'null'); return d && d.date === dayStamp() && d.tracks?.length ? d : null; } catch (e) { return null; }
-}
-function saveDay(r) {
-  try {
-    const slim = r.tracks.map((t) => ({ id: t.id, title: t.title, artist: t.artist, artist_id: t.artist_id, album: t.album, album_id: t.album_id, number: t.number, duration_s: t.duration_s, thumb: t.thumb }));
-    localStorage.setItem('pmp_ai_day', JSON.stringify({ date: dayStamp(), title: r.title, tracks: slim }));
-  } catch (e) { return false; }
+// "Save for the day": kept on the server, so it is on Home here, on the phone and on the TV until midnight
+async function saveDay(r) {
+  try { await api.saveDayPlaylist(r.title, r.tracks); } catch (e) { toast(`Could not save it for today: ${e.message}`, 'error'); return false; }
   window.dispatchEvent(new Event('aidaychange'));
   return true;
+}
+
+export async function getDays() {
+  try {   // one saved in this browser by an older version moves to the server
+    const old = JSON.parse(localStorage.getItem('pmp_ai_day') || 'null');
+    if (old?.tracks?.length && old.date === new Date().toLocaleDateString('en-CA')) await api.saveDayPlaylist(old.title, old.tracks);
+    localStorage.removeItem('pmp_ai_day');
+  } catch (e) {}
+  return api.dayPlaylists().catch(() => []);
 }
 
 /** The AI playlist maker. `compact` is the version that sits on the Home screen. */
@@ -43,22 +45,23 @@ export async function aiPanel(compact = false) {
     try { localStorage.setItem('pmp_ai_closed', keyOf(r)); } catch (e) {}
     body.replaceChildren(); doneBox.style.display = 'none';
   };
-  const show = (r) => {
+  const show = async (r) => {
     const tracks = r.tracks;
     let wantDay = false;
     try { wantDay = localStorage.getItem('pmp_ai_day_want') === '1'; localStorage.removeItem('pmp_ai_day_want'); } catch (e) {}
-    if (wantDay) saveDay(r);
-    const dayNow = () => { const d = getDay(); return !!d && d.title === r.title && d.tracks.length === tracks.length && d.tracks[0]?.id === tracks[0]?.id; };
+    if (wantDay) await saveDay(r);
+    const days = await api.dayPlaylists().catch(() => []);
+    const dayNow = days.some((d) => d.title === r.title && d.tracks.length === tracks.length && d.tracks[0]?.id === tracks[0]?.id);
     const x = h('button', { class: 'icon ic', title: 'Close this playlist', style: { marginLeft: 'auto', alignSelf: 'flex-start' }, onclick: () => close(r) }, icon('close', 30));
     body.replaceChildren(h('div', { class: 'hero' }, collage(tracks.map((t) => t.thumb)),
       h('div', null, h('div', { style: { fontWeight: 600 } }, r.title),
-        h('div', { class: 'muted small' }, `${tracks.length} songs · ${r.saved ? 'saved to Plex' : 'not saved to Plex'}${dayNow() ? ' · saved for today' : ''} · ${r.only ? 'only songs by or featuring ' + r.matched.join(', ') : `looked at ${r.artists_considered} artists and ${r.albums_considered ?? '?'} albums, used ${r.artists_chosen} artists · ${r.matched.length ? 'focus: ' + r.matched.join(', ') : 'no artist in your request matched the library'}`}${r.excluded?.length ? ' · left out: ' + r.excluded.join(', ') : ''}`),
+        h('div', { class: 'muted small' }, `${tracks.length} songs · ${r.saved ? 'saved to Plex' : 'not saved to Plex'}${dayNow ? ' · saved for today' : ''} · ${r.only ? 'only songs by or featuring ' + r.matched.join(', ') : `looked at ${r.artists_considered} artists and ${r.albums_considered ?? '?'} albums, used ${r.artists_chosen} artists · ${r.matched.length ? 'focus: ' + r.matched.join(', ') : 'no artist in your request matched the library'}`}${r.excluded?.length ? ' · left out: ' + r.excluded.join(', ') : ''}`),
         r.note ? h('div', { class: 'muted small', style: { marginTop: '4px' } }, r.note) : null,
         h('div', { class: 'row', style: { marginTop: '14px' } },
           h('button', { class: 'btn primary', onclick: () => P.playQueue(tracks, 0, r.title) }, iconLabel('play', 'Play')),
           h('button', { class: 'btn', onclick: () => P.playQueue(shuffle(tracks), 0, r.title) }, 'Shuffle'),
           r.saved ? null : h('button', { class: 'btn', onclick: async (e) => { try { await api.aiPlaylistSave(); e.target.replaceWith('Saved to Plex'); } catch (x) { toast(x.message, 'error'); } } }, 'Save to Plex'),
-          dayNow() ? null : h('button', { class: 'btn', onclick: (e) => { if (saveDay(r)) e.target.replaceWith('Saved for today'); else toast('Could not save it in this browser.', 'error'); } }, 'Save for the day'))), x),
+          dayNow ? null : h('button', { class: 'btn', onclick: async (e) => { const b = e.currentTarget; if (await saveDay(r)) b.replaceWith('Saved for today'); } }, 'Save for the day'))), x),
       trackTable(tracks.map((t) => (t.track_artist ? { ...t, artist: t.track_artist } : t)), { source: r.title, art: true }));
   };
 
@@ -97,10 +100,10 @@ export async function aiPanel(compact = false) {
   };
 
   root.append(compact ? h('h3', null, 'AI playlist') : h('h2', null, 'AI playlist'),
-    h('p', { class: 'muted small' }, compact ? 'Say what you want to hear, e.g. mostly Logic and Eminem plus songs like those. Tick Save to Plex to keep it as a playlist, or Save for the day to keep it on Home until midnight.' : 'Name an artist ("my favorite Logic songs") to get only songs they made or feature on. Add "and similar", "mostly" or "plus some" to bring in other artists; say "no Nas" to leave an artist out completely. The AI picks in small steps (artists, then albums, then songs), so it can take a few minutes. It is saved as a Plex playlist, so it also shows on your phone and in the car.'),
+    h('p', { class: 'muted small' }, compact ? 'Say what you want to hear, e.g. mostly Logic and Eminem plus songs like those. Tick Save to Plex to keep it as a playlist, or Save for the day to keep it on Home (here, on your phone and on the TV) until midnight.' : 'Name an artist ("my favorite Logic songs") to get only songs they made or feature on. Add "and similar", "mostly" or "plus some" to bring in other artists; say "no Nas" to leave an artist out completely. The AI picks in small steps (artists, then albums, then songs), so it can take a few minutes. Tick Save to Plex to keep it for good, or Save for the day to keep it on Home on every device until midnight.'),
     prompt, h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('span', { class: 'muted small' }, 'Songs:'), len,
       h('span', { class: 'muted small', style: { marginLeft: '12px' } }, 'Closer to what I like'), variety, h('span', { class: 'muted small' }, 'More variety'),
-      h('label', { class: 'row small' }, saveBox, 'Save to Plex'), h('label', { class: 'row small', title: 'Keeps it as a tile on Home until midnight' }, dayBox, 'Save for the day'), go, stop), barBox, status, doneBox, body, compact ? null : activityPanel());
+      h('label', { class: 'row small' }, saveBox, 'Save to Plex'), h('label', { class: 'row small', title: 'Keeps it on Home in the web, phone and TV apps until midnight' }, dayBox, 'Save for the day'), go, stop), barBox, status, doneBox, body, compact ? null : activityPanel());
   const cur = await api.aiPlaylistStatus().catch(() => null);
   if (cur?.running) { go.disabled = true; root.dataset.open = '1'; poll(); } else if (cur?.result && keyOf(cur.result) !== dismissedKey()) { root.dataset.open = '1'; show(cur.result); }
   return root;

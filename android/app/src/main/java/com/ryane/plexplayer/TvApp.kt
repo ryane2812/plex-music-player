@@ -279,6 +279,13 @@ fun TvHome(play: (List<Track>, Int, String) -> Unit, onAlbum: (Album) -> Unit, o
     var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
     var msg by remember { mutableStateOf("") }
+    var days by remember { mutableStateOf<List<DayList>>(emptyList()) }
+    LaunchedEffect(api) {   // checked again now and then, so one saved on the computer appears without reopening Home
+        while (true) {
+            runCatching { days = api.dayPlaylists() }
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
     LaunchedEffect(Unit) {
         playlists = runCatching { api.playlists() }.getOrDefault(emptyList())
         albums = runCatching { api.recentAlbums() }.getOrDefault(emptyList())
@@ -306,6 +313,10 @@ fun TvHome(play: (List<Track>, Int, String) -> Unit, onAlbum: (Album) -> Unit, o
                 if (player.current != null) TvButton("Now playing", big = true) { onNowPlaying() }
             }
             if (msg.isNotEmpty()) Text(msg, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp))
+        }
+        if (days.isNotEmpty()) {
+            item { Text("Saved for today", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 10.dp)) }
+            item { LazyRow { items(days.size) { i -> val d = days[i]; TvTile(d.tracks.firstOrNull()?.thumb, d.title, "${d.tracks.size} songs") { play(d.tracks, 0, d.title) } } } }
         }
         item { AskAiCard(onReady = onNowPlaying) { tracks, title -> if (tracks.isNotEmpty()) play(tracks, 0, title) } }
         if (player.recent.isNotEmpty()) {

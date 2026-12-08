@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { h, toast } from '../ui.js';
 import { tile, collage, albumMenu, artImg } from '../components.js';
 import * as P from '../player.js';
-import { aiPanel, getDay } from './aiplaylist.js';
+import { aiPanel, getDays } from './aiplaylist.js';
 
 let forgotCache = null;   // { t, r } so coming back to Home does not ask the server again straight away
 
@@ -57,15 +57,15 @@ export default async function () {
     } catch (e) { /* the tile still works without covers */ }
   })();
 
-  // a playlist kept "for the day" sits in the top row until midnight
-  let dayEl = null;
-  const drawDay = () => {
-    if (!root.isConnected && dayEl) { window.removeEventListener('aidaychange', drawDay); return; }
-    dayEl?.remove(); dayEl = null;
-    const d = getDay();
-    if (!d) return;
-    dayEl = tile({ art: collage(d.tracks.map((t) => t.thumb)), title: d.title, sub: `${d.tracks.length} songs · saved for today`, onPlay: () => P.playQueue(d.tracks, 0, d.title) });
-    top.append(dayEl);
+  // playlists kept "for the day" sit in the top row until midnight
+  let dayEls = [], attached = false;
+  const drawDay = async () => {
+    if (root.isConnected) attached = true;
+    else if (attached) { window.removeEventListener('aidaychange', drawDay); return; }
+    const list = await getDays();
+    dayEls.forEach((el) => el.remove());
+    dayEls = list.map((d) => tile({ art: collage(d.tracks.map((t) => t.thumb)), title: d.title, sub: `${d.tracks.length} songs · saved for today`, onPlay: () => P.playQueue(d.tracks, 0, d.title) }));
+    top.append(...dayEls);
   };
   window.addEventListener('aidaychange', drawDay);
   drawDay();
