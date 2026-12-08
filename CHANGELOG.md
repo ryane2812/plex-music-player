@@ -20,3 +20,4 @@ One line per version. Versions are MAJOR.MINOR.patch; the patch number is added 
 - 1.5.39: Offline downloads on the phone: download songs, albums, playlists, artists or the Daily Mix, and play them with no connection, including in Android Auto (new Downloads tab; Recently added moves inside Playlists while you have downloads). Downloads screen with storage used, Wi-Fi only (on by default) and Keep the Daily Mix downloaded (off by default). Plays, likes and flags made offline are now saved on the phone and sent later.
 - 1.6.0: Offline downloads gets its own version line. Same features as 1.5.39.
 - 1.6.1: Phone: tap the artist name on an album page to open the artist, and tap the artist or album in the mini player from any screen.
+- 1.6.2: Phone artist page is split into Albums, EPs (4 to 6 songs, or "EP" in the title) and Singles (3 songs or fewer), each with a count.

@@ -29,6 +29,8 @@ data class Album(
     val artist_id: String? = null,
     val year: Int? = null,
     val thumb: String? = null,
+    /** How many songs of it are in the library. */
+    val tracks: Int? = null,
 )
 
 @Serializable

@@ -137,6 +137,17 @@ fun PlaylistScreen(p: Playlist, onBack: () -> Unit) {
     )
 }
 
+/** Albums, EPs or singles, judged by how many songs are in the library (or "EP" in the title). */
+private fun releaseKind(a: Album): String {
+    val n = a.tracks
+    return when {
+        Regex("\\bEP\\b").containsMatchIn(a.title) -> "EPs"
+        n == null || n > 6 -> "Albums"
+        n > 3 -> "EPs"
+        else -> "Singles"
+    }
+}
+
 @Composable
 fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
     val api = LocalApi.current
@@ -155,7 +166,13 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
                 item(key = "artist-radio") {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { RadioPill("artist", artist.id, Modifier.fillMaxWidth()) }
                 }
-                items(albums, key = { "a" + it.id }) { a ->
+                listOf("Albums", "EPs", "Singles").forEach { kind ->
+                val group = albums.filter { releaseKind(it) == kind }
+                if (group.isNotEmpty()) item(key = "head-$kind") {
+                    Text("$kind (${group.size})", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
+                }
+                items(group, key = { "a" + it.id }) { a ->
                     Row(
                         Modifier.fillMaxWidth().height(72.dp).tapOrHold({ onAlbum(a) }) { menu(MenuTarget.AlbumT(a)) }.padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -167,6 +184,7 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
                             Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                     }
+                }
                 }
                 if (features.isNotEmpty()) {
                     item(key = "features-head") {
