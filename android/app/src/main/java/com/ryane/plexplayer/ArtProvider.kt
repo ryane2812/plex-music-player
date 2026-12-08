@@ -2,6 +2,7 @@ package com.ryane.plexplayer
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -29,6 +30,53 @@ class ArtProvider : ContentProvider() {
                 .appendQueryParameter("t", thumb).appendQueryParameter("s", size.toString()).build()
         }
 
+        /** The cover if it is already on the phone (saved with a download, or seen before). Never uses the network. */
+        fun local(ctx: Context, thumb: String, size: Int): File? =
+            Downloads.artFile(thumb)
+                ?: File(File(ctx.cacheDir, "art"), sha1("$thumb|$size") + ".img").takeIf { it.isFile && it.length() > 0L }
+
+        /** The cover as a file, downloading it first if needed. Not for the main thread. */
+        fun file(ctx: Context, thumb: String, size: Int): File? {
+            local(ctx, thumb, size)?.let { return it }
+            val dir = File(ctx.cacheDir, "art").apply { mkdirs() }
+            val f = File(dir, sha1("$thumb|$size") + ".img")
+            if (!download(ctx, thumb, size, f)) return null
+            prune(dir)
+            return f
+        }
+
+        private fun download(ctx: Context, thumb: String, size: Int, target: File): Boolean {
+            val api = ApiProvider.get(ctx)
+            val url = PlayerHub.artUrlWithKey(api, thumb, size)?.toString() ?: return false
+            repeat(2) {
+                // its own temp file: the widget and Android Auto can ask for the same cover at once
+                val tmp = File.createTempFile("cover", ".tmp", target.parentFile)
+                val ok = runCatching {
+                    api.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                        val body = r.body
+                        if (!r.isSuccessful || body == null) return@use false
+                        tmp.outputStream().use { out -> body.byteStream().copyTo(out) }
+                        tmp.length() > 0L && tmp.renameTo(target)
+                    }
+                }.getOrDefault(false)
+                if (ok) return true
+                tmp.delete()
+            }
+            return false
+        }
+
+        /** Keeps the cover cache under about 150 MB by deleting the oldest files first. */
+        private fun prune(dir: File) {
+            val files = dir.listFiles()?.filter { it.isFile } ?: return
+            var total = files.sumOf { it.length() }
+            if (total <= MAX_CACHE_BYTES) return
+            for (f in files.sortedBy { it.lastModified() }) {
+                total -= f.length()
+                f.delete()
+                if (total <= MAX_CACHE_BYTES * 3 / 4) break
+            }
+        }
+
         private fun sha1(s: String): String =
             MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
     }
@@ -39,45 +87,8 @@ class ArtProvider : ContentProvider() {
         val ctx = context ?: throw FileNotFoundException()
         val thumb = uri.getQueryParameter("t") ?: throw FileNotFoundException()
         val size = uri.getQueryParameter("s")?.toIntOrNull() ?: 500
-        Downloads.artFile(thumb)?.let { return ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
-        val dir = File(ctx.cacheDir, "art").apply { mkdirs() }
-        val f = File(dir, sha1("$thumb|$size") + ".img")
-        if (!f.exists() || f.length() == 0L) {
-            if (!download(ctx, thumb, size, f)) throw FileNotFoundException("cover not available")
-            prune(dir)
-        }
+        val f = file(ctx, thumb, size) ?: throw FileNotFoundException("cover not available")
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
-    }
-
-    private fun download(ctx: android.content.Context, thumb: String, size: Int, target: File): Boolean {
-        val api = ApiProvider.get(ctx)
-        val url = PlayerHub.artUrlWithKey(api, thumb, size)?.toString() ?: return false
-        repeat(2) {
-            val tmp = File(target.parentFile, target.name + ".tmp")
-            val ok = runCatching {
-                api.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
-                    val body = r.body
-                    if (!r.isSuccessful || body == null) return@use false
-                    tmp.outputStream().use { out -> body.byteStream().copyTo(out) }
-                    tmp.length() > 0L && tmp.renameTo(target)
-                }
-            }.getOrDefault(false)
-            if (ok) return true
-            tmp.delete()
-        }
-        return false
-    }
-
-    /** Keeps the cover cache under about 150 MB by deleting the oldest files first. */
-    private fun prune(dir: File) {
-        val files = dir.listFiles()?.filter { it.isFile } ?: return
-        var total = files.sumOf { it.length() }
-        if (total <= MAX_CACHE_BYTES) return
-        for (f in files.sortedBy { it.lastModified() }) {
-            total -= f.length()
-            f.delete()
-            if (total <= MAX_CACHE_BYTES * 3 / 4) break
-        }
     }
 
     override fun getType(uri: Uri): String = "image/jpeg"
