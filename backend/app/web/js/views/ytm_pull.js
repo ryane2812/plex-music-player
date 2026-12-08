@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { api } from '../api.js';
 import { h, toast, guard } from '../ui.js';
 
@@ -23,7 +24,7 @@ export default async function ({ params: [name, id] }) {
       if (!picked.has(a.album)) picked.set(a.album, true);
       const cb = h('input', { type: 'checkbox', checked: picked.get(a.album), onchange: (e) => { picked.set(a.album, e.target.checked); count(); } });
       return h('div', { class: 'card stack' }, h('label', { class: 'row' }, cb, h('b', { class: 'grow' }, a.album), h('span', { class: 'muted small' }, `${a.year || ''} · ${a.tracks.length} songs`)),
-        h('div', { class: 'muted small' }, a.tracks.map((t) => (t.explicit ? '🅴 ' : '') + t.title).join(' · ')));
+        h('div', { class: 'muted small' }, a.tracks.map((t, i) => [i ? ' · ' : '', t.explicit ? h('span', { class: 'flagmark', title: 'Explicit' }, icon('explicit', 16)) : null, t.title])));
     }));
     const count = () => {
       const n = s.albums.filter((a) => picked.get(a.album)).reduce((x, a) => x + a.tracks.length, 0);

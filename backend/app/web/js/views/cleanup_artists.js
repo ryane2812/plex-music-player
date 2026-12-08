@@ -1,3 +1,4 @@
+import { glyph } from '../icons.js';
 import { api } from '../api.js';
 import { h, toast, guard } from '../ui.js';
 import * as P from '../player.js';
@@ -23,7 +24,7 @@ export default async function () {
   if (keep.length) {
     root.append(h('h3', null, 'Kept artists'), h('div', { class: 'chips' }, keep.map((k) => {
       const name = k.name || k;
-      const b = h('button', { class: 'btn small' }, `${name} ✕`);
+      const b = h('button', { class: 'btn small', title: 'Stop keeping', style: { gap: '6px' } }, name, glyph('close', 14));
       b.onclick = guard(b, async () => { await api.unkeepArtist(name); b.remove(); });
       return b;
     })));

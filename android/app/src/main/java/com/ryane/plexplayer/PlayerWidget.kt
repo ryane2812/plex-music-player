@@ -56,7 +56,7 @@ class PlayerWidget : AppWidgetProvider() {
             val v = RemoteViews(ctx.packageName, R.layout.widget_player)
             v.setTextViewText(R.id.widget_title, cur?.title ?: "Nothing playing")
             v.setTextViewText(R.id.widget_artist, cur?.artist ?: "Tap to open")
-            v.setImageViewResource(R.id.widget_play, if (holder.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+            v.setImageViewResource(R.id.widget_play, if (holder.isPlaying) R.drawable.widget_pause else R.drawable.widget_play)
             v.setOnClickPendingIntent(R.id.widget_play, pi(ctx, ACT_TOGGLE))
             v.setOnClickPendingIntent(R.id.widget_next, pi(ctx, ACT_NEXT))
             v.setOnClickPendingIntent(R.id.widget_prev, pi(ctx, ACT_PREV))

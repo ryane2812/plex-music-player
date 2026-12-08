@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.TextUnit
 import coil.ImageLoader
 import coil.compose.AsyncImage
 
@@ -71,20 +73,33 @@ fun Art(thumb: String?, size: Dp, radius: Dp = 12.dp, modifier: Modifier = Modif
 }
 
 @Composable
-fun PillChip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, icon: Ic? = null, onClick: () -> Unit) {
+fun PillChip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, icon: Ic? = null, danger: Boolean = false, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val accent = LocalAccent.current
     val shape = RoundedCornerShape(22.dp)
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier.height(44.dp).alpha(if (enabled) 1f else 0.4f).clip(shape)
-            .background(if (selected) cs.primary else Color.Transparent)
-            .border(if (focused) 3.dp else 1.dp, if (focused) cs.tertiary else if (selected) cs.primary else cs.outline, shape)
+            .background(if (selected) accent.brush else SolidColor(Color.Transparent))
+            .border(
+                if (focused) 3.dp else 1.dp,
+                when {
+                    focused -> SolidColor(cs.tertiary)
+                    selected || (icon != null && !danger) -> accent.brush
+                    danger -> SolidColor(cs.error)
+                    else -> SolidColor(cs.outline)
+                },
+                shape,
+            )
             .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) { PrexIcon(icon, 24.dp, active = selected); androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp)) }
+            if (icon != null) {
+                if (selected) PrexGlyph(icon, 18.dp) else PrexIcon(icon, 24.dp, danger = danger)
+                androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+            }
             Text(
                 text, color = if (selected) DarkInk else cs.onSurface, fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
@@ -98,20 +113,36 @@ fun SectionTitle(text: String) {
     Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
 }
 
-/** "😍 " in front of an album or artist name when its songs have been played (faded: it is suggested, not set by you). */
+/** The ranking icon of a song. Full strength = you set it with the buttons; faded = the automatic suggestion. */
 @Composable
-fun groupEmoji(kind: String, id: String): String {
-    val r = LocalPlayer.current.groupRanks["$kind:$id"]
-    if (r == null) return ""
-    // 🔞 = some of its songs are flagged "needs explicit version"
-    return (if (r.explicit > 0) "🔞 " else "") + (if (r.plays > 0) r.emoji + " " else "")
+fun RankIcon(r: RankInfo, size: Dp = 22.dp, modifier: Modifier = Modifier) {
+    PrexIcon(tierIc(r.tier), size, modifier.alpha(if (r.manual != null) 1f else 0.55f))
+}
+
+/** Icons in front of an album or artist name: songs that need the explicit version, and the ranking once played. */
+@Composable
+fun GroupMarks(kind: String, id: String, size: Dp = 18.dp) {
+    val r = LocalPlayer.current.groupRanks["$kind:$id"] ?: return
+    if (r.explicit > 0) PrexIcon(Ic.NeedsExplicit, size, Modifier.padding(end = 4.dp))
+    if (r.plays > 0) PrexIcon(tierIc(r.tier), size, Modifier.padding(end = 4.dp).alpha(0.55f))
+}
+
+/** An album or artist name with its marks in front. */
+@Composable
+fun MarkedName(kind: String, id: String, name: String, modifier: Modifier = Modifier, fontSize: TextUnit = 15.sp,
+    fontWeight: FontWeight = FontWeight.SemiBold, maxLines: Int = 1) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        GroupMarks(kind, id)
+        Text(name, fontSize = fontSize, fontWeight = fontWeight, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
-fun Tile(thumb: String?, title: String, sub: String?, onHold: (() -> Unit)? = null, emoji: String = "", onClick: () -> Unit) {
+fun Tile(thumb: String?, title: String, sub: String?, onHold: (() -> Unit)? = null, albumId: String? = null, onClick: () -> Unit) {
     Column(Modifier.width(100.dp).tapOrHold(onClick) { onHold?.invoke() }) {
         Art(thumb, 100.dp, 12.dp)
-        Text(emoji + title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        if (albumId != null) MarkedName("album", albumId, title, Modifier.padding(top = 6.dp), fontSize = 13.sp)
+        else Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         if (sub != null) {
             Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -147,8 +178,7 @@ fun TrackRow(t: Track, showNumber: Boolean, showArt: Boolean, onClick: () -> Uni
             )
         }
         if (rank != null && (rank.plays > 0 || rank.tier == "avoid")) {
-            // Full strength = you set it with the buttons; faded = the automatic suggestion.
-            Text(rank.emoji, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 8.dp).alpha(if (rank.manual != null) 1f else 0.45f))
+            RankIcon(rank, 22.dp, Modifier.padding(horizontal = 8.dp))
         }
         Text(fmt(t.duration_s), color = cs.onSurfaceVariant, fontSize = 13.sp)
     }

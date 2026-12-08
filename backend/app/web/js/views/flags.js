@@ -28,6 +28,6 @@ export default async function () {
   };
   for (const [k, l] of [['all', 'All'], ['explicit', 'Explicit'], ['removal', 'Remove'], ['broken', 'Broken'], ['attention', 'Attention']])
     chips.append(h('button', { class: 'btn' + (k === 'all' ? ' sel' : ''), onclick: (e) => { filter = k; [...chips.children].forEach((c) => c.classList.remove('sel')); e.currentTarget.classList.add('sel'); draw(); } }, l));
-  root.append(h('button', { class: 'btn', title: 'Reads the explicit mark inside your music files so explicit songs show a 🅴', onclick: async () => { await api.explicitScan(true); toast('Reading your files for explicit marks. This takes a while; the 🅴 appears as it goes.'); } }, 'Re-read explicit marks'), h('a', { class: 'btn primary', href: '#/explicit', title: 'Trash the marked copy if you already have another, otherwise download the explicit version' }, 'Fix "needs explicit" songs…'), chips, list); draw();
+  root.append(h('button', { class: 'btn', title: 'Reads the explicit mark inside your music files so explicit songs show the explicit icon', onclick: async () => { await api.explicitScan(true); toast('Reading your files for explicit marks. This takes a while; the explicit icon appears as it goes.'); } }, 'Re-read explicit marks'), h('a', { class: 'btn primary', href: '#/explicit', title: 'Trash the marked copy if you already have another, otherwise download the explicit version' }, 'Fix "needs explicit" songs…'), chips, list); draw();
   return root;
 }

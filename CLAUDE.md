@@ -15,6 +15,19 @@ the model one big prompt over the whole library or a pool of a few hundred songs
 - Features that never call the model (Shuffle library, which must stay fully random) are not affected.
 - Add tests with a fake `staged._ask` (see tests/test_staged.py, tests/test_promptmix.py, tests/test_mix.py).
 
+## Design language (web and Android)
+
+Every icon and button, including in future features, uses the Prex set. Never use emoji or text symbols (▶ ✕ 🗑 ★ ⋮) as icons.
+
+- Icons come from `backend/app/web/js/icons.js` (web) and `Icons.kt` (Android). Add a new drawing to both, with the same
+  path: rounded lines in a 24x24 box, painted in the colour gradient on a dark tile with a gradient edge.
+- Switched on (liked, never again, current tab) fills the tile with the gradient. Delete is red.
+- Main buttons are a gradient pill with dark ink. Buttons with an icon have a gradient edge.
+- Never hardcode the accent or background: use `--accent`, `--accent2`, `--grad`, `--surface`, `--chrome` (web) and
+  `LocalGradient`, `LocalAccent`, `MaterialTheme.colorScheme` (Android). Colour and background are picked separately
+  in Settings > Appearance, so everything must work with any pair.
+- The one exception is Android Auto, which can only show text, so song titles there use the ranking emojis.
+
 ## Releases
 
 VERSION holds MAJOR.MINOR; the build adds the patch (commits since VERSION last changed). Add one line per version to

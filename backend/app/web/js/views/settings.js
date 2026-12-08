@@ -1,6 +1,6 @@
 import { api, clearKey } from '../api.js';
 import { h, toast, guard, when } from '../ui.js';
-import { SWATCHES, getAccent, setAccent, resetAccent } from '../theme.js';
+import { SWATCHES, BACKGROUNDS, getAccent, setAccent, getBackground, setBackground, resetLook } from '../theme.js';
 import { icon } from '../icons.js';
 import { updateNow } from '../updater.js';
 
@@ -9,22 +9,23 @@ const TIERS = [['loved', 'Loved (you pressed Really like)'], ['liked', 'Liked'],
 export default async function () {
   const root = h('div', { class: 'stack' }, h('h2', null, 'Settings'));
 
-  // Appearance: one accent colour drives every button, icon and highlight
-  const look = h('div', { class: 'card stack' }, h('b', null, 'Appearance'), h('p', { class: 'muted small' }, 'Pick the accent colour. Buttons, icons, the waveform and highlights all follow it. Saved in this browser.'));
-  const row = h('div', { class: 'row wrap' });
+  // Appearance: a colour and a background, picked separately
+  const look = h('div', { class: 'card stack' }, h('b', null, 'Appearance'), h('p', { class: 'muted small' }, 'Pick a colour and a background. Any two can be mixed. Saved in this browser.'));
+  const row = h('div', { class: 'row wrap' }), grounds = h('div', { class: 'row wrap' });
   const custom = h('input', { type: 'color', value: getAccent(), title: 'Any colour', style: { width: '44px', height: '34px', padding: '0', border: 'none', background: 'none' } });
+  const swatch = (name, from, to, on, pick) => h('button', {
+    class: 'swatch' + (on ? ' on' : ''), title: name, 'aria-label': name, 'aria-pressed': String(on),
+    style: { background: `linear-gradient(145deg, ${from}, ${to})` }, onclick: pick });
   const paint = () => {
-    const cur = getAccent().toLowerCase();
-    row.replaceChildren(...SWATCHES.map(([name, c]) => h('button', {
-      class: 'swatch' + (c === cur ? ' on' : ''), title: name, style: { background: c },
-      onclick: () => { setAccent(c); custom.value = c; paint(); },
-    })), custom, h('span', { class: 'row' }, icon('play', 34), icon('heart', 34), icon('shuffle', 34), icon('list', 34)));
+    const cur = getAccent().toLowerCase(), bg = getBackground()[0];
+    row.replaceChildren(h('span', { style: { width: '90px' } }, 'Colour'), ...SWATCHES.map(([name, a, b]) => swatch(name, a, b, a === cur, () => { setAccent(a); custom.value = a; paint(); })), custom);
+    grounds.replaceChildren(h('span', { style: { width: '90px' } }, 'Background'), ...BACKGROUNDS.map(([name, a, b]) => swatch(name, a, b, name === bg, () => { setBackground(name); paint(); })));
   };
   custom.addEventListener('input', () => { setAccent(custom.value); paint(); });
   const resetL = h('button', { class: 'btn small' }, 'Reset');
-  resetL.onclick = () => { resetAccent(); custom.value = getAccent(); paint(); };
+  resetL.onclick = () => { resetLook(); custom.value = getAccent(); paint(); };
   paint();
-  look.append(row, h('div', { class: 'row' }, resetL));
+  look.append(row, grounds, h('div', { class: 'row' }, icon('play', 34), icon('heart', 34, true), icon('shuffle', 34), icon('radio', 34), resetL));
   root.append(look);
 
   // Updates: always here, even when no bar is showing
@@ -213,7 +214,7 @@ export default async function () {
   root.append(phBox);
 
   // emojis
-  const emBox = h('div', { class: 'card stack' }, h('b', null, 'Ranking emojis'), h('p', { class: 'muted small' }, 'Shown next to songs here and in the phone app (and in Android Auto).'));
+  const emBox = h('div', { class: 'card stack' }, h('b', null, 'Ranking emojis for Android Auto'), h('p', { class: 'muted small' }, 'The car can only show text, so it uses these. The web and phone apps show the Prex icons.'));
   const em = await api.emojis();
   const inputs = {};
   for (const [k, label] of TIERS) { inputs[k] = h('input', { type: 'text', value: em[k], style: { width: '80px' } }); emBox.append(h('label', { class: 'row' }, h('span', { class: 'grow' }, label), inputs[k])); }

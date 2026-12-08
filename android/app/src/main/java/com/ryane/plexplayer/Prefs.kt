@@ -24,6 +24,10 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("accent", 0)
         set(v) = sp.edit().putInt("accent", v).apply()
 
+    var backgroundIndex: Int
+        get() = sp.getInt("background", 0)
+        set(v) = sp.edit().putInt("background", v).apply()
+
     /** familiar | balanced | exploratory. Applies to the next Daily Mix once that exists. */
     var mixStyle: String
         get() = sp.getString("mix", "balanced") ?: "balanced"

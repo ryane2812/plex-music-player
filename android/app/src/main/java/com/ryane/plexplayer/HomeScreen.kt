@@ -107,7 +107,7 @@ fun HomeScreen(
             }
             Box(
                 Modifier.weight(1.2f).height(184.dp)
-                    .clip(RoundedCornerShape(22.dp)).background(cs.primary).clickable(enabled = mix != null, onClick = onOpenMix).padding(16.dp),
+                    .clip(RoundedCornerShape(22.dp)).background(LocalAccent.current.brush).clickable(enabled = mix != null, onClick = onOpenMix).padding(16.dp),
             ) {
                 Column(Modifier.align(Alignment.TopStart).fillMaxWidth()) {
                     Text("MADE FOR YOU", color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -186,7 +186,7 @@ fun HomeScreen(
             item {
                 LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(albums, key = { it.id }) { a ->
-                        Tile(a.thumb, a.title, a.artist, { menu(MenuTarget.AlbumT(a)) }, groupEmoji("album", a.id)) { onAlbum(a) }
+                        Tile(a.thumb, a.title, a.artist, { menu(MenuTarget.AlbumT(a)) }, a.id) { onAlbum(a) }
                     }
                 }
             }

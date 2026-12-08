@@ -1,3 +1,4 @@
+import { icon, iconLabel } from '../icons.js';
 import { api } from '../api.js';
 import { h, toast } from '../ui.js';
 import { listen } from '../ytmplayer.js';
@@ -24,7 +25,7 @@ export default async function ({ params: [kind, id] }) {
       d.artist ? h('div', null, d.artist_id ? h('a', { href: `#/ytm/artist/${d.artist_id}` }, d.artist) : d.artist, d.year ? h('span', { class: 'muted' }, ` · ${d.year}`) : null) : null,
       h('div', { class: 'muted small' }, `${d.tracks.length} songs`),
       d.tracks.length ? h('div', { class: 'row', style: { marginTop: '14px' } },
-        h('button', { class: 'btn primary', onclick: () => listen(queue(d.tracks), 0) }, '▶ Play'),
+        h('button', { class: 'btn primary', onclick: () => listen(queue(d.tracks), 0) }, iconLabel('play', 'Play')),
         h('button', { class: 'btn', onclick: () => listen(queue([...d.tracks].sort(() => Math.random() - 0.5)), 0) }, 'Shuffle'),
         downloadAll,
         kind === 'artist' ? h('a', { class: 'btn', href: `#/pull/${encodeURIComponent(d.title)}/${id}` }, 'Get everything I do not have…') : null) : null)));
@@ -40,9 +41,9 @@ export default async function ({ params: [kind, id] }) {
         catch (e) { dl.disabled = false; dl.textContent = 'Download'; toast(e.message, 'error'); }
       };
       root.append(h('div', { class: 'row small ytrack' },
-        h('button', { class: 'btn small', title: 'Play from here', onclick: () => listen(queue(d.tracks), i) }, '▶'),
+        h('button', { class: 'btn small', title: 'Play from here', onclick: () => listen(queue(d.tracks), i) }, icon('play', 20)),
         h('span', { class: 'muted', style: { width: '2em', textAlign: 'right' } }, t.number || i + 1),
-        h('span', { class: 'grow ellipsis' }, t.explicit ? '🅴 ' : '', t.title, kind !== 'album' && t.artist ? h('span', { class: 'muted' }, ' · ', t.artist_id ? h('a', { href: `#/ytm/artist/${t.artist_id}` }, t.artist) : t.artist) : null),
+        h('span', { class: 'grow ellipsis' }, t.explicit ? h('span', { class: 'flagmark', title: 'Explicit' }, icon('explicit', 18)) : null, t.title, kind !== 'album' && t.artist ? h('span', { class: 'muted' }, ' · ', t.artist_id ? h('a', { href: `#/ytm/artist/${t.artist_id}` }, t.artist) : t.artist) : null),
         h('span', { class: 'muted' }, t.duration || ''), dl));
     });
   }

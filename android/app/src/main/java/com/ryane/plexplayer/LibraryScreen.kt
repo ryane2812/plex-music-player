@@ -85,8 +85,7 @@ fun LibraryScreen(
                                 Row(Modifier.fillMaxWidth().height(60.dp).tapOrHold({ onArtist(a) }) { menu(MenuTarget.ArtistT(a)) }.padding(horizontal = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Art(a.thumb, 44.dp, 22.dp)
-                                    Text(groupEmoji("artist", a.id) + a.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
+                                    MarkedName("artist", a.id, a.name, Modifier.padding(start = 12.dp))
                                 }
                             }
                         }
@@ -114,7 +113,7 @@ fun LibraryScreen(
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Art(a.thumb, 52.dp, 8.dp)
                                 Column(Modifier.padding(start = 12.dp)) {
-                                    Text(groupEmoji("album", a.id) + a.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    MarkedName("album", a.id, a.title)
                                     Text(a.artist ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
                             }

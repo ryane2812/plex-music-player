@@ -2,6 +2,7 @@ import { api, artUrl } from './api.js';
 import { h, fmtTime, openMenu, confirmDialog, inputDialog, toast } from './ui.js';
 import * as P from './player.js';
 import { sel, toggle, isPicked, onSelect } from './selection.js';
+import { icon, iconLabel } from './icons.js';
 
 export const go = (hash) => { location.hash = hash; };
 
@@ -20,7 +21,7 @@ export function collage(thumbs) {
 }
 
 export function tile({ thumb, title, sub, href, round, onMenu, onPlay, art }) {
-  const m = href && href.match(/^#\/(album|artist)\/(\d+)$/); // albums and artists get their ranking emoji
+  const m = href && href.match(/^#\/(album|artist)\/(\d+)$/); // albums and artists get their ranking icon
   const el = h('div', { class: 'tile' + (round ? ' round' : ''), onclick: () => {
     if (sel.active && m) { toggle(m[1], m[2], title); return; } // picking items to edit together
     return onPlay ? onPlay() : href && go(href);
@@ -35,7 +36,7 @@ export function tile({ thumb, title, sub, href, round, onMenu, onPlay, art }) {
   return el;
 }
 
-// ---- the emoji ranking next to a song ----
+// ---- the ranking icon next to a song ----
 const badges = new Map(); // track id -> Set of elements
 export function rankBadge(id) {
   const el = h('span', { class: 'rank' });
@@ -46,7 +47,7 @@ export function rankBadge(id) {
 }
 function paintBadge(id, el) {
   const r = P.state.ranks.get(id);
-  if (r && (r.plays > 0 || r.manual)) { el.textContent = r.emoji; el.className = 'rank' + (r.manual ? '' : ' faded'); el.title = r.manual ? 'Set by you' : 'Suggested from your plays'; }
+  if (r && (r.plays > 0 || r.manual)) { el.replaceChildren(icon(r.tier, 22)); el.className = 'rank' + (r.manual ? '' : ' faded'); el.title = r.manual ? 'Set by you' : 'Suggested from your plays'; }
   else el.textContent = '';
 }
 P.on('ranks', () => {
@@ -56,14 +57,14 @@ P.on('ranks', () => {
   }
 });
 
-// ---- the emoji ranking for an album or artist (from all its songs' plays) ----
+// ---- the ranking icon for an album or artist (from all its songs' plays) ----
 const gcache = new Map(); // "album:12" -> { r, at }
 const gqueue = { album: new Map(), artist: new Map() };
 let gtimer = null;
 function paintGroup(el, r) {
-  const ex = r && r.explicit > 0 ? '🔞 ' : '';
-  if (r && r.plays > 0) { el.textContent = ex + r.emoji + ' '; el.className = 'rank faded'; el.title = (ex ? `${r.explicit} song(s) need the explicit version. ` : '') + 'Ranking suggested from your plays'; }
-  else if (ex) { el.textContent = ex; el.className = 'rank'; el.title = `${r.explicit} song(s) here need the explicit version`; }
+  const ex = r && r.explicit > 0 ? icon('needsexplicit', 22) : null;
+  if (r && r.plays > 0) { el.replaceChildren(...[ex, icon(r.tier, 22)].filter(Boolean)); el.className = 'rank faded'; el.title = (ex ? `${r.explicit} song(s) need the explicit version. ` : '') + 'Ranking suggested from your plays'; }
+  else if (ex) { el.replaceChildren(ex); el.className = 'rank'; el.title = `${r.explicit} song(s) here need the explicit version`; }
   else el.textContent = '';
 }
 export function groupBadge(kind, id) {
@@ -117,28 +118,28 @@ function setPin(key, on) {
 function trackActions(t, afterChange, creditArtist) {
   const m = P.state.ranks.get(t.id)?.manual;
   const items = [
-    { key: 'play', short: '▶ Play', label: '▶  Play now', run: () => P.playQueue([t], 0, 'Song') },
-    { key: 'next', short: 'Play next', label: 'Play next', run: () => P.playNext([t]) },
-    { key: 'queue', short: 'Add to queue', label: 'Add to queue', run: () => P.addToQueue([t]) },
-    { key: 'radio', short: '📻 Radio', label: '📻  Start radio from this song', run: radio('track', t.id) },
+    { key: 'play', short: 'Play', ic: 'play', label: 'Play now', run: () => P.playQueue([t], 0, 'Song') },
+    { key: 'next', short: 'Play next', ic: 'playnext', label: 'Play next', run: () => P.playNext([t]) },
+    { key: 'queue', short: 'Add to queue', ic: 'queueadd', label: 'Add to queue', run: () => P.addToQueue([t]) },
+    { key: 'radio', short: 'Radio', ic: 'radio', label: 'Start radio from this song', run: radio('track', t.id) },
     '-',
-    { label: m === 'like' ? '♥  Remove "Really like"' : '♥  Really like', run: () => P.setLike(t.id, 'like') },
-    { label: m === 'never' ? '🚫  Remove "Never again"' : '🚫  Never again', run: () => P.setLike(t.id, 'never') },
-    { key: 'explicit', short: '🔞 Needs explicit', label: 'Needs explicit version', run: () => flag(t, 'explicit') },
-    { key: 'removal', short: 'Flag for removal', label: 'Flag for removal', run: () => flag(t, 'removal') },
-    { key: 'broken', short: 'Flag broken', label: 'Flag as broken file', run: () => flag(t, 'broken') },
+    { ic: 'heart', label: m === 'like' ? 'Remove "Really like"' : 'Really like', run: () => P.setLike(t.id, 'like') },
+    { ic: 'block', label: m === 'never' ? 'Remove "Never again"' : 'Never again', run: () => P.setLike(t.id, 'never') },
+    { key: 'explicit', short: 'Needs explicit', ic: 'needsexplicit', label: 'Needs explicit version', run: () => flag(t, 'explicit') },
+    { key: 'removal', short: 'Flag for removal', ic: 'flag', label: 'Flag for removal', run: () => flag(t, 'removal') },
+    { key: 'broken', short: 'Flag broken', ic: 'broken', label: 'Flag as broken file', run: () => flag(t, 'broken') },
     '-',
   ];
-  if (t.artist_id && t.artist) items.push({ key: 'artist', short: 'Go to artist', nav: true, label: `Go to artist  ·  ${t.artist}`, run: () => go(`#/artist/${t.artist_id}`) });
-  if (t.album_id && t.album) items.push({ key: 'album', short: 'Go to album', nav: true, label: `Go to album  ·  ${t.album}`, run: () => go(`#/album/${t.album_id}`) });
-  items.push('-', { key: 'credit', short: 'Also credit to…', label: 'Also credit to another artist…', run: () => creditTo('song', t.id, t.title) });
-  if (creditArtist) items.push({ label: 'Remove from this artist\'s features', run: async () => {
+  if (t.artist_id && t.artist) items.push({ key: 'artist', short: 'Go to artist', nav: true, ic: 'artist', label: `Go to artist  ·  ${t.artist}`, run: () => go(`#/artist/${t.artist_id}`) });
+  if (t.album_id && t.album) items.push({ key: 'album', short: 'Go to album', nav: true, ic: 'album', label: `Go to album  ·  ${t.album}`, run: () => go(`#/album/${t.album_id}`) });
+  items.push('-', { key: 'credit', short: 'Also credit to…', ic: 'addartist', label: 'Also credit to another artist…', run: () => creditTo('song', t.id, t.title) });
+  if (creditArtist) items.push({ ic: 'removeartist', label: 'Remove from this artist\'s features', run: async () => {
     try { await api.creditOverride('song', t.id, creditArtist, 'remove'); toast('Removed. It will not show under this artist.'); afterChange?.(); } catch (e) { toast(e.message, 'error'); }
   } });
   items.push('-',
-    { key: 'tags', short: 'Edit tags', nav: true, label: 'Edit tags and cover', run: () => go(`#/tags/${t.id}`) },
-    { key: 'trim', short: '✂ Trim', nav: true, label: '✂  Trim / cut skits', run: () => go(`#/trim/${t.id}`) },
-    { key: 'delete', short: '🗑 Delete file', danger: true, label: '🗑  Delete file', run: async () => {
+    { key: 'tags', short: 'Edit tags', nav: true, ic: 'edit', label: 'Edit tags and cover', run: () => go(`#/tags/${t.id}`) },
+    { key: 'trim', short: 'Trim', nav: true, ic: 'trim', label: 'Trim / cut skits', run: () => go(`#/trim/${t.id}`) },
+    { key: 'delete', short: 'Delete file', danger: true, ic: 'trash', label: 'Delete file', run: async () => {
       if (!(await confirmDialog('Move to trash', `Move "${t.title}" to the cleanup trash? You can restore it from the trash.`, 'Move to trash'))) return;
       try { const r = await api.deleteFiles([t.id]); toast(`Moved ${r.moved} file(s) to the trash. Plex is rescanning.`); afterChange?.(); } catch (e) { toast(e.message, 'error'); }
     } });
@@ -150,7 +151,7 @@ export function pinnedButtons(t, onNav = () => {}) {
   const pins = getPins();
   return trackActions(t, undefined, null).filter((it) => it !== '-' && it.key && pins.includes(it.key))
     .sort((x, y) => pins.indexOf(x.key) - pins.indexOf(y.key))
-    .map((it) => h('button', { class: 'btn' + (it.danger ? ' danger' : ''), title: it.label, onclick: () => { if (it.nav) onNav(); it.run(); } }, it.short));
+    .map((it) => h('button', { class: 'btn ' + (it.danger ? 'danger' : 'pin'), title: it.label, onclick: () => { if (it.nav) onNav(); it.run(); } }, iconLabel(it.ic, it.short, 24, it.danger)));
 }
 
 export function trackMenu(t, x, y, afterChange, above = false, creditArtist = null) {
@@ -175,17 +176,17 @@ export function albumMenu(a, x, y, creditArtist = null, afterChange) {
   const tracks = () => api.albumTracks(a.id);
   const run = (fn) => async () => { try { fn(await tracks()); } catch (e) { toast(e.message, 'error'); } };
   const items = [
-    { label: '▶  Play', run: run((t) => P.playQueue(t, 0, a.title)) },
-    { label: 'Shuffle', run: run((t) => P.playQueue(shuffle(t), 0, a.title)) },
-    { label: 'Play next', run: run((t) => P.playNext(t)) },
-    { label: 'Add to queue', run: run((t) => P.addToQueue(t)) },
-    { label: '📻  Start radio from this album', run: radio('album', a.id) },
+    { ic: 'play', label: 'Play', run: run((t) => P.playQueue(t, 0, a.title)) },
+    { ic: 'shuffle', label: 'Shuffle', run: run((t) => P.playQueue(shuffle(t), 0, a.title)) },
+    { ic: 'playnext', label: 'Play next', run: run((t) => P.playNext(t)) },
+    { ic: 'queueadd', label: 'Add to queue', run: run((t) => P.addToQueue(t)) },
+    { ic: 'radio', label: 'Start radio from this album', run: radio('album', a.id) },
     '-',
   ];
-  if (a.artist_id && a.artist) items.push({ label: `Go to artist  ·  ${a.artist}`, run: () => go(`#/artist/${a.artist_id}`) });
-  items.push({ label: 'Open album', run: () => go(`#/album/${a.id}`) }, { label: 'Rename files…', run: () => go(`#/rename/album/${a.id}`) },
-    { label: 'Also show under another artist…', run: () => creditTo('album', a.id, a.title) });
-  if (creditArtist) items.push({ label: 'Remove from this artist\'s page', run: async () => {
+  if (a.artist_id && a.artist) items.push({ ic: 'artist', label: `Go to artist  ·  ${a.artist}`, run: () => go(`#/artist/${a.artist_id}`) });
+  items.push({ ic: 'album', label: 'Open album', run: () => go(`#/album/${a.id}`) }, { ic: 'rename', label: 'Rename files…', run: () => go(`#/rename/album/${a.id}`) },
+    { ic: 'addartist', label: 'Also show under another artist…', run: () => creditTo('album', a.id, a.title) });
+  if (creditArtist) items.push({ ic: 'removeartist', label: 'Remove from this artist\'s page', run: async () => {
     try { await api.creditOverride('album', a.id, creditArtist, 'remove'); toast('Removed from this artist.'); afterChange?.(); } catch (e) { toast(e.message, 'error'); }
   } });
   openMenu(x, y, items);
@@ -194,12 +195,12 @@ export function albumMenu(a, x, y, creditArtist = null, afterChange) {
 export function artistMenu(a, x, y) {
   const run = (fn) => async () => { try { fn(await artistTracks(a.id)); } catch (e) { toast(e.message, 'error'); } };
   openMenu(x, y, [
-    { label: '▶  Play all', run: run((t) => P.playQueue(t, 0, a.name)) },
-    { label: 'Shuffle', run: run((t) => P.playQueue(shuffle(t), 0, a.name)) },
-    { label: '📻  Start radio from this artist', run: radio('artist', a.id) },
+    { ic: 'play', label: 'Play all', run: run((t) => P.playQueue(t, 0, a.name)) },
+    { ic: 'shuffle', label: 'Shuffle', run: run((t) => P.playQueue(shuffle(t), 0, a.name)) },
+    { ic: 'radio', label: 'Start radio from this artist', run: radio('artist', a.id) },
     '-',
-    { label: 'Open artist', run: () => go(`#/artist/${a.id}`) },
-    { label: 'Rename files…', run: () => go(`#/rename/artist/${a.id}`) },
+    { ic: 'artist', label: 'Open artist', run: () => go(`#/artist/${a.id}`) },
+    { ic: 'rename', label: 'Rename files…', run: () => go(`#/rename/artist/${a.id}`) },
   ]);
 }
 
@@ -209,7 +210,7 @@ export function shuffle(list) {
   return a;
 }
 
-// ---- 🔞 next to songs flagged "needs explicit version" ----
+// ---- the mark next to songs flagged "needs explicit version" ----
 const flagged = new Map();   // track id -> flag
 const knownExplicit = new Set();   // songs whose file says explicit
 const flagMarks = new Set(); // the little spans on screen
@@ -217,7 +218,7 @@ export const flagSpan = (id) => { const el = h('span', { class: 'flagmark' }); e
 function paintFlag(el) {
   const f = flagged.get(String(el.dataset.id));
   const e = knownExplicit.has(String(el.dataset.id));
-  el.textContent = f === 'explicit' ? '🔞 ' : (e ? '🅴 ' : '');
+  el.replaceChildren(...(f === 'explicit' ? [icon('needsexplicit', 18)] : e ? [icon('explicit', 18)] : []));
   el.title = f === 'explicit' ? 'Flagged: needs explicit version' : (e ? 'Explicit' : '');
 }
 function paintFlags() { for (const el of flagMarks) { if (!el.isConnected) flagMarks.delete(el); else paintFlag(el); } }
@@ -241,7 +242,7 @@ export function trackTable(tracks, { source = '', art = false, album = true, aft
         t.album_id ? h('a', { href: `#/album/${t.album_id}`, onclick: (e) => e.stopPropagation() }, t.album) : t.album) : null,
       h('td', null, rankBadge(t.id)),
       h('td', { class: 'time' }, fmtTime(t.duration_s)),
-      h('td', { class: 'act' }, h('button', { class: 'icon', title: 'More', onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 200, r.bottom, afterChange, false, creditArtist); } }, '⋮')));
+      h('td', { class: 'act' }, h('button', { class: 'icon ic', title: 'More', onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); trackMenu(t, r.left - 200, r.bottom, afterChange, false, creditArtist); } }, icon('more', 26))));
     tr.addEventListener('contextmenu', (e) => { e.preventDefault(); trackMenu(t, e.clientX, e.clientY, afterChange, false, creditArtist); });
     tr.dataset.id = t.id;
     const paintPick = () => tr.classList.toggle('picked', isPicked('track', t.id));

@@ -162,8 +162,8 @@ export default async function ({ params: [id] }) {
     clearInterval(previewTimer); previewTimer = setInterval(() => { playhead = Pv.previewTime(); draw(); }, 100);
   }
   const prevBtn = h('button', { class: 'btn primary', onclick: () => cuts.length ? previewAround(cuts) : toast('Mark a cut first.') }, iconLabel('play', 'Hear result around the cuts'));
-  const stopBtn = h('button', { class: 'btn', onclick: () => Pv.stopPreview() }, '■ Stop');
-  const playSong = h('button', { class: 'btn', onclick: () => { Pv.playRanges(id, [[vs, ve]], stopTimer); clearInterval(previewTimer); previewTimer = setInterval(() => { playhead = Pv.previewTime(); draw(); }, 100); } }, '▶ Play this view');
+  const stopBtn = h('button', { class: 'btn', onclick: () => Pv.stopPreview() }, iconLabel('stop', 'Stop'));
+  const playSong = h('button', { class: 'btn', onclick: () => { Pv.playRanges(id, [[vs, ve]], stopTimer); clearInterval(previewTimer); previewTimer = setInterval(() => { playhead = Pv.previewTime(); draw(); }, 100); } }, iconLabel('play', 'Play this view'));
   const snapBox = h('input', { type: 'checkbox', checked: true, onchange: (e) => { snapOn = e.target.checked; } });
 
   // suggestions

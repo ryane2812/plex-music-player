@@ -89,7 +89,7 @@ fun CleanupScreen(onBack: () -> Unit, onFix: (SuspArtist) -> Unit) {
                                     Text("Folder says: ${g.suggested_artist} / ${g.suggested_album ?: "?"}", fontSize = 12.sp, color = LocalAccentText.current)
                                 }
                                 Text("${a.tracks.size}${if (a.tracks.size >= 20) "+" else ""} tracks", fontSize = 12.sp, color = cs.onSurfaceVariant)
-                                PillChip("▶\uFE0E  Listen", false, Modifier.fillMaxWidth()) {
+                                PillChip("Listen", false, Modifier.fillMaxWidth(), icon = Ic.Play) {
                                     val q = a.tracks.map { Track(id = it.track_id, title = it.title, artist = a.name) }
                                     player.playQueue(q, 0, "Cleanup: ${a.name}")
                                 }
@@ -234,7 +234,7 @@ fun FixArtistScreen(artist: SuspArtist, onBack: () -> Unit) {
                     Text("Clean titles (remove track numbers from the name)", modifier = Modifier.weight(1f), fontSize = 14.sp)
                     Switch(clean, { clean = it })
                 }
-                Text("Tracks (tap ▶ to listen, 🗑 to delete the file)", fontWeight = FontWeight.SemiBold)
+                Text("Tracks (tap play to listen, the red bin to delete the file)", fontWeight = FontWeight.SemiBold)
                 live.forEachIndexed { i, r ->
                     val oldTitle = r.current.str("title") ?: r.plex_title
                     val newTitle = (if (clean) r.suggested.str("title") else null) ?: oldTitle
@@ -242,12 +242,12 @@ fun FixArtistScreen(artist: SuspArtist, onBack: () -> Unit) {
                         Box(Modifier.size(44.dp).clickable {
                             val q = live.map { Track(id = it.track_id, title = it.current.str("title") ?: it.plex_title, artist = artist.name) }
                             player.playQueue(q, i, "Cleanup: ${artist.name}")
-                        }, contentAlignment = Alignment.Center) { Text("▶\uFE0E", fontSize = 18.sp) }
+                        }, contentAlignment = Alignment.Center) { PrexIcon(Ic.Play, 30.dp) }
                         Column(Modifier.weight(1f)) {
                             Text(if (newTitle != oldTitle) "$oldTitle  →  $newTitle" else oldTitle, fontSize = 13.sp, maxLines = 1)
                             Text(r.path.substringAfterLast('/'), fontSize = 11.sp, color = cs.onSurfaceVariant, maxLines = 1)
                         }
-                        Box(Modifier.size(44.dp).clickable { confirmDelete = r }, contentAlignment = Alignment.Center) { Text("🗑", fontSize = 18.sp) }
+                        Box(Modifier.size(44.dp).clickable { confirmDelete = r }, contentAlignment = Alignment.Center) { PrexIcon(Ic.Trash, 30.dp, danger = true) }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -597,7 +597,10 @@ fun SuggestField(
             value, onValue, label = { Text(label) }, singleLine = true,
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         )
-        if (exact) Text("✓ already in your library", fontSize = 11.sp, color = LocalAccentText.current, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+        if (exact) androidx.compose.foundation.layout.Row(Modifier.padding(start = 4.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            PrexIcon(Ic.Done, 16.dp)
+            Text("already in your library", fontSize = 11.sp, color = LocalAccentText.current, modifier = Modifier.padding(start = 5.dp))
+        }
         else if (value.trim().length >= 2 && sugg.isEmpty() && picked != value.trim()) {
             Text("New ${if (kind == "artist") "artist" else "album"}: not in your library yet", fontSize = 11.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
         }

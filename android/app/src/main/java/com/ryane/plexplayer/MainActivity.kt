@@ -1,5 +1,6 @@
 package com.ryane.plexplayer
 
+import androidx.compose.ui.graphics.SolidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -78,6 +79,7 @@ fun Root(prefs: Prefs) {
     val scope = rememberCoroutineScope()
     var light by remember { mutableStateOf(prefs.light) }
     var accent by remember { mutableIntStateOf(prefs.accentIndex.coerceIn(0, AccentOptions.size - 1)) }
+    var ground by remember { mutableIntStateOf(prefs.backgroundIndex.coerceIn(0, BackgroundOptions.size - 1)) }
     var mix by remember { mutableStateOf(prefs.mixStyle) }
     var api by remember { mutableStateOf(Api(prefs.baseUrl, prefs.apiKey)) }
     var libTab by remember { mutableIntStateOf(0) }
@@ -105,14 +107,15 @@ fun Root(prefs: Prefs) {
 
     val playFrom: (List<Track>, Int, String) -> Unit = { l, i, s -> player.playQueue(l, i, s) }
 
-    AppTheme(light, AccentOptions[accent].second) {
+    AppTheme(light, AccentOptions[accent], BackgroundOptions[ground]) {
         CompositionLocalProvider(LocalApi provides api, LocalLoader provides loader, LocalPlayer provides player, LocalMenu provides { menuTarget = it }) {
             androidx.compose.material3.Surface(
-                Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
+                Modifier.fillMaxSize().background(if (light) SolidColor(MaterialTheme.colorScheme.background) else BackgroundOptions[ground].brush),
+                color = androidx.compose.ui.graphics.Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onBackground,
             ) {
             if (isTv) {
-                TvShell(prefs, light, accent, { light = it; prefs.light = it }, { accent = it; prefs.accentIndex = it }, { u, k -> api = Api(u, k) })
+                TvShell(prefs, light, accent, ground, { light = it; prefs.light = it }, { accent = it; prefs.accentIndex = it }, { ground = it; prefs.backgroundIndex = it }, { u, k -> api = Api(u, k) })
             } else
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 UpdateBanner()
@@ -127,9 +130,10 @@ fun Root(prefs: Prefs) {
                         Dest.Library -> LibraryScreen(libTab, { libTab = it }, { push(Dest.ArtistD(it)) },
                             { push(Dest.AlbumD(it)) }, { push(Dest.PlaylistD(it)) }, playFrom)
                         Dest.Settings -> SettingsScreen(
-                            prefs, light, accent,
+                            prefs, light, accent, ground,
                             { light = it; prefs.light = it },
                             { accent = it; prefs.accentIndex = it },
+                            { ground = it; prefs.backgroundIndex = it },
                             { u, k -> api = Api(u, k) },
                             if (stack.size > 1) ({ stack = stack.dropLast(1) }) else null,
                             { push(Dest.Cleanup) },
@@ -178,10 +182,10 @@ private fun MiniPlayer(onOpen: () -> Unit) {
     ) {
         Art(t.thumb ?: player.queue.firstOrNull()?.thumb, 44.dp, 8.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(
-                (if (rank != null && (rank.plays > 0 || rank.manual != null)) rank.emoji + " " else "") + t.title,
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (rank != null && (rank.plays > 0 || rank.manual != null)) RankIcon(rank, 18.dp, Modifier.padding(end = 5.dp))
+                Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(t.artist ?: "", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
         }
         Box(Modifier.width(44.dp).height(44.dp).clickable { player.toggle() }, contentAlignment = Alignment.Center) {
@@ -196,15 +200,15 @@ private fun MiniPlayer(onOpen: () -> Unit) {
 @Composable
 private fun BottomNav(current: Dest, onSelect: (Dest) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val items = listOf(Triple("Home", "⌂", Dest.Home), Triple("Search", "⌕", Dest.Search), Triple("Library", "♫", Dest.Library))
+    val items = listOf(Triple("Home", Ic.Home, Dest.Home), Triple("Search", Ic.Search, Dest.Search), Triple("Library", Ic.Music, Dest.Library))
     Row(Modifier.fillMaxWidth().background(cs.surface).navigationBarsPadding().height(60.dp)) {
-        items.forEach { (name, glyph, d) ->
+        items.forEach { (name, ic, d) ->
             val sel = current == d
             Column(
                 Modifier.weight(1f).fillMaxSize().clickable { onSelect(d) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
             ) {
-                Text(glyph, fontSize = 20.sp, color = if (sel) LocalAccentText.current else cs.onSurfaceVariant)
+                PrexIcon(ic, 28.dp, active = sel)
                 Text(name, fontSize = 11.sp, color = if (sel) LocalAccentText.current else cs.onSurfaceVariant,
                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
             }

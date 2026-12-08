@@ -42,7 +42,7 @@ fun RadioPill(kind: String, id: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Album or playlist page: header, Play / Shuffle, and the track list with ranking emoji. */
+/** Album or playlist page: header, Play / Shuffle, and the track list with ranking icons. */
 @Composable
 fun TrackListScreen(
     title: String,
@@ -54,7 +54,7 @@ fun TrackListScreen(
     onBack: () -> Unit,
     reloadKey: Any = Unit,
     extraHeader: (@Composable () -> Unit)? = null,
-    emoji: String = "",
+    albumId: String? = null,
     radio: Pair<String, String>? = null,
 ) {
     val player = LocalPlayer.current
@@ -68,7 +68,8 @@ fun TrackListScreen(
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (thumb == null) Collage(tracks.map { it.thumb }, 120.dp, 14.dp) else Art(thumb, 120.dp, 14.dp)
                         Column(Modifier.padding(start = 16.dp)) {
-                            Text(emoji + title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                            if (albumId != null) Row(Modifier.padding(bottom = 4.dp)) { GroupMarks("album", albumId, 24.dp) }
+                            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                             if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = cs.onSurfaceVariant)
                             Text("${tracks.size} songs", fontSize = 12.sp, color = cs.onSurfaceVariant)
                         }
@@ -77,7 +78,7 @@ fun TrackListScreen(
                 if (extraHeader != null) item { extraHeader() }
                 item {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PillChip("▶\uFE0E  Play", true, Modifier.weight(1f)) { player.playQueue(tracks, 0, from) }
+                        PillChip("Play", true, Modifier.weight(1f), icon = Ic.Play) { player.playQueue(tracks, 0, from) }
                         PillChip("Shuffle", false, Modifier.weight(1f)) { player.playQueue(tracks.shuffled(), 0, from) }
                         if (radio != null) RadioPill(radio.first, radio.second, Modifier.weight(1f))
                     }
@@ -96,7 +97,7 @@ fun AlbumScreen(album: Album, onBack: () -> Unit) {
     val player = LocalPlayer.current
     LaunchedEffect(album.id) { player.loadGroupRanks("album", listOf(album.id)) }
     TrackListScreen(
-        emoji = groupEmoji("album", album.id),
+        albumId = album.id,
         title = album.title,
         subtitle = listOfNotNull(album.artist, album.year?.toString()).joinToString(" · "),
         thumb = album.thumb, from = album.title, showNumbers = true,
@@ -120,7 +121,7 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
     val player = LocalPlayer.current
     Column(Modifier.fillMaxWidth()) {
         LaunchedEffect(artist.id) { player.loadGroupRanks("artist", listOf(artist.id)) }
-        TopBar(groupEmoji("artist", artist.id) + artist.name, onBack)
+        TopBar(artist.name, onBack) { GroupMarks("artist", artist.id, 26.dp) }
         Loaded({ listOf(api.artistAlbums(artist.id) to runCatching { api.credits(artist.id) }.getOrNull()) }, artist.id) { l ->
             val (own, cr) = l[0]
             // albums credited to several artists (e.g. by two of them) show under each of them
@@ -138,7 +139,7 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
                     ) {
                         Art(a.thumb, 56.dp, 8.dp)
                         Column(Modifier.padding(start = 12.dp)) {
-                            Text(groupEmoji("album", a.id) + a.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            MarkedName("album", a.id, a.title)
                             val sub = if (a.artist_id != artist.id && !a.artist.isNullOrBlank()) a.artist.orEmpty() else (a.year?.toString() ?: "")
                             Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }

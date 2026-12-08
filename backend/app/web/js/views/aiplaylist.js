@@ -71,8 +71,8 @@ export async function aiPanel(compact = false) {
         if (r.result) {
           bar.style.width = '100%'; barBox.style.display = 'none'; status.textContent = '';
           doneBox.style.display = 'block';
-          doneBox.replaceChildren(h('b', null, '✓ Done. '), `"${r.result.title}" is ready with ${r.result.tracks.length} songs${r.result.saved ? ' and saved to Plex' : ''}.`);
-          document.title = '✓ Playlist ready';
+          doneBox.replaceChildren(h('span', { class: 'flagmark' }, icon('done', 20)), h('b', null, 'Done. '), `"${r.result.title}" is ready with ${r.result.tracks.length} songs${r.result.saved ? ' and saved to Plex' : ''}.`);
+          document.title = 'Playlist ready';
           toast('Playlist ready');
           show(r.result);
         }

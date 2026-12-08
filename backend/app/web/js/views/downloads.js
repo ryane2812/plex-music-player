@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { api } from '../api.js';
 import { h } from '../ui.js';
 
@@ -18,7 +19,7 @@ export default async function () {
     list.replaceChildren(...(shown.length ? [...day].map(([k, rs]) => h('div', { class: 'stack' }, h('b', null, `${new Date(k + 'T00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })} (${rs.length})`),
       ...rs.map((r) => h('div', { class: 'row small' },
         h('span', { class: 'muted', style: { width: '5.5em' } }, new Date(r.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })),
-        h('span', { class: 'grow ellipsis' }, r.status === 'failed' ? '⚠ ' : '', h('b', null, r.title), ' ', h('span', { class: 'muted' }, [r.artist, r.album].filter(Boolean).join(' · '))),
+        h('span', { class: 'grow ellipsis' }, r.status === 'failed' ? h('span', { class: 'flagmark', title: 'Failed' }, icon('warning', 18, false, true)) : null, h('b', null, r.title), ' ', h('span', { class: 'muted' }, [r.artist, r.album].filter(Boolean).join(' · '))),
         h('span', { class: r.status === 'failed' ? 'err' : 'muted ellipsis', title: r.source || '' }, r.status === 'failed' ? r.note : [r.note, r.source].filter(Boolean).join(' · ')))))) : [h('p', { class: 'muted' }, rows.length ? 'Nothing matches.' : 'Nothing has been downloaded through Prex yet.')]));
   };
   for (const [k, l] of [['all', 'All'], ['downloaded', 'Downloaded'], ['failed', 'Failed']])

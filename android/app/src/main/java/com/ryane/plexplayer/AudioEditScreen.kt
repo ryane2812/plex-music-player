@@ -251,11 +251,11 @@ fun AudioEditScreen(track: Track, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth().background(cs.surface, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${fmtS(c.s)} – ${fmtS(c.e)}  (${"%.1f".format(c.e - c.s)}s)", modifier = Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Box(Modifier.size(40.dp).clickable { cuts.removeAt(i) }, contentAlignment = Alignment.Center) { Text("✕", fontSize = 16.sp) }
+                            Box(Modifier.size(40.dp).clickable { cuts.removeAt(i) }, contentAlignment = Alignment.Center) { PrexIcon(Ic.Close, 28.dp) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            PillChip("🔍 Start", false, Modifier.weight(1f)) { zoomAround(c.s, 3.0) }
-                            PillChip("🔍 End", false, Modifier.weight(1f)) { zoomAround(c.e, 3.0) }
+                            PillChip("Start", false, Modifier.weight(1f), icon = Ic.Search) { zoomAround(c.s, 3.0) }
+                            PillChip("End", false, Modifier.weight(1f), icon = Ic.Search) { zoomAround(c.e, 3.0) }
                             PillChip("Whole cut", false, Modifier.weight(1f)) { zoomAround((c.s + c.e) / 2, maxOf(2.0, (c.e - c.s) * 1.4)) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

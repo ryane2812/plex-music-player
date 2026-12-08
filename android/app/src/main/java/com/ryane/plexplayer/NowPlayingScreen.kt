@@ -55,7 +55,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
             androidx.compose.foundation.layout.Box(
                 Modifier.size(44.dp).clickable(enabled = t != null) { t?.let { openMenu(MenuTarget.TrackT(it)) } },
                 contentAlignment = Alignment.Center,
-            ) { Text("⋮", fontSize = 26.sp) }
+            ) { PrexIcon(Ic.More, 34.dp) }
         }
         if (t == null) {
             Text("Nothing playing", color = cs.onSurfaceVariant, modifier = Modifier.padding(32.dp))
@@ -68,7 +68,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
             if (rank != null && (rank.plays > 0 || rank.manual != null)) {
-                Text("  " + rank.emoji, fontSize = 22.sp, modifier = Modifier.alpha(if (rank.manual != null) 1f else 0.45f))
+                RankIcon(rank, 26.dp, Modifier.padding(start = 8.dp))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -111,9 +111,9 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillChip("✎ Edit tags", false) { onEditTags(t) }
-            PillChip("✂ Trim", false) { onTrim(t) }
-            PillChip("🗑 Delete", false) { confirmDelete = true }
+            PillChip("Edit tags", false, icon = Ic.Edit) { onEditTags(t) }
+            PillChip("Trim", false, icon = Ic.Trim) { onTrim(t) }
+            PillChip("Delete", false, icon = Ic.Trash, danger = true) { confirmDelete = true }
         }
         if (delMsg.isNotEmpty()) Text(delMsg, fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(20.dp))
@@ -148,7 +148,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
                         Text(q.artist ?: "", fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
                     }
                 }
-                player.ranks[q.id]?.let { r -> if (r.plays > 0 || r.manual != null) Text(r.emoji, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 6.dp).alpha(if (r.manual != null) 1f else 0.45f)) }
+                player.ranks[q.id]?.let { r -> if (r.plays > 0 || r.manual != null) RankIcon(r, 22.dp, Modifier.padding(horizontal = 6.dp)) }
                 Box(Modifier.size(width = 40.dp, height = 56.dp).pointerInput(i) {
                     detectDragGestures(
                         onDragStart = { dragFrom = i; dragY = 0f },

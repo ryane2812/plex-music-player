@@ -93,12 +93,15 @@ fun TvTile(thumb: String?, title: String, sub: String?, onClick: () -> Unit) {
 fun TvButton(text: String, big: Boolean = false, selected: Boolean = false, pad: Int = 0, w: Int = 0, icon: Ic? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.height(if (big) 72.dp else 56.dp).then(if (w > 0) Modifier.width(w.dp) else Modifier).background(if (selected) cs.primary else cs.surfaceVariant, RoundedCornerShape(36.dp))
+        Modifier.height(if (big) 72.dp else 56.dp).then(if (w > 0) Modifier.width(w.dp) else Modifier).background(if (selected) LocalAccent.current.brush else androidx.compose.ui.graphics.SolidColor(cs.surfaceVariant), RoundedCornerShape(36.dp))
             .tvFocus(onClick, RoundedCornerShape(36.dp)).padding(horizontal = if (w > 0) 0.dp else if (pad > 0) pad.dp else if (big) 36.dp else 26.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) { PrexIcon(icon, if (big) 40.dp else 32.dp, active = selected); Spacer(Modifier.width(10.dp)) }
+            if (icon != null) {
+                if (selected) PrexGlyph(icon, if (big) 30.dp else 24.dp) else PrexIcon(icon, if (big) 40.dp else 32.dp)
+                Spacer(Modifier.width(10.dp))
+            }
             Text(text, fontSize = if (big) 26.sp else 18.sp, fontWeight = FontWeight.SemiBold, color = if (selected) DarkInk else cs.onSurface)
         }
     }
@@ -126,8 +129,8 @@ fun TvTrackRow(t: Track, n: Int?, onClick: () -> Unit) {
 
 @Composable
 fun TvShell(
-    prefs: Prefs, light: Boolean, accent: Int,
-    onLight: (Boolean) -> Unit, onAccent: (Int) -> Unit, onApi: (String, String) -> Unit,
+    prefs: Prefs, light: Boolean, accent: Int, ground: Int,
+    onLight: (Boolean) -> Unit, onAccent: (Int) -> Unit, onBackground: (Int) -> Unit, onApi: (String, String) -> Unit,
 ) {
     val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
@@ -180,7 +183,7 @@ fun TvShell(
                     TvDest.Search -> SearchScreen({ go(TvDest.ArtistD(it)) }, { go(TvDest.AlbumD(it)) }, play)
                     TvDest.NowPlaying -> TvNowPlaying { go(TvDest.Queue) }
                     TvDest.Queue -> TvQueue()
-                    TvDest.Settings -> SettingsScreen(prefs, light, accent, onLight, onAccent, onApi, null, {}, {}, {}, {})
+                    TvDest.Settings -> SettingsScreen(prefs, light, accent, ground, onLight, onAccent, onBackground, onApi, null, {}, {}, {}, {})
                     is TvDest.ArtistD -> TvGrid({ it.artistAlbums(d.a.id) }, "artist:${d.a.id}", d.a.name, "artist" to d.a.id) { a -> TvTile(a.thumb, a.title, a.year?.toString()) { go(TvDest.AlbumD(a)) } }
                     is TvDest.AlbumD -> TvTrackList(d.a.title, d.a.artist, d.a.thumb, true, { it.albumTracks(d.a.id) }, "album:${d.a.id}", play, "album" to d.a.id)
                     is TvDest.PlaylistD -> TvTrackList(d.p.title, "${d.p.count} songs", d.p.thumb, false, { it.playlistTracks(d.p.id) }, "playlist:${d.p.id}", play)
@@ -238,7 +241,7 @@ fun TvRadioButton(kind: String, id: String, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf("") }
     Column(modifier) {
-        TvButton(if (note == "…") "Starting…" else "Radio", icon = Ic.Music) {
+        TvButton(if (note == "…") "Starting…" else "Radio", icon = Ic.Radio) {
             note = "…"
             scope.launch { note = runCatching { player.startRadio(kind, id) }.fold({ "" }, { "Radio failed: ${it.message}" }) }
         }

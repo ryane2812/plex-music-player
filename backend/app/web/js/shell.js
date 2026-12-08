@@ -82,16 +82,16 @@ function buildSidebar() {
   const search = h('input', { type: 'search', placeholder: 'Search', id: 'q' });
   search.addEventListener('input', debounce(() => { const q = search.value.trim(); if (q.length >= 2) go('#/search/' + encodeURIComponent(q)); }, 350));
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter' && search.value.trim()) go('#/search/' + encodeURIComponent(search.value.trim())); });
-  const link = (href, text, cls = '') => h('a', { href, class: cls, 'data-href': href }, text);
+  const link = (href, text, cls = '', ic = null) => h('a', { href, class: cls, 'data-href': href }, ic ? icon(ic, 26) : null, text);
   return h('div', { class: 'sidebar' },
     h('h1', { class: 'row' }, prexLogo(28), 'Prex'), search,
     h('div', { class: 'nav' },
-      link('#/home', 'Home'), link('#/library/artists', 'Library'), link('#/mix', 'Daily Mix'), link('#/aiplaylist', 'AI playlist'), link('#/discover', 'Discover'), link('#/downloads', 'Download history'),
+      link('#/home', 'Home', '', 'home'), link('#/library/artists', 'Library', '', 'music'), link('#/mix', 'Daily Mix', '', 'daily'), link('#/aiplaylist', 'AI playlist', '', 'wand'), link('#/discover', 'Discover', '', 'discover'), link('#/downloads', 'Download history', '', 'download'),
       foldGroup('Cleanup', 'pmp_fold_cleanup', [
         link('#/cleanup', 'Overview', 'sub'), link('#/cleanup/artists', 'Messy artists', 'sub'), link('#/checks', 'Checks', 'sub'),
         link('#/flags', 'Flagged songs', 'sub'), link('#/rename', 'Rename files', 'sub'), link('#/trash', 'Trash', 'sub'), link('#/leftovers', 'Leftover folders', 'sub'), link('#/changes', 'Changes and undo', 'sub')]),
       h('div', { class: 'label' }, ' '),
-      link('#/settings', 'Settings')),
+      link('#/settings', 'Settings', '', 'settings')),
     verLabel,
   );
 }
@@ -132,8 +132,8 @@ function buildPlayerBar() {
   const seek = h('div', { class: 'seek' }, tcur, wave, tend);
   const center = h('div', { class: 'pb-center' }, controls, seek);
 
-  const like = h('button', { class: 'icon ic', title: 'Really like', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'like').then(() => toast(P.state.ranks.get(t.id)?.manual === 'like' ? 'Marked: really like' : 'Like removed')); } }, '♡');
-  const never = h('button', { class: 'icon ic', title: 'Never again', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'never').then(() => toast(P.state.ranks.get(t.id)?.manual === 'never' ? 'Marked: never again' : 'Never again removed')); } }, '🚫');
+  const like = h('button', { class: 'icon ic', title: 'Really like', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'like').then(() => toast(P.state.ranks.get(t.id)?.manual === 'like' ? 'Marked: really like' : 'Like removed')); } }, icon('heart', 32));
+  const never = h('button', { class: 'icon ic', title: 'Never again', onclick: () => { const t = P.current(); if (t) P.setLike(t.id, 'never').then(() => toast(P.state.ranks.get(t.id)?.manual === 'never' ? 'Marked: never again' : 'Never again removed')); } }, icon('block', 32));
   const qbtn = h('button', { class: 'icon ic', title: 'Queue', onclick: () => window.__toggleQueue?.() }, icon('list', 32));
   const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: P.getVolume() });
   vol.addEventListener('input', () => P.setVolume(Number(vol.value)));
@@ -153,7 +153,8 @@ function buildPlayerBar() {
     const dur = a.duration && isFinite(a.duration) ? a.duration : (P.current()?.duration_s || 0);
     const frac = dur ? Math.min(1, a.currentTime / dur) : 0;
     const style = getComputedStyle(document.documentElement);
-    const acc = style.getPropertyValue('--accent'), rest = style.getPropertyValue('--line');
+    const acc = g.createLinearGradient(0, 0, w, 0), rest = '#5b6577';
+    acc.addColorStop(0, style.getPropertyValue('--accent').trim()); acc.addColorStop(1, style.getPropertyValue('--accent2').trim());
     if (points.length > 8) {
       const bw = w / points.length;
       points.forEach((p, i) => {

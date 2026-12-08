@@ -1,3 +1,4 @@
+import { icon, iconLabel } from '../icons.js';
 import { api } from '../api.js';
 import { h, toast, guard, confirmDialog, fmtTime, fmtMB } from '../ui.js';
 import { artImg, go, rankBadge } from '../components.js';
@@ -54,7 +55,7 @@ export default async function ({ params: [kind] }) {
     summary.append(h('b', null, `${counts.safe + counts.review} groups of duplicates`),
       h('span', { class: 'muted small' }, `${counts.safe} are certainly the same recording with one clearly better copy (lossless over lossy, a much higher bitrate, the only copy you have played, or an explicit copy next to clean or unmarked ones), and none of the copies being removed has a like (or plays, except where an explicit copy is kept). ${counts.review} need a look: different album, different length, flagged, or no clear winner.`),
       bulk, chips);
-    const playAll = h('button', { class: 'btn', title: 'Plays every copy of the groups shown, one after the other. Skips here never count for or against a song.' }, '▶  Play these (skips do not count)');
+    const playAll = h('button', { class: 'btn', title: 'Plays every copy of the groups shown, one after the other. Skips here never count for or against a song.' }, iconLabel('play', 'Play these (skips do not count)'));
     playAll.onclick = () => {
       const shown = dupRes.groups.filter((g) => bucket === 'all' || g.bucket === bucket);
       const tracks = shown.flatMap((g) => g.items.map(asTrack));
@@ -76,7 +77,7 @@ export default async function ({ params: [kind] }) {
       delAll.onclick = guard(delAll, async () => { if (await trash(g.items.map((i) => i.id), `Move all ${g.items.length} copies of "${ref.title}" to the cleanup trash? You will have none of this song left, but you can restore them from the trash.`)) card.remove(); });
       const both = h('button', { class: 'btn small' }, 'Keep both');
       both.onclick = guard(both, async () => { await api.checkIgnore('duplicate', g.key); card.remove(); });
-      const playBoth = h('button', { class: 'btn small', title: 'Play each copy in turn (does not count as plays)', onclick: () => P.playQueue(g.items.map(asTrack), 0, 'Duplicates', { noLog: true }) }, '▶ Play copies');
+      const playBoth = h('button', { class: 'btn small', title: 'Play each copy in turn (does not count as plays)', onclick: () => P.playQueue(g.items.map(asTrack), 0, 'Duplicates', { noLog: true }) }, iconLabel('play', 'Play copies', 18));
       card.append(h('div', { class: 'row duphead' }, h('b', { class: 'grow ellipsis' }, `${ref.artist || ''} — ${ref.title}`), playBoth, trashBtn, both, delAll));
       const boxes = [];
       const paint = () => boxes.forEach(({ id, box, btn }) => { box.classList.toggle('keep', id === keepId); btn.textContent = id === keepId ? 'Keeping' : 'Keep this'; btn.classList.toggle('sel', id === keepId); });
@@ -89,7 +90,7 @@ export default async function ({ params: [kind] }) {
         const box = h('div', { class: 'duprow' },
           canvas,
           h('div', { class: 'grow dupinfo' },
-            h('div', { class: 'ellipsis' }, it.flag === 'explicit' ? h('span', { title: 'Flagged: needs explicit version' }, '🔞 ') : null, it.explicit ? h('span', { title: 'Explicit' }, '🅴 ') : null, rankBadge(it.id), part(it.artist, ref.artist), ' - ', part(it.album, ref.album), ' - ', part(it.title, ref.title)),
+            h('div', { class: 'ellipsis' }, it.flag === 'explicit' ? h('span', { class: 'flagmark', title: 'Flagged: needs explicit version' }, icon('needsexplicit', 18)) : null, it.explicit ? h('span', { class: 'flagmark', title: 'Explicit' }, icon('explicit', 18)) : null, rankBadge(it.id), part(it.artist, ref.artist), ' - ', part(it.album, ref.album), ' - ', part(it.title, ref.title)),
             it.path ? h('div', { class: 'small muted ellipsis', title: it.path }, shortPath(it.path)) : null,
             h('div', { class: 'small muted' }, [fmtTime(it.duration_s), (it.codec || '').toUpperCase(), it.bitrate ? `${it.bitrate} kbps` : '', fmtMB(it.size), `${it.plays} plays`].filter(Boolean).join(' · '),
               diff ? h('span', { class: 'err' }, `  ${diff} vs suggested`) : null, it.keep ? h('span', { class: 'ok' }, '  Suggested to keep') : null)),

@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -44,7 +45,7 @@ val LocalMenu = compositionLocalOf<(MenuTarget) -> Unit> { {} }
 fun Modifier.tapOrHold(onClick: () -> Unit, onHold: () -> Unit): Modifier =
     this.combinedClickable(onClick = onClick, onLongClick = onHold)
 
-private class Act(val label: String, val danger: Boolean = false, val run: () -> Unit)
+private class Act(val ic: Ic, val label: String, val danger: Boolean = false, val run: () -> Unit)
 
 /** The full-controls menu shown when you hold a song, album, artist or playlist. */
 @Composable
@@ -75,52 +76,52 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             val t = target.t
             title = t.title
             val m = player.ranks[t.id]?.manual
-            acts += Act("▶  Play now") { player.playQueue(listOf(t), 0, "Song"); onDismiss() }
-            acts += Act("Play next") { player.playNext(listOf(t)); onDismiss() }
-            acts += Act("Add to queue") { player.addToQueue(listOf(t)); onDismiss() }
-            acts += Act("📻  Start radio from this song") { radio("track", t.id) }
-            acts += Act(if (m == "like") "♥  Remove Really like" else "♥  Really like") { player.setFeedback(t, m != "like", false); onDismiss() }
-            acts += Act(if (m == "never") "🚫  Remove Never again" else "🚫  Never again") { player.setFeedback(t, false, m != "never"); onDismiss() }
-            if (t.artist_id != null && t.artist != null) acts += Act("Go to artist  ·  ${t.artist}") { push(Dest.ArtistD(Artist(t.artist_id, t.artist, null))); onDismiss() }
-            if (t.album_id != null && t.album != null) acts += Act("Go to album  ·  ${t.album}") { push(Dest.AlbumD(Album(t.album_id, t.album, t.artist, t.artist_id, null, t.thumb))); onDismiss() }
-            acts += Act("Edit tags") { push(Dest.TagEditD(t)); onDismiss() }
-            acts += Act("✂  Trim / cut skits") { push(Dest.AudioEditD(t)); onDismiss() }
-            acts += Act("Mark for removal") { scope.launch { runCatching { api.setFlag(t.id, "removal") } }; onDismiss() }
-            acts += Act("Needs explicit version") { scope.launch { runCatching { api.setFlag(t.id, "explicit") } }; onDismiss() }
-            acts += Act("File is broken") { scope.launch { runCatching { api.setFlag(t.id, "broken") } }; onDismiss() }
-            acts += Act("🗑  Delete file", danger = true) { confirmDelete = t }
+            acts += Act(Ic.Play, "Play now") { player.playQueue(listOf(t), 0, "Song"); onDismiss() }
+            acts += Act(Ic.PlayNext, "Play next") { player.playNext(listOf(t)); onDismiss() }
+            acts += Act(Ic.QueueAdd, "Add to queue") { player.addToQueue(listOf(t)); onDismiss() }
+            acts += Act(Ic.Radio, "Start radio from this song") { radio("track", t.id) }
+            acts += Act(Ic.Heart, if (m == "like") "Remove Really like" else "Really like") { player.setFeedback(t, m != "like", false); onDismiss() }
+            acts += Act(Ic.Block, if (m == "never") "Remove Never again" else "Never again") { player.setFeedback(t, false, m != "never"); onDismiss() }
+            if (t.artist_id != null && t.artist != null) acts += Act(Ic.Artist, "Go to artist  ·  ${t.artist}") { push(Dest.ArtistD(Artist(t.artist_id, t.artist, null))); onDismiss() }
+            if (t.album_id != null && t.album != null) acts += Act(Ic.Album, "Go to album  ·  ${t.album}") { push(Dest.AlbumD(Album(t.album_id, t.album, t.artist, t.artist_id, null, t.thumb))); onDismiss() }
+            acts += Act(Ic.Edit, "Edit tags") { push(Dest.TagEditD(t)); onDismiss() }
+            acts += Act(Ic.Trim, "Trim / cut skits") { push(Dest.AudioEditD(t)); onDismiss() }
+            acts += Act(Ic.Flag, "Mark for removal") { scope.launch { runCatching { api.setFlag(t.id, "removal") } }; onDismiss() }
+            acts += Act(Ic.NeedsExplicit, "Needs explicit version") { scope.launch { runCatching { api.setFlag(t.id, "explicit") } }; onDismiss() }
+            acts += Act(Ic.Broken, "File is broken") { scope.launch { runCatching { api.setFlag(t.id, "broken") } }; onDismiss() }
+            acts += Act(Ic.Trash, "Delete file", danger = true) { confirmDelete = t }
         }
         is MenuTarget.AlbumT -> {
             val a = target.a
             title = a.title
-            acts += Act("▶  Play") { withTracks({ api.albumTracks(a.id) }) { player.playQueue(it, 0, a.title) } }
-            acts += Act("Shuffle") { withTracks({ api.albumTracks(a.id) }) { player.playQueue(it.shuffled(), 0, a.title) } }
-            acts += Act("Play next") { withTracks({ api.albumTracks(a.id) }) { player.playNext(it) } }
-            acts += Act("Add to queue") { withTracks({ api.albumTracks(a.id) }) { player.addToQueue(it) } }
-            acts += Act("📻  Start radio from this album") { radio("album", a.id) }
-            if (a.artist_id != null && a.artist != null) acts += Act("Go to artist  ·  ${a.artist}") { push(Dest.ArtistD(Artist(a.artist_id, a.artist, null))); onDismiss() }
-            acts += Act("Open album") { push(Dest.AlbumD(a)); onDismiss() }
-            acts += Act("Rename files…") { push(Dest.RenameD("album", a.id, a.title)); onDismiss() }
-            acts += Act("Bulk edit songs…") { push(Dest.BulkD("album", a.id, a.title)); onDismiss() }
+            acts += Act(Ic.Play, "Play") { withTracks({ api.albumTracks(a.id) }) { player.playQueue(it, 0, a.title) } }
+            acts += Act(Ic.Shuffle, "Shuffle") { withTracks({ api.albumTracks(a.id) }) { player.playQueue(it.shuffled(), 0, a.title) } }
+            acts += Act(Ic.PlayNext, "Play next") { withTracks({ api.albumTracks(a.id) }) { player.playNext(it) } }
+            acts += Act(Ic.QueueAdd, "Add to queue") { withTracks({ api.albumTracks(a.id) }) { player.addToQueue(it) } }
+            acts += Act(Ic.Radio, "Start radio from this album") { radio("album", a.id) }
+            if (a.artist_id != null && a.artist != null) acts += Act(Ic.Artist, "Go to artist  ·  ${a.artist}") { push(Dest.ArtistD(Artist(a.artist_id, a.artist, null))); onDismiss() }
+            acts += Act(Ic.Album, "Open album") { push(Dest.AlbumD(a)); onDismiss() }
+            acts += Act(Ic.Rename, "Rename files…") { push(Dest.RenameD("album", a.id, a.title)); onDismiss() }
+            acts += Act(Ic.Edit, "Bulk edit songs…") { push(Dest.BulkD("album", a.id, a.title)); onDismiss() }
         }
         is MenuTarget.PlaylistT -> {
             val p = target.p
             title = p.title
-            acts += Act("▶  Play") { withTracks({ api.playlistTracks(p.id) }) { player.playQueue(it, 0, p.title) } }
-            acts += Act("Shuffle") { withTracks({ api.playlistTracks(p.id) }) { player.playQueue(it.shuffled(), 0, p.title) } }
-            acts += Act("Play next") { withTracks({ api.playlistTracks(p.id) }) { player.playNext(it) } }
-            acts += Act("Add to queue") { withTracks({ api.playlistTracks(p.id) }) { player.addToQueue(it) } }
-            acts += Act("Open playlist") { push(Dest.PlaylistD(p)); onDismiss() }
+            acts += Act(Ic.Play, "Play") { withTracks({ api.playlistTracks(p.id) }) { player.playQueue(it, 0, p.title) } }
+            acts += Act(Ic.Shuffle, "Shuffle") { withTracks({ api.playlistTracks(p.id) }) { player.playQueue(it.shuffled(), 0, p.title) } }
+            acts += Act(Ic.PlayNext, "Play next") { withTracks({ api.playlistTracks(p.id) }) { player.playNext(it) } }
+            acts += Act(Ic.QueueAdd, "Add to queue") { withTracks({ api.playlistTracks(p.id) }) { player.addToQueue(it) } }
+            acts += Act(Ic.Playlist, "Open playlist") { push(Dest.PlaylistD(p)); onDismiss() }
         }
         is MenuTarget.ArtistT -> {
             val a = target.a
             title = a.name
             val all: suspend () -> List<Track> = { api.artistAlbums(a.id).flatMap { api.albumTracks(it.id) } }
-            acts += Act("Shuffle all songs") { withTracks(all) { player.playQueue(it.shuffled(), 0, a.name) } }
-            acts += Act("Add all to queue") { withTracks(all) { player.addToQueue(it) } }
-            acts += Act("📻  Start radio from this artist") { radio("artist", a.id) }
-            acts += Act("Open artist") { push(Dest.ArtistD(a)); onDismiss() }
-            acts += Act("Bulk edit songs…") { push(Dest.BulkD("artist", a.id, a.name)); onDismiss() }
+            acts += Act(Ic.Shuffle, "Shuffle all songs") { withTracks(all) { player.playQueue(it.shuffled(), 0, a.name) } }
+            acts += Act(Ic.QueueAdd, "Add all to queue") { withTracks(all) { player.addToQueue(it) } }
+            acts += Act(Ic.Radio, "Start radio from this artist") { radio("artist", a.id) }
+            acts += Act(Ic.Artist, "Open artist") { push(Dest.ArtistD(a)); onDismiss() }
+            acts += Act(Ic.Edit, "Bulk edit songs…") { push(Dest.BulkD("artist", a.id, a.name)); onDismiss() }
         }
     }
 
@@ -130,11 +131,14 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
                 Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                 acts.forEach { a ->
-                    Text(
-                        a.label, fontSize = 15.sp, color = if (a.danger) cs.error else cs.onSurface,
-                        modifier = Modifier.fillMaxWidth().height(48.dp).clickable(onClick = a.run).padding(horizontal = 20.dp)
-                            .wrapContentHeightCenter(),
-                    )
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp).clickable(onClick = a.run).padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PrexIcon(a.ic, 30.dp, danger = a.danger)
+                        Text(a.label, fontSize = 15.sp, color = if (a.danger) cs.error else cs.onSurface, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp))
+                    }
                 }
                 if (note.isNotEmpty()) Text(note, color = cs.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
             }
@@ -149,5 +153,3 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
         }
     }
 }
-
-private fun Modifier.wrapContentHeightCenter(): Modifier = this.then(Modifier.padding(top = 13.dp))

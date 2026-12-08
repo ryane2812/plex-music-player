@@ -38,7 +38,8 @@ export function openFullPlayer(renderQueue) {
     const g = wave.getContext('2d'); g.scale(dpr, dpr);
     const a = P.getAudio(), dur = a.duration && isFinite(a.duration) ? a.duration : (P.current()?.duration_s || 0);
     const frac = dur ? Math.min(1, a.currentTime / dur) : 0;
-    const acc = getComputedStyle(document.documentElement).getPropertyValue('--accent');
+    const style = getComputedStyle(document.documentElement), acc = g.createLinearGradient(0, 0, w, 0);
+    acc.addColorStop(0, style.getPropertyValue('--accent').trim()); acc.addColorStop(1, style.getPropertyValue('--accent2').trim());
     if (points.length > 8) {
       const bw = w / points.length;
       points.forEach((p, i) => { const hgt = Math.max(2, p * hh); g.fillStyle = (i + 0.5) / points.length <= frac ? acc : '#5b6577'; g.fillRect(i * bw, (hh - hgt) / 2, Math.max(1, bw - 1), hgt); });

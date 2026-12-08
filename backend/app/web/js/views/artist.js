@@ -18,7 +18,7 @@ export default async function ({ params: [id] }) {
     h('div', { class: 'row', style: { marginBottom: '8px' } },
       h('button', { class: 'btn primary', onclick: play(false) }, iconLabel('play', 'Play all')),
       h('button', { class: 'btn', onclick: play(true) }, 'Shuffle'),
-      h('button', { class: 'btn', title: 'Endless songs that sound like this artist', onclick: async () => { try { toast('Starting radio…'); await P.startRadio('artist', id); } catch (e) { toast(e.message, 'error'); } } }, iconLabel('music', 'Radio')),
+      h('button', { class: 'btn', title: 'Endless songs that sound like this artist', onclick: async () => { try { toast('Starting radio…'); await P.startRadio('artist', id); } catch (e) { toast(e.message, 'error'); } } }, iconLabel('radio', 'Radio')),
       h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'),
       h('a', { class: 'btn', href: `#/pull/${encodeURIComponent(name)}`, title: 'Find everything this artist has on YouTube Music that you do not have' }, 'Get missing music…'), selectButton()),
     ...(() => {

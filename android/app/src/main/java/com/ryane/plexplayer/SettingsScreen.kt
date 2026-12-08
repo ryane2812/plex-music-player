@@ -1,5 +1,7 @@
 package com.ryane.plexplayer
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,8 +48,10 @@ fun SettingsScreen(
     prefs: Prefs,
     light: Boolean,
     accentIndex: Int,
+    backgroundIndex: Int,
     onLight: (Boolean) -> Unit,
     onAccent: (Int) -> Unit,
+    onBackground: (Int) -> Unit,
     onConnect: (String, String) -> Unit,
     onBack: (() -> Unit)?,
     onCleanup: () -> Unit,
@@ -79,15 +83,12 @@ fun SettingsScreen(
             Switch(checked = light, onCheckedChange = onLight)
         }
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            AccentOptions.forEachIndexed { i, (_, c) ->
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(c)
-                        .border(if (i == accentIndex) 3.dp else 0.dp, cs.onSurface, CircleShape)
-                        .clickable { onAccent(i) },
-                )
-            }
-        }
+        Text("Colour", fontSize = 13.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
+        Swatches(AccentOptions.map { it.name to it.brush }, accentIndex, onAccent)
+        Spacer(Modifier.height(14.dp))
+        Text(if (light) "Background (used when Light background is off)" else "Background", fontSize = 13.sp, color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
+        Swatches(BackgroundOptions.map { it.name to it.brush }, backgroundIndex, onBackground)
 
         SectionTitle("Backend")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,9 +176,9 @@ fun SettingsScreen(
             }
             Text(logText.split('\n').takeLast(40).joinToString("\n").ifEmpty { "Nothing logged yet." }, fontSize = 10.sp, color = cs.onSurfaceVariant)
         }
-        SectionTitle("Ranking emojis")
+        SectionTitle("Ranking emojis for Android Auto")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Shown next to songs, albums and artists, and in Android Auto.", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            Text("The car can only show text, so it uses these. The app shows the Prex icons.", fontSize = 12.sp, color = cs.onSurfaceVariant)
             tiers.forEach { (k, label) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(label, fontWeight = FontWeight.Medium, modifier = Modifier.width(90.dp))
@@ -202,5 +203,25 @@ fun SettingsScreen(
             if (emojiMsg.isNotEmpty()) Text(emojiMsg, fontSize = 13.sp, color = cs.onSurfaceVariant)
         }
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+/** Round colour or background choices, five to a row so they fit a phone. */
+@Composable
+private fun Swatches(options: List<Pair<String, androidx.compose.ui.graphics.Brush>>, selected: Int, onPick: (Int) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        options.withIndex().chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                row.forEach { (i, option) ->
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(option.second)
+                            .border(if (i == selected) 3.dp else 1.dp, if (i == selected) cs.onSurface else cs.outline, CircleShape)
+                            .semantics { contentDescription = option.first }
+                            .clickable { onPick(i) },
+                    )
+                }
+            }
+        }
     }
 }

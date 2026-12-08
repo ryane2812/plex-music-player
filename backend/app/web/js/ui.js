@@ -1,4 +1,5 @@
 // Small DOM helpers shared by every screen. Text is always inserted as text nodes, never as HTML.
+import { icon, glyph } from './icons.js';
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   // append/replaceChildren on these elements skip null/false (so `cond ? x : null` works) and flatten arrays
@@ -72,6 +73,8 @@ export function inputDialog(title, text, suggestions = [], okLabel = 'OK') {
   });
 }
 
+const pinMark = (on) => glyph(on ? 'star' : 'staroff', 20, on ? 'url(#pg)' : 'var(--muted)');
+
 let openMenuEl = null;
 export function closeMenu() { if (openMenuEl) { openMenuEl.remove(); openMenuEl = null; } }
 // a click that is still opening a menu must not close it again (buttons that forget to stop the click reaching the page)
@@ -79,18 +82,19 @@ let justOpened = false;
 document.addEventListener('click', () => { if (!justOpened) closeMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
-/** items: [{label, run, danger}] or '-' for a divider. */
+/** items: [{ic, label, run, danger}] or '-' for a divider. `ic` is an icon name from icons.js. */
 export function openMenu(x, y, items, above = false) {
   closeMenu();
   justOpened = true; setTimeout(() => { justOpened = false; }, 0);
   const m = h('div', { class: 'menu', onclick: (e) => e.stopPropagation() },
     items.map((it) => {
       if (it === '-') return h('hr');
-      const main = h('button', { class: it.danger ? 'danger' : '', style: it.onPin ? { flex: '1' } : null, onclick: () => { closeMenu(); it.run(); } }, it.label);
+      const main = h('button', { class: it.danger ? 'danger' : '', style: it.onPin ? { flex: '1' } : null, onclick: () => { closeMenu(); it.run(); } },
+        it.ic ? icon(it.ic, 26, false, it.danger) : null, h('span', null, it.label));
       if (!it.onPin) return main;
       // a star at the right pins this action as a button under the play button in the full player
-      const star = h('button', { class: 'pinstar', style: { width: 'auto', flex: 'none' }, title: 'Pin as a button under the play button in the full player' }, it.pinned ? '★' : '☆');
-      star.onclick = (e) => { e.stopPropagation(); it.pinned = !it.pinned; star.textContent = it.pinned ? '★' : '☆'; it.onPin(it.pinned); };
+      const star = h('button', { class: 'pinstar', style: { width: 'auto', flex: 'none' }, title: 'Pin as a button under the play button in the full player' }, pinMark(it.pinned));
+      star.onclick = (e) => { e.stopPropagation(); it.pinned = !it.pinned; star.replaceChildren(pinMark(it.pinned)); it.onPin(it.pinned); };
       return h('div', { style: { display: 'flex', alignItems: 'center' } }, main, star);
     }));
   document.body.append(m);

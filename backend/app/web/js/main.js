@@ -2,8 +2,9 @@ import { api, getKey, setKey, clearKey, ApiError } from './api.js';
 import { h, loading, toast } from './ui.js';
 import { buildShell, highlightNav } from './shell.js';
 import * as P from './player.js';
-import { applyAccent } from './theme.js';
+import { applyAccent, applyBackground } from './theme.js';
 import { icon, iconLabel } from './icons.js';
+applyBackground();
 applyAccent();
 
 const routes = [];
