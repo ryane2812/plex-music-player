@@ -54,6 +54,8 @@ sealed interface Dest {
     data class BulkD(val kind: String, val id: String, val name: String) : Dest
     data class CheckListD(val kind: String) : Dest
     data object MixD : Dest
+    data object DownloadsD : Dest
+    data class DownloadGroupD(val key: String) : Dest
     data class FixD(val a: SuspArtist) : Dest
     data class TagEditD(val t: Track) : Dest
     data class AudioEditD(val t: Track) : Dest
@@ -63,7 +65,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = Prefs(this)
-        DiskCache.dir = cacheDir
         PlayerHub.bindService(this)
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
@@ -125,10 +126,11 @@ fun Root(prefs: Prefs) {
                             player.recent, mix, { mix = it; prefs.mixStyle = it; scope.launch { runCatching { api.putMixSettings(MixPut(style = it)) } } }, { push(Dest.Settings) }, { push(Dest.MixD) },
                             { push(Dest.AlbumD(it)) }, { push(Dest.PlaylistD(it)) },
                             { l, i -> playFrom(l, i, "Recently played") },
+                            { push(Dest.DownloadsD) },
                         )
                         Dest.Search -> SearchScreen({ push(Dest.ArtistD(it)) }, { push(Dest.AlbumD(it)) }, playFrom)
                         Dest.Library -> LibraryScreen(libTab, { libTab = it }, { push(Dest.ArtistD(it)) },
-                            { push(Dest.AlbumD(it)) }, { push(Dest.PlaylistD(it)) }, playFrom)
+                            { push(Dest.AlbumD(it)) }, { push(Dest.PlaylistD(it)) }, playFrom, { push(Dest.DownloadsD) })
                         Dest.Settings -> SettingsScreen(
                             prefs, light, accent, ground,
                             { light = it; prefs.light = it },
@@ -147,6 +149,8 @@ fun Root(prefs: Prefs) {
                         is Dest.AlbumD -> AlbumScreen(d.a) { stack = stack.dropLast(1) }
                         is Dest.PlaylistD -> PlaylistScreen(d.p) { stack = stack.dropLast(1) }
                         Dest.MixD -> MixScreen { stack = stack.dropLast(1) }
+                        Dest.DownloadsD -> DownloadsScreen({ stack = stack.dropLast(1) }, { push(Dest.DownloadGroupD(it)) })
+                        is Dest.DownloadGroupD -> DownloadGroupScreen(d.key) { stack = stack.dropLast(1) }
                         is Dest.BulkD -> BulkScreen(d.kind, d.id, d.name) { stack = stack.dropLast(1) }
                         is Dest.RenameD -> RenameScreen(d.scope, d.id, d.name) { stack = stack.dropLast(1) }
                         Dest.FlagsD -> FlagsScreen({ stack = stack.dropLast(1) }, { push(Dest.TagEditD(it)) }, { c -> if (c.album_id != null) push(Dest.AlbumD(Album(c.album_id, c.album ?: "", c.artist, c.artist_id, null, c.thumb))) })

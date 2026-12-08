@@ -290,6 +290,7 @@ fun AudioEditScreen(track: Track, onBack: () -> Unit) {
                             .onSuccess {
                                 result = "Saved. ${fmtS(it.old_duration)} → ${fmtS(it.new_duration)}. Plex is rescanning."
                                 editId = it.edit_id
+                                Downloads.invalidate(track.id)
                                 cuts.clear()
                                 setView(0.0, it.new_duration)
                                 player.playQueue(listOf(track), 0, "Trim")
@@ -303,7 +304,7 @@ fun AudioEditScreen(track: Track, onBack: () -> Unit) {
             editId?.let { id ->
                 PillChip("Undo this edit", false, Modifier.fillMaxWidth()) {
                     scope.launch {
-                        result = runCatching { api.audioUndo(id) }.map { "Original restored. Plex is rescanning." }.getOrElse { "Undo failed: ${it.message}" }
+                        result = runCatching { api.audioUndo(id) }.map { Downloads.invalidate(track.id); "Original restored. Plex is rescanning." }.getOrElse { "Undo failed: ${it.message}" }
                         editId = null
                     }
                 }

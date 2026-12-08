@@ -61,6 +61,8 @@ class PlayerHolder(private val ctx: Context) {
     private var errorItem: String? = null
     private var errorRetried = false
     private var errorSkips = 0
+    /** Set when the app itself moves past a song that will not load, so it is not recorded as you skipping it. */
+    private var forcedSkip = false
 
     // If the next song sits in "loading" for too long, try again, and after a while move on, instead of leaving it looking paused.
     private val stallRetry = Runnable {
@@ -73,6 +75,7 @@ class PlayerHolder(private val ctx: Context) {
     private val stallSkip = Runnable {
         if (exo.playbackState == Player.STATE_BUFFERING && exo.playWhenReady && exo.hasNextMediaItem()) {
             PlayLog.add(ctx, "still stuck after 35s: skipping to the next song")
+            forcedSkip = true
             exo.seekToNextMediaItem(); exo.prepare(); exo.play()
         }
     }
@@ -194,6 +197,7 @@ class PlayerHolder(private val ctx: Context) {
                 }
                 errorSkips++
                 if (errorSkips <= 8 && exo.hasNextMediaItem()) {
+                    forcedSkip = true
                     exo.seekToNextMediaItem(); exo.prepare(); exo.play()
                 }
             }
@@ -214,6 +218,7 @@ class PlayerHolder(private val ctx: Context) {
             ) {
                 val t = queue.getOrNull(oldPosition.mediaItemIndex) ?: return
                 if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex) return
+                if (forcedSkip) { forcedSkip = false; return }
                 when (reason) {
                     Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> log(t, oldPosition.positionMs, true)
                     Player.DISCONTINUITY_REASON_SEEK, Player.DISCONTINUITY_REASON_REMOVE ->
@@ -370,7 +375,7 @@ class PlayerHolder(private val ctx: Context) {
     fun setFeedback(t: Track, like: Boolean, never: Boolean) {
         liked[t.id] = like
         val manual = if (never) "never" else if (like) "like" else null
-        ranks[t.id]?.let { ranks[t.id] = it.copy(manual = manual) }
+        ranks[t.id] = ranks[t.id]?.copy(manual = manual) ?: RankInfo("neutral", "", 0, manual)
         scope.launch(Dispatchers.IO) {
             runCatching {
                 api().feedback(t.id, like, never)

@@ -169,7 +169,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
                 confirmDelete = false
                 scope.launch {
                     runCatching { api.deleteFiles(listOf(t.id)) }
-                        .onSuccess { if (it.moved > 0) { delMsg = "Moved to trash"; player.next() } else delMsg = "Could not delete: ${it.errors.firstOrNull()}" }
+                        .onSuccess { if (it.moved > 0) { delMsg = "Moved to trash"; Downloads.forget(t.id); player.next() } else delMsg = "Could not delete: ${it.errors.firstOrNull()}" }
                         .onFailure { delMsg = "Delete failed: ${it.message}" }
                 }
             }

@@ -62,7 +62,7 @@ fun Art(thumb: String?, size: Dp, radius: Dp = 12.dp, modifier: Modifier = Modif
     val api = LocalApi.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     Box(modifier.size(size).clip(RoundedCornerShape(radius)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-        val url = api.artUrl(thumb, px.coerceAtLeast(64))
+        val url: Any? = Downloads.artFile(thumb) ?: api.artUrl(thumb, px.coerceAtLeast(64))
         if (url != null) {
             AsyncImage(
                 model = url, contentDescription = null, imageLoader = LocalLoader.current,
@@ -177,6 +177,7 @@ fun TrackRow(t: Track, showNumber: Boolean, showArt: Boolean, onClick: () -> Uni
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
+        if (t.id in Downloads.have) PrexGlyph(Ic.Download, 14.dp, LocalAccentText.current, Modifier.padding(start = 6.dp))
         if (rank != null && (rank.plays > 0 || rank.tier == "avoid")) {
             RankIcon(rank, 22.dp, Modifier.padding(horizontal = 8.dp))
         }

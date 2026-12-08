@@ -57,6 +57,7 @@ const P = {
   settings: line('M7 6v12M12 6v12M17 6v12', 1.8) + dot(7, 9.5, 2.1) + dot(12, 14.5, 2.1) + dot(17, 10.5, 2.1),
   close: line('M7.5 7.5l9 9M16.5 7.5l-9 9', 2.4),
   more: dot(12, 6.8, 1.6) + dot(12, 12, 1.6) + dot(12, 17.2, 1.6),
+  download: line('M12 5.5v9M8 11l4 4 4-4M7 18.5h10'),
 };
 
 function defs() {

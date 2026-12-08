@@ -39,6 +39,7 @@ class ArtProvider : ContentProvider() {
         val ctx = context ?: throw FileNotFoundException()
         val thumb = uri.getQueryParameter("t") ?: throw FileNotFoundException()
         val size = uri.getQueryParameter("s")?.toIntOrNull() ?: 500
+        Downloads.artFile(thumb)?.let { return ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
         val dir = File(ctx.cacheDir, "art").apply { mkdirs() }
         val f = File(dir, sha1("$thumb|$size") + ".img")
         if (!f.exists() || f.length() == 0L) {

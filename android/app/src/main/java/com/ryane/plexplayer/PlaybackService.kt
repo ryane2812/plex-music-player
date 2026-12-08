@@ -66,7 +66,9 @@ class PlaybackService : MediaLibraryService() {
     /** Songs for a playlist or album, with the ranking emoji in front of the title (Android Auto only shows text). */
     private suspend fun trackItems(parent: String, tracks: List<Track>): List<MediaItem> {
         val a = api()
-        val ranks = runCatching { a.ranks(tracks.map { it.id }.take(500)) }.getOrDefault(emptyMap())
+        // downloads must list instantly with no connection, so they only use rankings already on the phone
+        val ranks: Map<String, RankInfo> = if (parent.startsWith("dl:")) PlayerHub.holder(this).ranks.toMap()
+            else runCatching { a.ranks(tracks.map { it.id }.take(500)) }.getOrDefault(emptyMap())
         return tracks.map { t ->
             parentOf[t.id] = parent
             val r = ranks[t.id]
@@ -80,22 +82,33 @@ class PlaybackService : MediaLibraryService() {
         runCatching { api().groupRanks(kind, ids).filter { it.value.plays > 0 || it.value.explicit > 0 }.mapValues { (if (it.value.explicit > 0) "🔞 " else "") + (if (it.value.plays > 0) it.value.emoji + " " else "") } }
             .getOrDefault(emptyMap())
 
+    /** The server's list, or the downloaded songs of it when the server cannot be reached. */
+    private suspend fun orDownloaded(key: String, load: suspend () -> List<Track>): List<Track> =
+        runCatching { load() }.getOrElse { e -> Downloads.group(key)?.let { Downloads.ready(it) }?.takeIf { it.isNotEmpty() } ?: throw e }
+
     private suspend fun children(parentId: String): List<MediaItem> {
         val a = api()
         return when {
+            // the car shows only four tabs: with downloads, Recently added moves inside Playlists to make room
             parentId == "root" -> listOf(
                 folder("mix", "Daily Mix"),
-                folder("recent", "Recently added"),
+                if (Downloads.have.isEmpty()) folder("recent", "Recently added") else folder("downloads", "Downloads"),
                 folder("playlists", "Playlists"),
                 folder("artists", "Artists"),
             )
-            parentId == "mix" -> trackItems("mix", a.mixLatest().mix?.tracks ?: emptyList())
+            parentId == "downloads" -> listOf(folder("dl:all", "All downloaded songs")) +
+                Downloads.index.groups.filter { Downloads.ready(it).isNotEmpty() }
+                    .map { folder("dl:${it.key}", it.title, "${Downloads.ready(it).size} songs") }
+            parentId == "dl:all" -> trackItems(parentId, Downloads.wanted().filter { it.id in Downloads.have })
+            parentId.startsWith("dl:") -> trackItems(parentId, Downloads.group(parentId.removePrefix("dl:"))?.let { Downloads.ready(it) } ?: emptyList())
+            parentId == "mix" -> trackItems("mix", orDownloaded(Downloads.AUTO_MIX) { a.mixLatest().mix?.tracks ?: emptyList() })
             parentId == "recent" -> a.recentAlbums().let { l -> val e = groupEmojis("album", l.map { it.id }); l.map { folder("album:${it.id}", (e[it.id] ?: "") + it.title, it.artist, PlayerHub.artUri(it.thumb, 300)) } }
-            parentId == "playlists" -> a.playlists().map { folder("playlist:${it.id}", it.title, "${it.count} songs", PlayerHub.artUri(it.thumb, 300)) }
+            parentId == "playlists" -> (if (Downloads.have.isEmpty()) emptyList() else listOf(folder("recent", "Recently added"))) +
+                a.playlists().map { folder("playlist:${it.id}", it.title, "${it.count} songs", PlayerHub.artUri(it.thumb, 300)) }
             parentId == "artists" -> a.artists().sortedBy { it.name.lowercase() }.let { l -> val e = groupEmojis("artist", l.map { it.id }); l.map { folder("artist:${it.id}", (e[it.id] ?: "") + it.name, null, PlayerHub.artUri(it.thumb, 300)) } }
             parentId.startsWith("artist:") -> a.artistAlbums(parentId.removePrefix("artist:")).let { l -> val e = groupEmojis("album", l.map { it.id }); l.map { folder("album:${it.id}", (e[it.id] ?: "") + it.title, it.year?.toString(), PlayerHub.artUri(it.thumb, 300)) } }
-            parentId.startsWith("album:") -> trackItems(parentId, a.albumTracks(parentId.removePrefix("album:")))
-            parentId.startsWith("playlist:") -> trackItems(parentId, a.playlistTracks(parentId.removePrefix("playlist:")))
+            parentId.startsWith("album:") -> trackItems(parentId, orDownloaded(parentId) { a.albumTracks(parentId.removePrefix("album:")) })
+            parentId.startsWith("playlist:") -> trackItems(parentId, orDownloaded(parentId) { a.playlistTracks(parentId.removePrefix("playlist:")) })
             else -> emptyList()
         }
     }

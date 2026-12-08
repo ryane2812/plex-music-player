@@ -80,6 +80,8 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             acts += Act(Ic.PlayNext, "Play next") { player.playNext(listOf(t)); onDismiss() }
             acts += Act(Ic.QueueAdd, "Add to queue") { player.addToQueue(listOf(t)); onDismiss() }
             acts += Act(Ic.Radio, "Start radio from this song") { radio("track", t.id) }
+            if (Downloads.group(Downloads.SONGS)?.tracks?.any { it.id == t.id } == true) acts += Act(Ic.Download, "Remove download") { Downloads.removeSong(t.id); onDismiss() }
+            else if (t.id !in Downloads.have) acts += Act(Ic.Download, "Download") { Downloads.addSong(t); onDismiss() }
             acts += Act(Ic.Heart, if (m == "like") "Remove Really like" else "Really like") { player.setFeedback(t, m != "like", false); onDismiss() }
             acts += Act(Ic.Block, if (m == "never") "Remove Never again" else "Never again") { player.setFeedback(t, false, m != "never"); onDismiss() }
             if (t.artist_id != null && t.artist != null) acts += Act(Ic.Artist, "Go to artist  ·  ${t.artist}") { push(Dest.ArtistD(Artist(t.artist_id, t.artist, null))); onDismiss() }
@@ -99,6 +101,8 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             acts += Act(Ic.PlayNext, "Play next") { withTracks({ api.albumTracks(a.id) }) { player.playNext(it) } }
             acts += Act(Ic.QueueAdd, "Add to queue") { withTracks({ api.albumTracks(a.id) }) { player.addToQueue(it) } }
             acts += Act(Ic.Radio, "Start radio from this album") { radio("album", a.id) }
+            if (Downloads.group("album:${a.id}") != null) acts += Act(Ic.Download, "Remove download") { Downloads.remove("album:${a.id}"); onDismiss() }
+            else acts += Act(Ic.Download, "Download album") { withTracks({ api.albumTracks(a.id) }) { Downloads.add("album:${a.id}", a.title, it) } }
             if (a.artist_id != null && a.artist != null) acts += Act(Ic.Artist, "Go to artist  ·  ${a.artist}") { push(Dest.ArtistD(Artist(a.artist_id, a.artist, null))); onDismiss() }
             acts += Act(Ic.Album, "Open album") { push(Dest.AlbumD(a)); onDismiss() }
             acts += Act(Ic.Rename, "Rename files…") { push(Dest.RenameD("album", a.id, a.title)); onDismiss() }
@@ -111,6 +115,8 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             acts += Act(Ic.Shuffle, "Shuffle") { withTracks({ api.playlistTracks(p.id) }) { player.playQueue(it.shuffled(), 0, p.title) } }
             acts += Act(Ic.PlayNext, "Play next") { withTracks({ api.playlistTracks(p.id) }) { player.playNext(it) } }
             acts += Act(Ic.QueueAdd, "Add to queue") { withTracks({ api.playlistTracks(p.id) }) { player.addToQueue(it) } }
+            if (Downloads.group("playlist:${p.id}") != null) acts += Act(Ic.Download, "Remove download") { Downloads.remove("playlist:${p.id}"); onDismiss() }
+            else acts += Act(Ic.Download, "Download playlist") { withTracks({ api.playlistTracks(p.id) }) { Downloads.add("playlist:${p.id}", p.title, it) } }
             acts += Act(Ic.Playlist, "Open playlist") { push(Dest.PlaylistD(p)); onDismiss() }
         }
         is MenuTarget.ArtistT -> {
@@ -120,6 +126,8 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             acts += Act(Ic.Shuffle, "Shuffle all songs") { withTracks(all) { player.playQueue(it.shuffled(), 0, a.name) } }
             acts += Act(Ic.QueueAdd, "Add all to queue") { withTracks(all) { player.addToQueue(it) } }
             acts += Act(Ic.Radio, "Start radio from this artist") { radio("artist", a.id) }
+            if (Downloads.group("artist:${a.id}") != null) acts += Act(Ic.Download, "Remove download") { Downloads.remove("artist:${a.id}"); onDismiss() }
+            else acts += Act(Ic.Download, "Download all songs") { withTracks(all) { Downloads.add("artist:${a.id}", a.name, it) } }
             acts += Act(Ic.Artist, "Open artist") { push(Dest.ArtistD(a)); onDismiss() }
             acts += Act(Ic.Edit, "Bulk edit songs…") { push(Dest.BulkD("artist", a.id, a.name)); onDismiss() }
         }
@@ -148,7 +156,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
         ConfirmDialog("Delete this file?", "${t.title} will be moved to the cleanup trash. You can restore it from Library cleanup, Trash.", "Delete",
             { confirmDelete = null }) {
             confirmDelete = null
-            scope.launch { runCatching { api.deleteFiles(listOf(t.id)) } }
+            scope.launch { runCatching { api.deleteFiles(listOf(t.id)) }.onSuccess { if (it.moved > 0) Downloads.forget(t.id) } }
             onDismiss()
         }
     }

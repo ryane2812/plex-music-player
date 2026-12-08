@@ -10,6 +10,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 
@@ -21,6 +24,7 @@ object PlayerHub {
 
     fun player(ctx: Context): ExoPlayer = exo ?: synchronized(this) {
         exo ?: ExoPlayer.Builder(ctx.applicationContext)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(offlineFirst(ctx.applicationContext)))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true,
             )
@@ -30,6 +34,13 @@ object PlayerHub {
             // fills a bigger buffer in fewer bursts: fewer stalls on a slow or VPN link, and the radio wakes up less often
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 2_500, 5_000).build())
             .build().also { exo = it }
+    }
+
+    /** Plays the downloaded file in place of the stream address, decided at the moment each song is opened. */
+    private fun offlineFirst(ctx: Context) = ResolvingDataSource.Factory(DefaultDataSource.Factory(ctx)) { spec ->
+        val path = spec.uri.pathSegments
+        val local = if (path.size >= 2 && path[path.size - 2] in listOf("stream", "play")) Downloads.file(path.last()) else null
+        if (local != null) spec.withUri(Uri.fromFile(local)) else spec
     }
 
     fun holder(ctx: Context): PlayerHolder = holderInst ?: synchronized(this) {

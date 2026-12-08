@@ -41,12 +41,13 @@ fun LibraryScreen(
     onAlbum: (Album) -> Unit,
     onPlaylist: (Playlist) -> Unit,
     onPlayTracks: (List<Track>, Int, String) -> Unit,
+    onDownloads: () -> Unit,
 ) {
     val api = LocalApi.current
     val menu = LocalMenu.current
     val player = LocalPlayer.current
     Column(Modifier.fillMaxWidth()) {
-        TopBar("Library")
+        TopBar("Library", trailing = { PrexIcon(Ic.Download, 40.dp, Modifier.clickable(onClick = onDownloads)) })
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             tabs.forEachIndexed { i, name -> PillChip(name, tab == i, Modifier.weight(1f)) { onTab(i) } }
         }

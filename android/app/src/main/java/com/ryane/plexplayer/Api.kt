@@ -95,6 +95,19 @@ class Api(val base: String, val key: String) {
             }
         }
 
+    /** Sends one waiting item and returns the HTTP status; throws when the server cannot be reached. */
+    suspend fun send(item: Outbox.Item): Int = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(url(item.path)).header("X-API-Key", key)
+        if (item.method == "DELETE") b.delete() else b.method(item.method, (item.body ?: "{}").toRequestBody(jsonType))
+        client.newCall(b.build()).execute().use { it.code }
+    }
+
+    /** Saved on the phone first, so it still reaches the server if there is no connection now. */
+    private suspend fun record(method: String, path: String, body: String? = null) {
+        Outbox.add(Outbox.Item(method, path, body))
+        Outbox.flush(this)
+    }
+
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     suspend fun health(): Boolean = runCatching { call("GET", "/health"); true }.getOrDefault(false)
@@ -186,7 +199,7 @@ class Api(val base: String, val key: String) {
     suspend fun purgeOld(): Int = Regex("\"removed\"\\s*:\\s*(\\d+)").find(call("POST", "/rename/purge_old", "{}"))?.groupValues?.get(1)?.toInt() ?: 0
 
     suspend fun feedback(trackId: String, like: Boolean, never: Boolean) {
-        call("PUT", "/feedback/$trackId", "{\"really_like\":$like,\"never_play\":$never}")
+        record("PUT", "/feedback/$trackId", "{\"really_like\":$like,\"never_play\":$never}")
     }
 
     suspend fun postPlay(
@@ -198,7 +211,8 @@ class Api(val base: String, val key: String) {
             |"artist_id":${q(track.artist_id)},"started_at":"$startedAt","listened_s":$listenedS,
             |"length_s":${track.duration_s},"end_reason":"$reason","context":"user_collection","source":"phone"}"""
             .trimMargin().replace("\n", "")
-        call("POST", "/events/play", body)
+        // an error is not worth keeping: offline, every song that is not downloaded would be reported as broken
+        if (errored) call("POST", "/events/play", body) else record("POST", "/events/play", body)
     }
 
     private fun q(s: String?) = if (s == null) "null" else "\"" + s.replace("\"", "\\\"") + "\""
@@ -251,8 +265,8 @@ class Api(val base: String, val key: String) {
     suspend fun mixSettings(): MixSettings = json.decodeFromString(call("GET", "/mix/settings"))
     suspend fun putMixSettings(p: MixPut) { call("PUT", "/mix/settings", json.encodeToString(MixPut.serializer(), p)) }
     suspend fun flagsDetail(): List<CheckItem> = json.decodeFromString(call("GET", "/flags/detail"))
-    suspend fun clearFlag(trackId: String) { call("DELETE", "/flags/$trackId") }
-    suspend fun setFlag(trackId: String, flag: String) { call("PUT", "/flags/$trackId", "{\"flag\":\"$flag\"}") }
+    suspend fun clearFlag(trackId: String) { record("DELETE", "/flags/$trackId") }
+    suspend fun setFlag(trackId: String, flag: String) { record("PUT", "/flags/$trackId", "{\"flag\":\"$flag\"}") }
     /** Clears the backend's list cache and this phone's saved lists, so the next load is fresh from Plex. */
     suspend fun refreshLibrary() {
         call("POST", "/cache/clear")

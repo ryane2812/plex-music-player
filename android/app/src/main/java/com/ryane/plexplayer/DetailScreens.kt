@@ -56,6 +56,7 @@ fun TrackListScreen(
     extraHeader: (@Composable () -> Unit)? = null,
     albumId: String? = null,
     radio: Pair<String, String>? = null,
+    dlKey: String? = null,
 ) {
     val player = LocalPlayer.current
     val cs = MaterialTheme.colorScheme
@@ -83,6 +84,15 @@ fun TrackListScreen(
                         if (radio != null) RadioPill(radio.first, radio.second, Modifier.weight(1f))
                     }
                 }
+                if (dlKey != null) item {
+                    // a saved Daily Mix is a snapshot of these songs, so tomorrow's mix gets its own Download button
+                    val mixCopy = dlKey == "savedmix"
+                    DownloadPill(
+                        if (mixCopy) "savedmix:${tracks.map { it.id }.hashCode()}" else dlKey,
+                        if (mixCopy) "$title, saved ${java.time.LocalDate.now()}" else title,
+                        tracks, Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(),
+                    )
+                }
                 itemsIndexed(tracks, key = { i, t -> "$i-${t.id}" }) { i, t ->
                     TrackRow(t, showNumber = showNumbers, showArt = !showNumbers) { player.playQueue(tracks, i, from) }
                 }
@@ -101,7 +111,8 @@ fun AlbumScreen(album: Album, onBack: () -> Unit) {
         title = album.title,
         subtitle = listOfNotNull(album.artist, album.year?.toString()).joinToString(" · "),
         thumb = album.thumb, from = album.title, showNumbers = true,
-        load = { api.albumTracks(album.id) }, onBack = onBack, radio = "album" to album.id,
+        load = { runCatching { api.albumTracks(album.id) }.getOrElse { Downloads.group("album:${album.id}")?.tracks ?: throw it } },
+        onBack = onBack, radio = "album" to album.id, dlKey = "album:${album.id}",
     )
 }
 
@@ -110,7 +121,8 @@ fun PlaylistScreen(p: Playlist, onBack: () -> Unit) {
     val api = LocalApi.current
     TrackListScreen(
         title = p.title, subtitle = null, thumb = p.thumb, from = p.title, showNumbers = false,
-        load = { api.playlistTracks(p.id) }, onBack = onBack,
+        load = { runCatching { api.playlistTracks(p.id) }.getOrElse { Downloads.group("playlist:${p.id}")?.tracks ?: throw it } },
+        onBack = onBack, dlKey = "playlist:${p.id}",
     )
 }
 
@@ -173,7 +185,8 @@ fun MixScreen(onBack: () -> Unit) {
     fun pick(s: String) { style = s; scope.launch { runCatching { api.putMixSettings(MixPut(style = s)) } } }
     TrackListScreen(
         title = "Daily Mix", subtitle = "Preview, then press Play", thumb = null, from = "Daily Mix", showNumbers = false,
-        load = { api.mixLatest().mix?.tracks ?: emptyList() }, onBack = onBack, reloadKey = tick,
+        load = { runCatching { api.mixLatest().mix?.tracks ?: emptyList() }.getOrElse { Downloads.group(Downloads.AUTO_MIX)?.tracks ?: throw it } },
+        onBack = onBack, reloadKey = tick, dlKey = "savedmix",
         extraHeader = {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

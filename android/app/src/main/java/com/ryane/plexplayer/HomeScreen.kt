@@ -45,6 +45,7 @@ fun HomeScreen(
     onAlbum: (Album) -> Unit,
     onPlaylist: (Playlist) -> Unit,
     onPlayTracks: (List<Track>, Int) -> Unit,
+    onDownloads: () -> Unit,
 ) {
     val api = LocalApi.current
     val cs = MaterialTheme.colorScheme
@@ -142,6 +143,11 @@ fun HomeScreen(
                 }
             }
             }
+        }
+        item {
+            val n = Downloads.have.size
+            PillChip(if (n == 0) "Downloads" else "Downloads · $n songs", false,
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth(), icon = Ic.Download, onClick = onDownloads)
         }
         if (days.isNotEmpty()) {
             item { SectionTitle("Saved for today") }
