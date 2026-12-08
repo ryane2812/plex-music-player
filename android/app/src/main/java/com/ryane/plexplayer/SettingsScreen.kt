@@ -131,6 +131,33 @@ fun SettingsScreen(
             }
         }
 
+        SectionTitle("Artist page")
+        var singleMax by remember { mutableStateOf("") }
+        var epMax by remember { mutableStateOf("") }
+        var epTitle by remember { mutableStateOf(true) }
+        var relMsg by remember { mutableStateOf("") }
+        fun show(r: ReleaseRules) { singleMax = r.single_max.toString(); epMax = r.ep_max.toString(); epTitle = r.ep_title }
+        LaunchedEffect(api) { runCatching { api.releaseRules() }.onSuccess { show(it) } }
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Counts the songs you have. Anything bigger than an EP is an album.", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            PrexTextField(singleMax, { singleMax = it.filter(Char::isDigit) }, label = "A single has at most (songs)", singleLine = true, modifier = Modifier.fillMaxWidth())
+            PrexTextField(epMax, { epMax = it.filter(Char::isDigit) }, label = "An EP has at most (songs)", singleLine = true, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("A title with \"EP\" is always an EP", modifier = Modifier.weight(1f))
+                Switch(checked = epTitle, onCheckedChange = { epTitle = it })
+            }
+            PillChip("Save", true, Modifier.fillMaxWidth()) {
+                val s = singleMax.toIntOrNull()
+                val e = epMax.toIntOrNull()
+                if (s == null || e == null) relMsg = "Fill in both numbers"
+                else scope.launch {
+                    relMsg = runCatching { api.saveReleaseRules(ReleaseRules(s, e, epTitle)) }
+                        .map { show(it); "Saved" }.getOrElse { "Failed: ${it.message}" }
+                }
+            }
+            if (relMsg.isNotEmpty()) Text(relMsg, fontSize = 13.sp, color = cs.onSurfaceVariant)
+        }
+
         SectionTitle("Playback")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val ctx = androidx.compose.ui.platform.LocalContext.current

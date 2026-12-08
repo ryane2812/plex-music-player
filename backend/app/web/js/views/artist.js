@@ -5,7 +5,8 @@ import { sortBar, tile, albumMenu, artistTracks, shuffle, go, trackTable, groupB
 import * as P from '../player.js';
 
 export default async function ({ params: [id] }) {
-  const [own, cr, all] = await Promise.all([api.artistAlbums(id), api.credits(id).catch(() => null), api.artists().catch(() => [])]);
+  const [own, cr, all, rules] = await Promise.all([api.artistAlbums(id), api.credits(id).catch(() => null), api.artists().catch(() => []),
+    api.releaseRules().catch(() => ({ single_max: 3, ep_max: 6, ep_title: true }))]);
   const shared = cr?.shared_albums || []; // albums credited to several artists show under each of them
   const features = cr?.features || [];
   const name = all.find((a) => a.id === id)?.name || own[0]?.artist || 'Artist';
@@ -22,11 +23,15 @@ export default async function ({ params: [id] }) {
       h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'),
       h('a', { class: 'btn', href: `#/pull/${encodeURIComponent(name)}`, title: 'Find everything this artist has on YouTube Music that you do not have' }, 'Get missing music…'), selectButton()),
     ...(() => {
-      // one list in release order: the artist's own albums and the shared ones together, split into albums and singles
+      // one list in release order: the artist's own albums and the shared ones together, split into albums, EPs and singles
       const all = [...own.map((x) => [x, x.year ? String(x.year) : '']), ...shared.map((x) => [x, x.artist || 'Shared album'])]
         .sort((x, y) => (x[0].year || 9999) - (y[0].year || 9999) || String(x[0].title).localeCompare(String(y[0].title)));
-      const isSingle = (x) => x.tracks != null && x.tracks <= 3;
-      const albums = all.filter(([x]) => !isSingle(x)), singles = all.filter(([x]) => isSingle(x));
+      // same rule as the phone app; the numbers come from Settings > Artist page
+      const kind = (x) => {
+        if (rules.ep_title && /\bEP\b/.test(x.title)) return 'EPs';
+        if (x.tracks == null || x.tracks > rules.ep_max) return 'Albums';
+        return x.tracks > rules.single_max ? 'EPs' : 'Singles';
+      };
       const grid = (list) => {
         const g = h('div', { class: 'grid' });
         g.draw = (key, dir) => {
@@ -36,10 +41,10 @@ export default async function ({ params: [id] }) {
         g.draw(null, 1);
         return g;
       };
-      const ga = grid(albums), gs = grid(singles);
-      const bar = sortBar([['year', 'Year'], ['title', 'Title']], (k, d) => { ga.draw(k, d); gs.draw(k, d); });
-      return [h('h3', null, `Albums (${albums.length})`), bar, ga,
-        ...(singles.length ? [h('h3', null, `Singles (${singles.length})`), h('p', { class: 'muted small' }, 'Releases with three songs or fewer.'), gs] : [])];
+      const groups = ['Albums', 'EPs', 'Singles'].map((name) => [name, all.filter(([x]) => kind(x) === name)])
+        .filter(([, list]) => list.length).map(([name, list]) => [name, list.length, grid(list)]);
+      const bar = sortBar([['year', 'Year'], ['title', 'Title']], (k, d) => groups.forEach(([, , g]) => g.draw(k, d)));
+      return [bar, ...groups.flatMap(([name, n, g]) => [h('h3', null, `${name} (${n})`), g])];
     })());
   if (features.length) {
     root.append(h('h3', null, `Features (${features.length})`),

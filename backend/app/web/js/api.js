@@ -101,6 +101,8 @@ export const api = {
   logSeek: (e) => fetch('/events/seek', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-API-Key': getKey() }, body: JSON.stringify(e) }).catch(() => {}),
   logPlay: (e, keepalive) => fetch('/events/play', { method: 'POST', keepalive: !!keepalive,
     headers: { 'X-API-Key': getKey(), 'Content-Type': 'application/json' }, body: JSON.stringify(e) }),
+  releaseRules: () => get('/settings/releases'),
+  setReleaseRules: (r) => call('PUT', '/settings/releases', r),
   emojis: () => get('/settings/emojis'),
   setEmojis: (e) => call('PUT', '/settings/emojis', e),
   resetEmojis: () => call('DELETE', '/settings/emojis'),

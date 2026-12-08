@@ -137,13 +137,13 @@ fun PlaylistScreen(p: Playlist, onBack: () -> Unit) {
     )
 }
 
-/** Albums, EPs or singles, judged by how many songs are in the library (or "EP" in the title). */
-private fun releaseKind(a: Album): String {
+/** Albums, EPs or singles, judged by how many songs are in the library (or "EP" in the title). Same rule as the web. */
+private fun releaseKind(a: Album, rules: ReleaseRules): String {
     val n = a.tracks
     return when {
-        Regex("\\bEP\\b").containsMatchIn(a.title) -> "EPs"
-        n == null || n > 6 -> "Albums"
-        n > 3 -> "EPs"
+        rules.ep_title && Regex("\\bEP\\b").containsMatchIn(a.title) -> "EPs"
+        n == null || n > rules.ep_max -> "Albums"
+        n > rules.single_max -> "EPs"
         else -> "Singles"
     }
 }
@@ -153,6 +153,8 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
     val api = LocalApi.current
     val menu = LocalMenu.current
     val player = LocalPlayer.current
+    var rules by remember { androidx.compose.runtime.mutableStateOf(ReleaseRules()) }
+    LaunchedEffect(api) { runCatching { api.releaseRules() }.onSuccess { rules = it } }
     Column(Modifier.fillMaxWidth()) {
         LaunchedEffect(artist.id) { player.loadGroupRanks("artist", listOf(artist.id)) }
         TopBar(artist.name, onBack) { GroupMarks("artist", artist.id, 26.dp) }
@@ -167,7 +169,7 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { RadioPill("artist", artist.id, Modifier.fillMaxWidth()) }
                 }
                 listOf("Albums", "EPs", "Singles").forEach { kind ->
-                val group = albums.filter { releaseKind(it) == kind }
+                val group = albums.filter { releaseKind(it, rules) == kind }
                 if (group.isNotEmpty()) item(key = "head-$kind") {
                     Text("$kind (${group.size})", fontSize = 18.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))

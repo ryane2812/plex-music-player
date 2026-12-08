@@ -213,6 +213,26 @@ export default async function () {
   phBox.append(phMsg, h('div', { class: 'row' }, phRun, phClear));
   root.append(phBox);
 
+  // Artist page: where singles end and albums begin. Shared with the phone app.
+  const relBox = h('div', { class: 'card stack' }, h('b', null, 'Artist page'), h('p', { class: 'muted' }, 'Checking…'));
+  api.releaseRules().then((r) => {
+    const num = (value) => h('input', { type: 'number', min: '0', max: '30', value: String(value), style: { width: '80px' } });
+    const single = num(r.single_max), ep = num(r.ep_max), title = h('input', { type: 'checkbox', checked: r.ep_title });
+    const save = h('button', { class: 'btn primary' }, 'Save');
+    save.onclick = guard(save, async () => {
+      if (single.value === '' || ep.value === '') { toast('Fill in both numbers.', 'error'); return; }
+      const got = await api.setReleaseRules({ single_max: Number(single.value), ep_max: Number(ep.value), ep_title: title.checked });
+      single.value = got.single_max; ep.value = got.ep_max; toast('Saved.');
+    });
+    relBox.replaceChildren(h('b', null, 'Artist page'),
+      h('p', { class: 'muted small' }, 'Counts the songs you have. Anything bigger than an EP is an album.'),
+      h('label', { class: 'row' }, h('span', { style: { width: '220px' } }, 'A single has at most this many songs'), single),
+      h('label', { class: 'row' }, h('span', { style: { width: '220px' } }, 'An EP has at most this many songs'), ep),
+      h('label', { class: 'row' }, title, h('span', null, 'Always treat a title with "EP" in it as an EP')),
+      h('div', { class: 'row' }, save));
+  }).catch((e) => relBox.replaceChildren(h('b', null, 'Artist page'), h('p', { class: 'err' }, e.message)));
+  root.append(relBox);
+
   // emojis
   const emBox = h('div', { class: 'card stack' }, h('b', null, 'Ranking emojis for Android Auto'), h('p', { class: 'muted small' }, 'The car can only show text, so it uses these. The web and phone apps show the Prex icons.'));
   const em = await api.emojis();

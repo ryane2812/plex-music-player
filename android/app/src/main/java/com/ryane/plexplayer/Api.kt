@@ -33,6 +33,10 @@ data class Album(
     val tracks: Int? = null,
 )
 
+/** Where the artist page splits singles, EPs and albums (set in Settings, stored on the server). */
+@Serializable
+data class ReleaseRules(val single_max: Int = 3, val ep_max: Int = 6, val ep_title: Boolean = true)
+
 @Serializable
 data class Track(
     val id: String,
@@ -218,6 +222,10 @@ class Api(val base: String, val key: String) {
     }
 
     private fun q(s: String?) = if (s == null) "null" else "\"" + s.replace("\"", "\\\"") + "\""
+
+    suspend fun releaseRules(): ReleaseRules = json.decodeFromString(call("GET", "/settings/releases"))
+    suspend fun saveReleaseRules(r: ReleaseRules): ReleaseRules =
+        json.decodeFromString(call("PUT", "/settings/releases", json.encodeToString(ReleaseRules.serializer(), r)))
 
     suspend fun emojis(): Map<String, String> =
         json.decodeFromString(MapSerializer(String.serializer(), String.serializer()), call("GET", "/settings/emojis"))

@@ -10,6 +10,7 @@ from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 
 from . import cleanup, db, mix_job, plex
+from . import releases
 from .ranking import (DEFAULT_EMOJIS, Grade, Tier, TrackHistory, grade_play,
                       learn_outro, rank, rank_group)
 
@@ -50,6 +51,12 @@ class PlayEvent(BaseModel):
 class Feedback(BaseModel):
     really_like: bool = False
     never_play: bool = False
+
+
+class ReleaseRules(BaseModel):
+    single_max: int
+    ep_max: int
+    ep_title: bool = True
 
 
 class Emojis(BaseModel):
@@ -622,6 +629,16 @@ def reset_emojis():
     conn = db.connect()
     db.set_setting(conn, "emojis", {})
     return _emojis(conn)
+
+
+@app.get("/settings/releases", dependencies=[Depends(auth)])
+def get_release_rules():
+    return releases.get(db.connect())
+
+
+@app.put("/settings/releases", dependencies=[Depends(auth)])
+def put_release_rules(r: ReleaseRules):
+    return releases.save(db.connect(), r.single_max, r.ep_max, r.ep_title)
 
 
 # ---- Plex library (read-only) ----
