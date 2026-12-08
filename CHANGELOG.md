@@ -25,3 +25,4 @@ One line per version. Versions are MAJOR.MINOR.patch; the patch number is added 
 - 1.6.4: Phone artist page shows albums, EPs and singles as a grid of large covers with the title and year underneath, like the web app. Two across on a phone held upright, more on wider screens.
 - 1.6.5: Trim (web and phone): a cut dragged to the very start or end of a song now stays there. Snap to quiet spot used to pull it back after you let go.
 - 1.6.6: Phone widget: the album cover now shows (it uses the same saved covers as Android Auto and retries if the first try fails). The cover, text and buttons grow to fit the widget, and it can be made taller for a two-row layout.
+- 1.6.7: Phone battery: Prex now pauses after a minute of a song failing to load, or after 10 minutes of another app holding the audio, so it no longer keeps the phone awake while silent. Press play to go on.

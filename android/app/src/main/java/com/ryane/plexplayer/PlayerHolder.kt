@@ -80,6 +80,37 @@ class PlayerHolder(private val ctx: Context) {
         }
     }
 
+    // Waiting with "play" still on keeps the phone awake, so every wait has an end: pause, and you press play to go again.
+    private val stallStop = Runnable {
+        PlayLog.add(ctx, "still loading after a minute: pausing to save battery")
+        exo.pause()
+    }
+    private val heldStop = Runnable {
+        PlayLog.add(ctx, "another app has had the audio for 10 minutes: pausing to save battery")
+        exo.pause()
+    }
+    private var loadingWatched = false
+    private var heldWatched = false
+
+    /** Starts or cancels the timers above. Each runs from when the wait began, even if the app skips a song meanwhile. */
+    private fun watchWaits() {
+        val held = exo.playWhenReady && exo.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        val loading = exo.playWhenReady && !held && exo.playbackState == Player.STATE_BUFFERING
+        if (loading != loadingWatched) {
+            loadingWatched = loading
+            if (loading) {
+                handler.postDelayed(stallRetry, 15_000)
+                handler.postDelayed(stallStop, 60_000)
+            } else {
+                handler.removeCallbacks(stallRetry); handler.removeCallbacks(stallSkip); handler.removeCallbacks(stallStop)
+            }
+        }
+        if (held != heldWatched) {
+            heldWatched = held
+            if (held) handler.postDelayed(heldStop, 600_000) else handler.removeCallbacks(heldStop)
+        }
+    }
+
     private fun api() = ApiProvider.get(ctx)
 
     // What was playing is kept on the phone and restored on the next start. It is written only when the queue changes, the
@@ -156,10 +187,12 @@ class PlayerHolder(private val ctx: Context) {
                 }
                 PlayLog.add(ctx, (if (playWhenReady) "play" else "PAUSE") + " requested by: $why")
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) exo.play()
+                watchWaits()
             }
 
             override fun onPlaybackSuppressionReasonChanged(reason: Int) {
                 PlayLog.add(ctx, "playback held back, reason $reason" + if (reason == 1) " (audio focus is held by another app)" else "")
+                watchWaits()
             }
 
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { syncQueue() }
@@ -204,8 +237,7 @@ class PlayerHolder(private val ctx: Context) {
 
             override fun onPlaybackStateChanged(state: Int) {
                 PlayLog.add(ctx, "state " + when (state) { Player.STATE_IDLE -> "idle"; Player.STATE_BUFFERING -> "loading"; Player.STATE_READY -> "ready"; else -> "ended" })
-                handler.removeCallbacks(stallRetry); handler.removeCallbacks(stallSkip)
-                if (state == Player.STATE_BUFFERING && exo.playWhenReady) handler.postDelayed(stallRetry, 15_000)
+                watchWaits()
                 if (state == Player.STATE_READY) errorSkips = 0
                 durationMs = exo.duration.coerceAtLeast(0)
                 if (state == Player.STATE_ENDED) {
