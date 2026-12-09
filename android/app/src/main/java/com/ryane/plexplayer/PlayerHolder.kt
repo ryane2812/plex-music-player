@@ -89,6 +89,19 @@ class PlayerHolder(private val ctx: Context) {
         PlayLog.add(ctx, "another app has had the audio for 10 minutes: pausing to save battery")
         exo.pause()
     }
+    // Another app (a game, a video) took the audio for good, which pauses Prex. If the Settings switch is on, start again by
+    // itself shortly after, unless a phone call is going on or it already did so a few seconds ago (two apps fighting).
+    private var lastAutoResume = 0L
+    private val resumeAfterFocusLoss = Runnable {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val now = System.currentTimeMillis()
+        if (!exo.playWhenReady && prefs.keepPlayingOverOthers && !previewing &&
+            am.mode == android.media.AudioManager.MODE_NORMAL && now - lastAutoResume > 5_000) {
+            lastAutoResume = now
+            PlayLog.add(ctx, "audio was taken by another app: starting again by itself")
+            exo.play()
+        }
+    }
     private var loadingWatched = false
     private var heldWatched = false
 
@@ -187,6 +200,9 @@ class PlayerHolder(private val ctx: Context) {
                 }
                 PlayLog.add(ctx, (if (playWhenReady) "play" else "PAUSE") + " requested by: $why")
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) exo.play()
+                handler.removeCallbacks(resumeAfterFocusLoss)
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS && prefs.keepPlayingOverOthers)
+                    handler.postDelayed(resumeAfterFocusLoss, 2_000)
                 watchWaits()
             }
 

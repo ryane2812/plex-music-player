@@ -160,6 +160,13 @@ fun SettingsScreen(
 
         SectionTitle("Playback")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            var keepOver by remember { mutableStateOf(prefs.keepPlayingOverOthers) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Keep playing when a game or app takes the audio", modifier = Modifier.weight(1f))
+                Switch(checked = keepOver, onCheckedChange = { keepOver = it; prefs.keepPlayingOverOthers = it })
+            }
+            Text("Prex starts again by itself 2 seconds after another app takes the audio. Not during phone calls. Turn off if another music app should win.",
+                fontSize = 12.sp, color = cs.onSurfaceVariant)
             val ctx = androidx.compose.ui.platform.LocalContext.current
             Text("If music stutters with the screen off, set this app to Unrestricted (or \"Not optimized\") in battery settings so Android doesn't throttle it.",
                 fontSize = 12.sp, color = cs.onSurfaceVariant)

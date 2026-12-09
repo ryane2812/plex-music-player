@@ -33,6 +33,11 @@ class Prefs(ctx: Context) {
         get() = sp.getString("mix", "balanced") ?: "balanced"
         set(v) = sp.edit().putString("mix", v).apply()
 
+    /** When a game or another app takes the audio for good, start playing again by itself a moment later. */
+    var keepPlayingOverOthers: Boolean
+        get() = sp.getBoolean("keep_over_others", true)
+        set(v) = sp.edit().putBoolean("keep_over_others", v).apply()
+
     var recent: List<Track>
         get() = runCatching {
             json.decodeFromString(ListSerializer(Track.serializer()), sp.getString("recent", "[]") ?: "[]")
