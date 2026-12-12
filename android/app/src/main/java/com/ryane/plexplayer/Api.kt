@@ -279,6 +279,8 @@ class Api(val base: String, val key: String) {
     suspend fun flagsDetail(): List<CheckItem> = json.decodeFromString(call("GET", "/flags/detail"))
     suspend fun clearFlag(trackId: String) { record("DELETE", "/flags/$trackId") }
     suspend fun setFlag(trackId: String, flag: String) { record("PUT", "/flags/$trackId", "{\"flag\":\"$flag\"}") }
+    /** The player found a damaged file by itself: mark it broken, but never replace a flag you set. */
+    suspend fun autoFlagBroken(trackId: String) { record("PUT", "/flags/$trackId", "{\"flag\":\"broken\",\"only_if_unflagged\":true}") }
     /** Clears the backend's list cache and this phone's saved lists, so the next load is fresh from Plex. */
     suspend fun refreshLibrary() {
         call("POST", "/cache/clear")

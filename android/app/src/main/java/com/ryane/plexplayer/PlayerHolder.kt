@@ -61,6 +61,11 @@ class PlayerHolder(private val ctx: Context) {
     private var errorItem: String? = null
     private var errorRetried = false
     private var errorSkips = 0
+    /** How far past a damaged spot in a file to jump on each try in the same play of a song, before giving up on it. */
+    private val damagedJumps = longArrayOf(2_000, 5_000, 15_000)
+    private var errorJumps = 0
+    /** Songs already marked broken this session, so each is sent once. */
+    private val autoFlagged = mutableSetOf<String>()
     /** Set when the app itself moves past a song that will not load, so it is not recorded as you skipping it. */
     private var forcedSkip = false
 
@@ -215,6 +220,8 @@ class PlayerHolder(private val ctx: Context) {
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 PlayLog.add(ctx, "next song started (" + (if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) "automatic" else "reason $reason") + "): " + (item?.mediaMetadata?.title ?: "?"))
+                // every new play of a song gets its own retry and jumps (before, a song that failed once was dropped at once the next time)
+                errorItem = null; errorRetried = false; errorJumps = 0
                 syncQueue()
                 extendRadio()
                 saveProgress()
@@ -234,7 +241,25 @@ class PlayerHolder(private val ctx: Context) {
                 // try it once more, then log the error and go on to the next song.
                 val i = exo.currentMediaItemIndex
                 val t = queue.getOrNull(i)
-                if (errorItem != t?.id) { errorItem = t?.id; errorRetried = false }
+                if (errorItem != t?.id) { errorItem = t?.id; errorRetried = false; errorJumps = 0 }
+                // A damaged spot inside the file (stray bytes, a tag in the middle, two files joined): the song played
+                // fine up to here, so jump a little past the spot and keep going instead of leaving the song.
+                val pos = exo.currentPosition
+                val dur = exo.duration.takeIf { it > 0 } ?: ((t?.duration_s ?: 0.0) * 1000).toLong()
+                if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED &&
+                    pos > 1_000 && errorJumps < damagedJumps.size) {
+                    val target = pos + damagedJumps[errorJumps]
+                    if (dur <= 0 || target < dur - 3_000) {
+                        errorJumps++
+                        PlayLog.add(ctx, "damaged spot in the file at ${pos / 1000}s: jumping ahead to ${target / 1000}s")
+                        if (t != null && !previewing && autoFlagged.add(t.id)) {
+                            PlayLog.add(ctx, "marked as broken file: ${t.title}")
+                            scope.launch(Dispatchers.IO) { runCatching { api().autoFlagBroken(t.id) } }
+                        }
+                        exo.seekTo(i, target); exo.prepare(); exo.play()
+                        return
+                    }
+                }
                 if (!errorRetried) {
                     errorRetried = true
                     exo.prepare(); exo.play()

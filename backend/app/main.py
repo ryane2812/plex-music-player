@@ -1524,6 +1524,8 @@ def ai_playlist_status():
 
 class FlagBody(BaseModel):
     flag: str
+    # set by the player when it finds a damaged file by itself: never replaces a flag you set (explicit, remove, ...)
+    only_if_unflagged: bool = False
 
 
 @app.put("/flags/{track_id}", dependencies=[Depends(auth)])
@@ -1531,10 +1533,11 @@ def set_flag(track_id: str, f: FlagBody):
     if f.flag not in ("removal", "explicit", "broken", "attention"):
         raise HTTPException(400, "flag must be removal, explicit, broken or attention")
     conn = db.connect()
+    conflict = ("DO NOTHING" if f.only_if_unflagged else
+                "DO UPDATE SET flag=excluded.flag, source=excluded.source, updated_at=excluded.updated_at")
     conn.execute(
-        "INSERT INTO flags(track_id, flag, source, updated_at) VALUES(?,?,?,?) "
-        "ON CONFLICT(track_id) DO UPDATE SET flag=excluded.flag, source=excluded.source, updated_at=excluded.updated_at",
-        (track_id, f.flag, "phone", now()))
+        "INSERT INTO flags(track_id, flag, source, updated_at) VALUES(?,?,?,?) ON CONFLICT(track_id) " + conflict,
+        (track_id, f.flag, "player" if f.only_if_unflagged else "phone", now()))
     conn.commit()
     return {"track_id": track_id, "flag": f.flag}
 
