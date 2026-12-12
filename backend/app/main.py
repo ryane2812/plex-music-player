@@ -99,9 +99,42 @@ def radio_start(body: RadioIn):
     """Songs that sound like a seed song, album or artist. Send `exclude` (what is already queued) to get more."""
     from . import radio
     try:
-        return _plex(lambda: radio.build(body.kind, body.id, min(max(body.length, 10), 150), set(body.exclude)))
+        def go():
+            credits = _artist_credits(body.id) if body.kind == "artist" else None
+            return radio.build(body.kind, body.id, min(max(body.length, 10), 150), body.exclude, credits=credits)
+        return _plex(go)
     except RuntimeError as e:
         raise HTTPException(502, str(e))
+
+
+def _artist_credits(artist_id):
+    """Features and shared albums for an artist (hand-made overrides included), plus the whole guest index."""
+    try:
+        c = credits_for_artist(artist_id)
+    except Exception:  # noqa: BLE001  (credits not ready: the radio still plays the artist's own songs)
+        c = {"features": [], "shared_albums": []}
+    c["index"] = _credits.state["features"]
+    return c
+
+
+@app.get("/library/artists/{artist_id}/shuffle", dependencies=[Depends(auth)])
+def artist_shuffle(artist_id: str):
+    """Artist Shuffle: all of an artist's songs in random order, including songs they are a guest on and shared albums.
+    Purely random, like Shuffle library; only never-play and broken/removal-flagged songs are left out."""
+    from . import radio
+
+    def go():
+        by_artist, by_album = {}, {}
+        for t in mix_job.all_tracks():
+            by_artist.setdefault(t["artist_id"], []).append(t)
+            by_album.setdefault(t["album_id"], []).append(t)
+        c = _artist_credits(artist_id)
+        return radio.artist_songs(artist_id, by_artist, by_album, mix_job.load_stats(db.connect()),
+                                  c.get("features", []), c.get("shared_albums", []))
+    tracks = _plex(go)
+    if not tracks:
+        raise HTTPException(404, "no songs found for this artist")
+    return {"tracks": tracks}
 
 
 class ForgottenIn(BaseModel):

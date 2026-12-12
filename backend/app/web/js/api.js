@@ -89,6 +89,7 @@ export const api = {
   recentAlbums: () => cached('recent', 120000, () => get('/library/recent-albums')),
   credits: (id) => get(`/credits/artist/${id}`),
   artistAlbums: (id) => get(`/library/artists/${id}/albums`),
+  artistShuffle: (id) => get(`/library/artists/${id}/shuffle`), // all their songs incl. features, random order
   albumTracks: (id) => get(`/library/albums/${id}/tracks`),
   search: (q) => get(`/library/search?q=${enc(q)}`),
   track: (id) => get(`/track/${id}`),

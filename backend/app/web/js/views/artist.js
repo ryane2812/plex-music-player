@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { iconLabel } from '../icons.js';
 import { h, toast } from '../ui.js';
-import { sortBar, tile, albumMenu, artistTracks, shuffle, go, trackTable, groupBadge, selectButton } from '../components.js';
+import { sortBar, tile, albumMenu, artistTracks, go, trackTable, groupBadge, selectButton } from '../components.js';
 import * as P from '../player.js';
 
 export default async function ({ params: [id] }) {
@@ -11,15 +11,19 @@ export default async function ({ params: [id] }) {
   const features = cr?.features || [];
   const name = all.find((a) => a.id === id)?.name || own[0]?.artist || 'Artist';
   const root = h('div');
-  const play = (sh) => async () => {
-    try { const t = await artistTracks(id); P.playQueue(sh ? shuffle(t) : t, 0, name); } catch (e) { toast(e.message, 'error'); }
+  const play = async () => {
+    try { P.playQueue(await artistTracks(id), 0, name); } catch (e) { toast(e.message, 'error'); }
+  };
+  // Shuffle: every song of theirs, including ones they are a guest on, purely random (the server mixes them)
+  const shuffleAll = async () => {
+    try { P.playQueue((await api.artistShuffle(id)).tracks, 0, name); } catch (e) { toast(e.message, 'error'); }
   };
   const albumTile = (a, sub) => tile({ thumb: a.thumb, title: a.title, sub, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y, shared.includes(a) ? id : null, () => location.reload()) });
   root.append(h('h2', null, groupBadge('artist', id), name),
     h('div', { class: 'row', style: { marginBottom: '8px' } },
-      h('button', { class: 'btn primary', onclick: play(false) }, iconLabel('play', 'Play all')),
-      h('button', { class: 'btn', onclick: play(true) }, 'Shuffle'),
-      h('button', { class: 'btn', title: 'Endless songs that sound like this artist', onclick: async () => { try { toast('Starting radio…'); await P.startRadio('artist', id); } catch (e) { toast(e.message, 'error'); } } }, iconLabel('radio', 'Radio')),
+      h('button', { class: 'btn primary', onclick: play }, iconLabel('play', 'Play all')),
+      h('button', { class: 'btn', title: 'Random order, all their songs including features', onclick: shuffleAll }, iconLabel('shuffle', 'Shuffle')),
+      h('button', { class: 'btn', title: 'Endless radio: about 75% this artist (their songs, features and collaborators), 25% similar artists', onclick: async () => { try { toast('Starting radio…'); await P.startRadio('artist', id); } catch (e) { toast(e.message, 'error'); } } }, iconLabel('radio', 'Radio')),
       h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'),
       h('a', { class: 'btn', href: `#/pull/${encodeURIComponent(name)}`, title: 'Find everything this artist has on YouTube Music that you do not have' }, 'Get missing music…'), selectButton()),
     ...(() => {

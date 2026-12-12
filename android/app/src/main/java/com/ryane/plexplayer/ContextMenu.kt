@@ -126,7 +126,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             val a = target.a
             title = a.name
             val all: suspend () -> List<Track> = { api.artistAlbums(a.id).flatMap { api.albumTracks(it.id) } }
-            acts += Act(Ic.Shuffle, "Shuffle all songs") { withTracks(all) { player.playQueue(it.shuffled(), 0, a.name) } }
+            acts += Act(Ic.Shuffle, "Shuffle all songs") { withTracks({ api.artistShuffle(a.id) }) { player.playQueue(it, 0, a.name) } }
             acts += Act(Ic.QueueAdd, "Add all to queue") { withTracks(all) { player.addToQueue(it) } }
             acts += Act(Ic.Radio, "Start radio from this artist") { radio("artist", a.id) }
             if (Downloads.group("artist:${a.id}") != null) acts += Act(Ic.Download, "Remove download") { Downloads.remove("artist:${a.id}"); onDismiss() }

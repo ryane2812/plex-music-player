@@ -51,6 +51,22 @@ fun RadioPill(kind: String, id: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** Artist Shuffle: all of an artist's songs (features and shared albums too) in random order. */
+@Composable
+fun ArtistShufflePill(artistId: String, name: String, modifier: Modifier = Modifier) {
+    val api = LocalApi.current
+    val player = LocalPlayer.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var note by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    Column(modifier) {
+        PillChip(if (note == "…") "Mixing…" else "Shuffle", false, Modifier.fillMaxWidth(), icon = Ic.Shuffle) {
+            note = "…"
+            scope.launch { note = runCatching { player.playQueue(api.artistShuffle(artistId), 0, name) }.fold({ "" }, { "Shuffle failed: ${it.message}" }) }
+        }
+        if (note.isNotEmpty() && note != "…") Text(note, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+    }
+}
+
 /** Album or playlist page: header, Play / Shuffle, and the track list with ranking icons. */
 @Composable
 fun TrackListScreen(
@@ -191,7 +207,10 @@ fun ArtistScreen(artist: Artist, onBack: () -> Unit, onAlbum: (Album) -> Unit) {
             ) {
                 val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
                 item(key = "artist-radio", span = full) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { RadioPill("artist", artist.id, Modifier.fillMaxWidth()) }
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ArtistShufflePill(artist.id, artist.name, Modifier.weight(1f))
+                        RadioPill("artist", artist.id, Modifier.weight(1f))
+                    }
                 }
                 listOf("Albums", "EPs", "Singles").forEach { kind ->
                     val group = albums.filter { releaseKind(it, rules) == kind }

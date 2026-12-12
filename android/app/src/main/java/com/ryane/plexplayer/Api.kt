@@ -172,6 +172,8 @@ class Api(val base: String, val key: String) {
 
     suspend fun credits(id: String): Credits = json.decodeFromString(call("GET", "/credits/artist/$id"))
     suspend fun artistAlbums(id: String): List<Album> = json.decodeFromString(call("GET", "/library/artists/$id/albums"))
+    /** Artist Shuffle: all their songs, including features and shared albums, already in random order. */
+    suspend fun artistShuffle(id: String): List<Track> = json.decodeFromString<RadioResp>(call("GET", "/library/artists/$id/shuffle")).tracks
     suspend fun albumTracks(id: String): List<Track> = json.decodeFromString(call("GET", "/library/albums/$id/tracks"))
     suspend fun playlists(): List<Playlist> = json.decodeFromString(call("GET", "/library/playlists"))
     suspend fun playlistTracks(id: String): List<Track> = json.decodeFromString(call("GET", "/library/playlists/$id/tracks"))

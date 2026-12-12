@@ -196,7 +196,7 @@ export function artistMenu(a, x, y) {
   const run = (fn) => async () => { try { fn(await artistTracks(a.id)); } catch (e) { toast(e.message, 'error'); } };
   openMenu(x, y, [
     { ic: 'play', label: 'Play all', run: run((t) => P.playQueue(t, 0, a.name)) },
-    { ic: 'shuffle', label: 'Shuffle', run: run((t) => P.playQueue(shuffle(t), 0, a.name)) },
+    { ic: 'shuffle', label: 'Shuffle', run: async () => { try { P.playQueue((await api.artistShuffle(a.id)).tracks, 0, a.name); } catch (e) { toast(e.message, 'error'); } } },
     { ic: 'radio', label: 'Start radio from this artist', run: radio('artist', a.id) },
     '-',
     { ic: 'artist', label: 'Open artist', run: () => go(`#/artist/${a.id}`) },
