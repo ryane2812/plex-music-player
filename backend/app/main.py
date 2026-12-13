@@ -2101,17 +2101,23 @@ def _dup_groups():
     guesses = {r["group_key"]: dict(r) for r in conn.execute("SELECT * FROM clean_guess")}
     ign = _ignored("duplicate")
     out = []
-    for g in _checks.find_duplicates(rows, plays):
+    from . import releases as _releases
+    kinds = _checks.release_kinds(rows, _releases.get(conn))
+    for g in _checks.find_duplicates(rows, plays, kinds):
         if g["key"] in ign:
             continue
         its = [{**r, "plays": r["plays"]} for r in g["items"]]
         tie = False
-        ex = _checks.explicit_rule(its, flags, liked, explicit)
+        ex = _checks.explicit_rule(its, flags, liked, explicit, kinds)
         if ex:
             bucket, reason, keep, remove = "safe", ex[0], ex[1], ex[2]
         else:
             bucket, reason, keep = _checks.classify(its, flags, liked)
             remove = [r["track_id"] for r in its if r["track_id"] != keep] if keep else []
+            if not keep and any(r["keep"] for r in its):
+                k = next(r for r in its if r["keep"])
+                if any(kinds.get(r["track_id"]) != kinds.get(k["track_id"]) for r in its):
+                    reason = f"the {_checks.KIND_NAMES[kinds[k['track_id']]]} copy (quality is close)"
             cr = _checks.clean_rule(its, flags, liked, clean)
             if cr:
                 bucket, reason, keep, remove = "review", cr[0], cr[1], []
@@ -2119,26 +2125,34 @@ def _dup_groups():
                 tie = True
                 reason = "same quality: listen and mark the explicit copy"
                 gs = guesses.get(g["key"])
-                if gs and gs["explicit_id"]:
-                    # Prex listened to both: a suggestion for you to confirm, never settled automatically
-                    keep, reason = gs["explicit_id"], "sounds explicit: " + (gs["how"] or "")
-                elif gs:
+                if gs and not gs["explicit_id"]:
                     reason = "Prex listened: " + (gs["how"] or "could not tell")
+            gs = guesses.get(g["key"])
+            if gs and gs["explicit_id"] and not cr:
+                # Prex heard which copy is clean: the explicit one wins over album or quality. Only a suggestion.
+                keep, reason, remove, bucket = gs["explicit_id"], "sounds explicit: " + (gs["how"] or ""), [], "review"
         gs = guesses.get(g["key"]) or {}
+        durs = [r.get("duration_ms") or 0 for r in its]
+        # pairs of about the same length could be a clean and an explicit version: worth a listen
+        listenable = bool(not ex and len(its) == 2 and max(durs) - min(durs) <= 1500
+                          and not any(r["track_id"] in clean for r in its))
+        if listenable and not gs and bucket == "safe":
+            # never settle a pair in bulk before Prex has checked it isn't a clean and an explicit version
+            bucket, reason = "review", "waiting for Prex to listen for a clean version"
         out.append({"key": g["key"], "bucket": bucket, "reason": reason, "safe_keep": keep, "safe_remove": remove,
-                    "tie": tie, "listened": bool(gs),
+                    "tie": tie, "listened": bool(gs), "listenable": listenable,
                     "items": [_item(r, plays=r["plays"], keep=(r["track_id"] == keep) if keep else r["keep"], path=r.get("path"), flag=flags.get(r["track_id"]),
-                                    explicit=r["track_id"] in explicit, clean=r["track_id"] in clean,
+                                    explicit=r["track_id"] in explicit, clean=r["track_id"] in clean, release=_checks.KIND_NAMES.get(kinds.get(r["track_id"])),
                                     guess="explicit" if gs.get("explicit_id") == r["track_id"] else "clean" if gs.get("clean_id") == r["track_id"] else None)
                               for r in its]})
     return out
 
 
 def _clean_detect_start(groups, redo=False):
-    """Listen to the tied two-copy groups Prex has not compared yet, in the background."""
+    """Listen to the same-length two-copy groups Prex has not compared yet, in the background."""
     from . import cleandetect
     pairs = [(g["key"], g["items"][0]["id"], g["items"][1]["id"]) for g in groups
-             if g.get("tie") and len(g["items"]) == 2 and (redo or not g.get("listened"))]
+             if g.get("listenable") and (redo or not g.get("listened"))]
     if not pairs:
         return False
 

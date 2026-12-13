@@ -40,3 +40,29 @@ def test_clean_rule_suggests_the_copy_not_marked_clean():
     items = [row(1), row(2)]
     assert checks.clean_rule(items, clean={"1"}) == ("the other copy is marked clean", "2")
     assert checks.clean_rule(items) is None
+
+
+def test_album_copy_beats_a_single_when_quality_is_close():
+    # Action Bronson: single at 267 kbps (1 play) vs the Blue Chips 7000 copy at 262 kbps
+    single = {**row(1, album="The Chairman's Intent", title="The Chairman's Intent", br=267), "album_id": "s"}
+    album = {**row(2, album="Blue Chips 7000", title="The Chairman's Intent", number=3, br=262), "album_id": "a"}
+    others = [{**row(10 + i, album="Blue Chips 7000", title=f"Other {i}", number=i), "album_id": "a"} for i in range(10)]
+    rows = [single, album] + others
+    kinds = checks.release_kinds(rows)
+    assert kinds["1"] == checks.SINGLE and kinds["2"] == checks.ALBUM
+    g = checks.find_duplicates(rows, {"1": 1}, kinds)
+    assert [i["track_id"] for i in g[0]["items"] if i["keep"]] == ["2"]
+
+
+def test_much_better_quality_still_beats_the_album():
+    single = {**row(1, album="Song", title="Song", br=320), "album_id": "s"}
+    album = {**row(2, album="LP", title="Song", br=128), "album_id": "a"}
+    rows = [single, album] + [{**row(10 + i, album="LP", title=f"T{i}"), "album_id": "a"} for i in range(8)]
+    g = checks.find_duplicates(rows, {}, checks.release_kinds(rows))
+    assert [i["track_id"] for i in g[0]["items"] if i["keep"]] == ["1"]
+
+
+def test_release_cut_offs():
+    rows = [{**row(i, album="EP", title=f"T{i}"), "album_id": "e"} for i in range(5)]
+    assert set(checks.release_kinds(rows).values()) == {checks.EP}
+    assert set(checks.release_kinds(rows, {"single_max": 5, "ep_max": 6}).values()) == {checks.SINGLE}

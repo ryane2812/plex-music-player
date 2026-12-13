@@ -44,7 +44,57 @@ def quality_key(row, plays: int):
     return (1 if (row.get("codec") or "").lower() in LOSSLESS else 0, row.get("bitrate") or 0, tag_score(row), plays)
 
 
-def find_duplicates(rows, plays: dict):
+ALBUM, EP, SINGLE = 2, 1, 0
+KIND_NAMES = {ALBUM: "album", EP: "EP", SINGLE: "single"}
+
+
+def release_kinds(rows, cut=None):
+    """{track_id: ALBUM | EP | SINGLE} from how many songs each album has in the library, using the same cut-offs as
+    the artist page (single_max, ep_max). A release named like the song itself counts as a single up to ep_max songs."""
+    cut = cut or {"single_max": 3, "ep_max": 6}
+    sizes = {}
+    for r in rows:
+        k = r.get("album_id") or norm(r.get("album"))
+        sizes[k] = sizes.get(k, 0) + 1
+    out = {}
+    for r in rows:
+        n = sizes[r.get("album_id") or norm(r.get("album"))]
+        if n <= cut["single_max"] or (n <= cut["ep_max"] and norm(r.get("album")) == norm(r.get("title"))):
+            out[r["track_id"]] = SINGLE
+        elif n <= cut["ep_max"]:
+            out[r["track_id"]] = EP
+        else:
+            out[r["track_id"]] = ALBUM
+    return out
+
+
+def clearly_worse(r, best) -> bool:
+    """Only a big quality gap beats the album copy: lossless over lossy, or a much higher bitrate."""
+    def lossless(x):
+        return (x.get("codec") or "").lower() in LOSSLESS
+    if lossless(best) and not lossless(r):
+        return True
+    if lossless(best) != lossless(r):
+        return False
+    bb, rb = best.get("bitrate") or 0, r.get("bitrate") or 0
+    return bb - rb >= BITRATE_MARGIN and bb >= 1.25 * rb
+
+
+def pick_keep(items, plays: dict, kinds=None):
+    """The copy to suggest: the album copy over an EP or single unless it is clearly worse quality, then the better
+    quality. None when two copies are equal on both (a coin flip is not a suggestion)."""
+    kinds = kinds or {}
+    q = lambda r: quality_key(r, plays.get(r["track_id"], 0))
+    best_q = max(items, key=q)
+    ok = [r for r in items if not clearly_worse(r, best_q)]
+    rank = lambda r: (kinds.get(r["track_id"], ALBUM), q(r))
+    ok.sort(key=rank, reverse=True)
+    if len(ok) > 1 and rank(ok[0]) == rank(ok[1]):
+        return None
+    return ok[0]
+
+
+def find_duplicates(rows, plays: dict, kinds=None):
     """Groups of the same song (same artist and title, lengths within 3 seconds). The suggested copy to keep is flagged."""
     by = {}
     for r in rows:
@@ -68,15 +118,12 @@ def find_duplicates(rows, plays: dict):
             ids = {r["track_id"] for r in c}
             if len(ids) < 2:
                 continue
-            best = max(c, key=lambda r: quality_key(r, plays.get(r["track_id"], 0)))
-            bk = quality_key(best, plays.get(best["track_id"], 0))
             # a tie is not a suggestion: identical copies (often a clean and an explicit version) need you to pick
-            if sum(1 for r in c if quality_key(r, plays.get(r["track_id"], 0)) == bk) > 1:
-                best = None
+            best = pick_keep(c, plays, kinds)
             gkey = ",".join(sorted(ids))
             groups.append({"key": gkey, "items": [
                 {**r, "plays": plays.get(r["track_id"], 0), "keep": best is not None and r["track_id"] == best["track_id"]} for r in
-                sorted(c, key=lambda r: quality_key(r, plays.get(r["track_id"], 0)), reverse=True)]})
+                sorted(c, key=lambda r: (best is not None and r["track_id"] == best["track_id"], quality_key(r, plays.get(r["track_id"], 0))), reverse=True)]})
     groups.sort(key=lambda g: (g["items"][0].get("artist") or "").lower())
     return groups
 
@@ -135,7 +182,7 @@ def clean_rule(items, flags=None, liked=frozenset(), clean=frozenset()):
     return "the other copy is marked clean", keep["track_id"]
 
 
-def explicit_rule(items, flags=None, liked=frozenset(), explicit=frozenset()):
+def explicit_rule(items, flags=None, liked=frozenset(), explicit=frozenset(), kinds=None):
     """Explicit-only libraries: a group with a copy whose file says explicit, and other copies that are not.
 
     Returns (reason, keep_id, remove_ids) or None. keep_id is the best explicit copy; remove_ids are every copy that
@@ -148,7 +195,7 @@ def explicit_rule(items, flags=None, liked=frozenset(), explicit=frozenset()):
         return None
     if any(r["track_id"] in liked for r in rest):
         return None
-    keep = max(ex, key=lambda r: quality_key(r, r.get("plays", 0)))
+    keep = pick_keep(ex, {r["track_id"]: r.get("plays", 0) for r in ex}, kinds) or max(ex, key=lambda r: quality_key(r, r.get("plays", 0)))
     return "an explicit copy exists", keep["track_id"], [r["track_id"] for r in rest]
 
 

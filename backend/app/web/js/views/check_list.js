@@ -30,7 +30,7 @@ export default async function ({ params: [kind] }) {
     // identical-looking pairs: Prex listens to both in the background and finds the clean one
     const pollListening = (st) => {
       if (!root.isConnected || !st) return;
-      const ties = dupRes.groups.filter((g) => g.tie).length;
+      const ties = dupRes.groups.filter((g) => g.listenable).length;
       const whisper = String(st.whisper || '').startsWith('unavailable') ? ' Word check (Whisper) is unavailable, so only muted and bleeped words are found.' : '';
       if (st.running) {
         listenLine.textContent = `Listening for clean copies: ${st.done} of ${st.total} pairs…${whisper}`;
@@ -40,7 +40,7 @@ export default async function ({ params: [kind] }) {
       } else if (ties) {
         const redo = h('button', { class: 'btn small' }, 'Listen again');
         redo.onclick = guard(redo, async () => { const r = await api.cleanDetectRedo(); if (r.started) pollListening(await api.cleanDetectStatus()); else toast('Nothing left to listen to.'); });
-        listenLine.replaceChildren(`${ties} groups have copies of the same quality. Prex listened to the pairs for muted, bleeped or missing explicit words.${whisper} `, redo);
+        listenLine.replaceChildren(`Prex listened to ${ties} same-length pairs for muted, bleeped or missing explicit words. The explicit copy is suggested first; otherwise the album copy beats an EP or single unless its quality is clearly worse.${whisper} `, redo);
       }
     };
     const chips = h('div', { class: 'chips' });
@@ -123,7 +123,7 @@ export default async function ({ params: [kind] }) {
           h('div', { class: 'grow dupinfo' },
             h('div', { class: 'ellipsis' }, it.flag === 'explicit' ? h('span', { class: 'flagmark', title: 'Flagged: needs explicit version' }, icon('needsexplicit', 18)) : null, it.explicit ? h('span', { class: 'flagmark', title: 'Explicit' }, icon('explicit', 18)) : null, it.clean ? h('span', { class: 'muted small' }, '(clean) ') : null, rankBadge(it.id), part(it.artist, ref.artist), ' - ', part(it.album, ref.album), ' - ', part(it.title, ref.title)),
             it.path ? h('div', { class: 'small muted ellipsis', title: it.path }, shortPath(it.path)) : null,
-            h('div', { class: 'small muted' }, [fmtTime(it.duration_s), (it.codec || '').toUpperCase(), it.bitrate ? `${it.bitrate} kbps` : '', fmtMB(it.size), `${it.plays} plays`].filter(Boolean).join(' · '),
+            h('div', { class: 'small muted' }, [fmtTime(it.duration_s), (it.codec || '').toUpperCase(), it.bitrate ? `${it.bitrate} kbps` : '', fmtMB(it.size), `${it.plays} plays`, it.release].filter(Boolean).join(' · '),
               diff ? h('span', { class: 'err' }, `  ${diff} vs ${keepId ? 'suggested' : 'first copy'}`) : null, it.keep ? h('span', { class: 'ok' }, '  Suggested to keep') : null,
               it.guess === 'explicit' ? h('span', { class: 'ok' }, '  Sounds explicit') : it.guess === 'clean' ? h('span', { class: 'err' }, '  Sounds clean') : null)),
           h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(it)], 0, 'Check', { noLog: true }) }, 'Listen'), exBtn, btn);
