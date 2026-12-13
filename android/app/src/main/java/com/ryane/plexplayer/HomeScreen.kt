@@ -67,13 +67,22 @@ fun HomeScreen(
         runCatching { playlists = api.playlists() }
         runCatching { albums = api.recentAlbums() }
     }
+    var mixOffline by remember { mutableStateOf(false) }
     LaunchedEffect(api, reloadTick) {
+        // Keeps checking while Home is open: fast while a mix is being made, every 10 s while the server can't be
+        // reached (Tailscale off, no signal), and every 30 s otherwise so a mix made overnight or on the computer appears.
         if (reloadTick > 0) kotlinx.coroutines.delay(1500)
         while (true) {
-            val r = runCatching { api.mixLatest() }.getOrNull()
-            mixResp = r
-            if (r == null || !r.generating) break
-            kotlinx.coroutines.delay(4000)
+            val got = runCatching { api.mixLatest() }
+            got.onSuccess { mixResp = it; mixOffline = false }.onFailure { mixOffline = true }   // keep the last mix we had
+            val r = got.getOrNull()
+            kotlinx.coroutines.delay(
+                when {
+                    r == null -> 10_000L
+                    r.generating -> 4_000L
+                    else -> 30_000L
+                }
+            )
         }
     }
     val ink = DarkInk
@@ -89,9 +98,11 @@ fun HomeScreen(
             val busy = mixResp?.generating == true
             val subtitle = when {
                 busy -> "Generating your mix…"
+                mix == null && mixOffline -> "Can't reach the server. Check Tailscale; retrying…"
+                mix == null && mixResp == null -> "Loading…"
                 mix == null -> "Not generated yet"
                 else -> "${mix.tracks.size} tracks · ${styleName(mix.style)}" +
-                    (if (mix.source == "fallback") (if (mix.note?.contains("ranked picks") == true) " · best-ranked songs (model failed)" else " · reused from yesterday") else "") + " · ${mix.day}"
+                    (if (mix.source == "fallback") (if (mix.note?.contains("ranked picks") == true) " · best-ranked songs (model failed)" else " · reused from yesterday") else "") + " · ${mix.day}" + (if (mixOffline) " · offline" else "")
             }
             var shuffling by remember { mutableStateOf(false) }
             Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -131,9 +142,9 @@ fun HomeScreen(
                     )
                     Spacer(Modifier.width(10.dp))
                     Box(
-                        Modifier.height(44.dp).alpha(if (playable || !busy) 1f else 0.45f).clip(RoundedCornerShape(22.dp))
+                        Modifier.height(44.dp).alpha(if (playable || (!busy && !mixOffline && mixResp != null)) 1f else 0.45f).clip(RoundedCornerShape(22.dp))
                             .border(2.dp, ink, RoundedCornerShape(22.dp))
-                            .clickable(enabled = playable || !busy) {
+                            .clickable(enabled = playable || (!busy && !mixOffline && mixResp != null)) {
                                 if (playable) mix?.let { player.playQueue(it.tracks.shuffled(), 0, "Daily Mix") }
                                 else scope.launch { runCatching { api.mixGenerate() }; reloadTick++ }
                             }

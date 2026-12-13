@@ -12,6 +12,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonArray
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -83,6 +87,8 @@ class Api(val base: String, val key: String) {
         .readTimeout(180, java.util.concurrent.TimeUnit.SECONDS)  // the cleanup scan reads the whole library
         .build()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    /** Nulls fall back to the field's default instead of failing (used where one bad value must not lose the rest). */
+    private val lenient = Json { ignoreUnknownKeys = true; coerceInputValues = true; isLenient = true }
     private val jsonType = "application/json".toMediaType()
 
     private fun url(path: String) = base.trimEnd('/') + path
@@ -272,7 +278,25 @@ class Api(val base: String, val key: String) {
         json.decodeFromString(call("POST", "/forgotten", json.encodeToString(ForgottenBody.serializer(), ForgottenBody(months, length))))
     suspend fun radio(kind: String, id: String, length: Int = 60, exclude: List<String> = emptyList()): RadioResp =
         json.decodeFromString(call("POST", "/radio", json.encodeToString(RadioBody.serializer(), RadioBody(kind, id, length, exclude))))
-    suspend fun mixLatest(): MixResp = json.decodeFromString(call("GET", "/mix/latest"))
+    /** The newest Daily Mix. Read leniently: one odd song (an empty title, a missing field) is skipped instead of
+     *  failing the whole reply, which used to leave Home saying "Not generated yet" while a mix existed. */
+    suspend fun mixLatest(): MixResp = parseMixResp(call("GET", "/mix/latest"))
+
+    fun parseMixResp(text: String): MixResp {
+        val obj = lenient.parseToJsonElement(text).jsonObject
+        val mixObj = obj["mix"]?.takeIf { it is JsonObject }?.jsonObject
+        val mix = mixObj?.let { m ->
+            val tracks = (m["tracks"] as? JsonArray).orEmpty()
+                .mapNotNull { runCatching { lenient.decodeFromJsonElement(Track.serializer(), it) }.getOrNull() }
+            val head = JsonObject(m.filterKeys { it != "tracks" })
+            runCatching { lenient.decodeFromJsonElement(MixInfo.serializer(), head) }.getOrDefault(MixInfo()).copy(tracks = tracks)
+        }
+        val lastRun = obj["last_run"]?.takeIf { it is JsonObject }
+            ?.let { runCatching { lenient.decodeFromJsonElement(LastRun.serializer(), it) }.getOrNull() }
+        val generating = runCatching { obj["generating"]?.jsonPrimitive?.booleanOrNull }.getOrNull() ?: false
+        val err = runCatching { obj["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+        return MixResp(generating = generating, error = err, mix = mix, last_run = lastRun)
+    }
     suspend fun mixGenerate() { call("POST", "/mix/generate") }
     suspend fun mixSettings(): MixSettings = json.decodeFromString(call("GET", "/mix/settings"))
     suspend fun putMixSettings(p: MixPut) { call("PUT", "/mix/settings", json.encodeToString(MixPut.serializer(), p)) }
