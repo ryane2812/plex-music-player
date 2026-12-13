@@ -1301,6 +1301,9 @@ def files_delete(b: DeleteBody):
                     "INSERT INTO trashed_files(track_id, title, original_path, trash_path, deleted_at) VALUES(?,?,?,?,?)",
                     (tid, t.title, path, dest, now()))
                 conn.execute("DELETE FROM flags WHERE track_id=?", (tid,))  # a deleted song needs no flag
+                # and it drops out of the cleanup lists straight away, without waiting for the next checks scan
+                conn.execute("DELETE FROM check_tracks WHERE track_id=?", (tid,))
+                conn.execute("DELETE FROM check_files WHERE track_id=?", (tid,))
                 conn.commit()
                 moved += 1
             except Exception as e:
@@ -2017,6 +2020,10 @@ def _resume_checks():
         pass
 
 
+def _trashed_ids() -> set:
+    return {r["track_id"] for r in db.connect().execute("SELECT track_id FROM trashed_files WHERE restored_at IS NULL")}
+
+
 def _ignored(kind: str) -> set:
     return {r["key"] for r in db.connect().execute("SELECT key FROM check_ignore WHERE kind=?", (kind,)).fetchall()}
 
@@ -2066,7 +2073,7 @@ def checks_cancel():
 
 @app.get("/checks/unplayable", dependencies=[Depends(auth)])
 def checks_unplayable():
-    ign = _ignored("unplayable")
+    ign = _ignored("unplayable") | _trashed_ids()
     rows = db.connect().execute(
         "SELECT t.*, f.error AS err FROM check_files f JOIN check_tracks t ON t.track_id=f.track_id "
         "WHERE f.ok=0 ORDER BY t.artist, t.album, t.number").fetchall()
@@ -2075,7 +2082,7 @@ def checks_unplayable():
 
 @app.get("/checks/missing-tags", dependencies=[Depends(auth)])
 def checks_missing():
-    ign = _ignored("missing")
+    ign = _ignored("missing") | _trashed_ids()
     rows = [dict(r) for r in db.connect().execute("SELECT * FROM check_tracks ORDER BY artist, album, number").fetchall()]
     return [_item(r, detail=", ".join(_checks.missing_reasons(r))) for r in rows
             if _checks.missing_reasons(r) and r["track_id"] not in ign][:1000]
@@ -2083,7 +2090,9 @@ def checks_missing():
 
 def _dup_groups():
     conn = db.connect()
-    rows = [dict(r) for r in conn.execute("SELECT * FROM check_tracks").fetchall()]
+    # songs already trashed (or trashed and erased) before this fix are still in the scan snapshot: leave them out
+    gone = _trashed_ids()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM check_tracks").fetchall() if r["track_id"] not in gone]
     plays = {r["track_id"]: r["n"] for r in conn.execute("SELECT track_id, COUNT(*) AS n FROM plays GROUP BY track_id").fetchall()}
     flags = {r["track_id"]: r["flag"] for r in conn.execute("SELECT track_id, flag FROM flags")}
     liked = {r["track_id"] for r in conn.execute("SELECT track_id FROM feedback WHERE really_like=1")}
