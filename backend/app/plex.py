@@ -4,6 +4,8 @@ Plex is the single source for library, artwork and streaming (spec 6.2).
 plexapi is imported lazily so the rest of the backend and its tests work without it.
 """
 import os
+import threading
+import time
 from functools import lru_cache
 
 PLEX_URL = os.environ.get("PLEX_URL", "")
@@ -24,6 +26,11 @@ def server():
 
 
 def music():
+    """The music library section. Looked up once an hour, not on every request (each lookup is a Plex round trip)."""
+    return cached(("section",), _find_music, ttl=3600)
+
+
+def _find_music():
     plex = server()
     if PLEX_MUSIC_SECTION:
         return plex.library.section(PLEX_MUSIC_SECTION)
@@ -33,14 +40,31 @@ def music():
     raise PlexNotConfigured("no music library found on this Plex server")
 
 
+def field(obj, name, default=None):
+    """An attribute exactly as Plex sent it.
+
+    Plain `obj.attr` on a search result makes plexapi fetch the whole item again from Plex whenever the value is
+    empty (a song with no separate track artist, an album with no year). Over a library list that was one extra
+    Plex request per song, which made every big load crawl. Reading the loaded value directly never does that."""
+    d = getattr(obj, "__dict__", None)
+    if d is not None and name in d:
+        v = d[name]
+    else:
+        try:
+            v = getattr(obj, name)
+        except AttributeError:
+            v = None
+    return default if v is None else v
+
+
 def artist_dict(a):
-    return {"id": str(a.ratingKey), "name": a.title, "thumb": a.thumb}
+    return {"id": str(field(a, "ratingKey")), "name": field(a, "title"), "thumb": field(a, "thumb")}
 
 
 def album_dict(a):
-    return {"id": str(a.ratingKey), "title": a.title, "artist": a.parentTitle,
-            "artist_id": str(a.parentRatingKey), "year": a.year, "thumb": a.thumb,
-            "tracks": getattr(a, "leafCount", None)}
+    return {"id": str(field(a, "ratingKey")), "title": field(a, "title"), "artist": field(a, "parentTitle"),
+            "artist_id": str(field(a, "parentRatingKey")), "year": field(a, "year"), "thumb": field(a, "thumb"),
+            "tracks": field(a, "leafCount")}
 
 
 def in_release_order(albums):
@@ -49,11 +73,11 @@ def in_release_order(albums):
 
 
 def track_dict(t):
-    d = {"id": str(t.ratingKey), "title": t.title, "artist": t.grandparentTitle,
-            "artist_id": str(t.grandparentRatingKey), "album": t.parentTitle,
-            "album_id": str(t.parentRatingKey), "number": t.index,
-            "duration_s": (t.duration or 0) / 1000.0, "thumb": t.parentThumb or t.thumb}
-    who = getattr(t, "originalTitle", None)      # the song's own artist tag, where features are often listed
+    d = {"id": str(field(t, "ratingKey")), "title": field(t, "title"), "artist": field(t, "grandparentTitle"),
+            "artist_id": str(field(t, "grandparentRatingKey")), "album": field(t, "parentTitle"),
+            "album_id": str(field(t, "parentRatingKey")), "number": field(t, "index"),
+            "duration_s": field(t, "duration", 0) / 1000.0, "thumb": field(t, "parentThumb") or field(t, "thumb")}
+    who = field(t, "originalTitle")      # the song's own artist tag, where features are often listed
     if who and who != d["artist"]:
         d["track_artist"] = who
     return d
@@ -67,17 +91,49 @@ def page_raw(libtype, offset, limit):
 
 _cache = {}
 CACHE_TTL = 600  # seconds; library lists are re-read from Plex at most every 10 minutes
+_refreshing = set()
+_lock = threading.Lock()
+ART_KEEP = 3000   # covers kept in memory; the oldest are dropped past this (browsers and the phone keep their own copy)
 
 
 def cached(key, fn, ttl=CACHE_TTL):
-    """Tiny in-memory cache so repeat loads don't hit Plex again."""
-    import time
+    """Tiny in-memory cache so repeat loads don't hit Plex again.
+
+    Once an entry is older than `ttl` the old value is still answered straight away while a fresh copy is read from
+    Plex in the background, so a page never waits on Plex just because ten minutes passed. Only the very first load
+    (or one after /cache/clear) waits."""
     hit = _cache.get(key)
-    if hit and time.time() - hit[0] < ttl:
+    if hit:
+        if time.time() - hit[0] >= ttl:
+            with _lock:
+                start = key not in _refreshing
+                if start:
+                    _refreshing.add(key)
+            if start:
+                threading.Thread(target=_refresh, args=(key, fn), daemon=True).start()
         return hit[1]
     val = fn()
-    _cache[key] = (time.time(), val)
+    _store(key, val)
     return val
+
+
+def _refresh(key, fn):
+    try:
+        _store(key, fn())
+    except Exception:  # noqa: BLE001  (Plex unreachable: keep answering the old copy and try again next time)
+        pass
+    finally:
+        with _lock:
+            _refreshing.discard(key)
+
+
+def _store(key, val):
+    _cache[key] = (time.time(), val)
+    if key and key[0] == "art":
+        arts = [k for k in list(_cache) if k and k[0] == "art"]
+        if len(arts) > ART_KEEP:
+            for k in sorted(arts, key=lambda k: _cache.get(k, (0,))[0])[:len(arts) - ART_KEEP]:
+                _cache.pop(k, None)
 
 
 def page(libtype, offset, limit):
@@ -101,7 +157,8 @@ def art_url(path):
 
 
 def playlist_dict(p):
-    return {"id": str(p.ratingKey), "title": p.title, "count": p.leafCount or 0, "thumb": p.composite}
+    return {"id": str(field(p, "ratingKey")), "title": field(p, "title"), "count": field(p, "leafCount", 0),
+            "thumb": field(p, "composite")}
 
 
 def playlists():

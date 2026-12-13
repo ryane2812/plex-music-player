@@ -40,12 +40,13 @@ async function cached(key, ttlMs, fn) {
 }
 export const clearCache = () => cache.clear();
 
-async function allPages(path) {
+// big pages: each page is a round trip to the server (and the server's to Plex), so a few large ones beat many small ones
+async function allPages(path, size = 2000) {
   const out = [];
-  for (let offset = 0; ; offset += 200) {
-    const page = await get(`${path}?offset=${offset}&limit=200`);
+  for (let offset = 0; ; offset += size) {
+    const page = await get(`${path}?offset=${offset}&limit=${size}`);
     out.push(...page);
-    if (page.length < 200) return out;
+    if (page.length < size) return out;
   }
 }
 

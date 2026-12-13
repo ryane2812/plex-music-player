@@ -5,11 +5,12 @@ import { sortBar, tile, albumMenu, artistTracks, go, trackTable, groupBadge, sel
 import * as P from '../player.js';
 
 export default async function ({ params: [id] }) {
-  const [own, cr, all, rules] = await Promise.all([api.artistAlbums(id), api.credits(id).catch(() => null), api.artists().catch(() => []),
+  const [own, cr, rules] = await Promise.all([api.artistAlbums(id), api.credits(id).catch(() => null),
     api.releaseRules().catch(() => ({ single_max: 3, ep_max: 6, ep_title: true }))]);
   const shared = cr?.shared_albums || []; // albums credited to several artists show under each of them
   const features = cr?.features || [];
-  const name = all.find((a) => a.id === id)?.name || own[0]?.artist || 'Artist';
+  // the name comes from their own albums; the whole artist list is only read for someone with none (guest-only artists)
+  const name = own[0]?.artist || (await api.artists().catch(() => [])).find((a) => a.id === id)?.name || 'Artist';
   const root = h('div');
   const play = async () => {
     try { P.playQueue(await artistTracks(id), 0, name); } catch (e) { toast(e.message, 'error'); }

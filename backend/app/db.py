@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS plays (
     grade TEXT                        -- finished | neutral | mild_negative | strong_negative
 );
 CREATE INDEX IF NOT EXISTS plays_track ON plays(track_id, started_at);
+CREATE INDEX IF NOT EXISTS plays_album ON plays(album_id);
+CREATE INDEX IF NOT EXISTS plays_artist ON plays(artist_id);
 CREATE TABLE IF NOT EXISTS feedback (
     track_id TEXT PRIMARY KEY,
     really_like INTEGER NOT NULL DEFAULT 0,
@@ -184,6 +186,8 @@ CREATE TABLE IF NOT EXISTS plex_history (
     last_viewed TEXT,
     imported_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS plex_history_album ON plex_history(album_id);
+CREATE INDEX IF NOT EXISTS plex_history_artist ON plex_history(artist_id);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -207,15 +211,23 @@ CREATE TABLE IF NOT EXISTS ytm_new (
 """
 
 
+_ready = set()   # database files whose tables were already checked by this process
+
+
 def connect() -> sqlite3.Connection:
+    """Open the database. The tables are checked once per file, not on every request (that ran ~40 statements
+    and a write each time, which slowed every page and blocked behind background jobs)."""
     os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
+    fresh = DB_PATH == ":memory:" or DB_PATH not in _ready or not os.path.exists(DB_PATH)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
-    conn.executescript(SCHEMA)
-    try:
-        conn.execute("ALTER TABLE rename_moves ADD COLUMN purged_at TEXT")
-    except sqlite3.OperationalError:
-        pass  # already there
+    if fresh:
+        conn.executescript(SCHEMA)
+        try:
+            conn.execute("ALTER TABLE rename_moves ADD COLUMN purged_at TEXT")
+        except sqlite3.OperationalError:
+            pass  # already there
+        _ready.add(DB_PATH)
     return conn
 
 

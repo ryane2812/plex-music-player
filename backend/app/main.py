@@ -443,7 +443,7 @@ def explicit_apply(b: ExplicitApply):
                         final = os.path.join(folder, stem + " (explicit)" + ext)
                     os.replace(newpath, final)
                 todo.append({"video_id": y["video_id"], "title": t.title, "artist": y["artist"] or it["artist"], "album": t.parentTitle,
-                             "album_artist": t.grandparentTitle, "explicit": True, "number": t.index, "year": getattr(t, "year", None), "thumb": y.get("thumb"),
+                             "album_artist": t.grandparentTitle, "explicit": True, "number": plex.field(t, "index"), "year": plex.field(t, "year"), "thumb": y.get("thumb"),
                              "dest_dir": os.path.dirname(path), "after": after})
         except Exception as e:  # noqa: BLE001
             errors.append({"track_id": tid, "title": it["title"], "error": str(e)[:160]})
@@ -770,9 +770,10 @@ def _credit_tracks():
                                    container_size=size, maxresults=size)
         for t in page:
             d = plex.track_dict(t)
-            yield {"id": d["id"], "title": t.title, "artist": getattr(t, "originalTitle", None) or t.grandparentTitle,
-                   "album_artist": t.grandparentTitle, "artist_id": d["artist_id"], "album_id": d["album_id"],
-                   "album": t.parentTitle, "year": getattr(t, "parentYear", None), "album_thumb": t.parentThumb, "dict": d}
+            yield {"id": d["id"], "title": d["title"], "artist": d.get("track_artist") or d["artist"],
+                   "album_artist": d["artist"], "artist_id": d["artist_id"], "album_id": d["album_id"],
+                   "album": d["album"], "year": plex.field(t, "parentYear"), "album_thumb": plex.field(t, "parentThumb"),
+                   "dict": d}
         if len(page) < size:
             return
         offset += size
@@ -780,6 +781,12 @@ def _credit_tracks():
 
 def _start_credits(force=False):
     _credits.start(_credit_artists, _credit_tracks, force=force)
+
+
+@app.on_event("startup")
+def _warm_startup():
+    """Read the whole song list once at start, so the first radio, mix or Forgotten favorites does not wait on Plex."""
+    mix_job.warm_library()
 
 
 @app.on_event("startup")
@@ -902,7 +909,7 @@ def suspicious_artists():
             for a in page:
                 if a.title.strip().lower() in kept:
                     continue
-                count = getattr(a, "leafCount", None) or 0
+                count = plex.field(a, "leafCount", 0)
                 if not cleanup.name_reasons(a.title) and count != 1:
                     continue
                 tracks = a.tracks()
@@ -1059,19 +1066,35 @@ def rank_groups(b: GroupRankBatch):
 
 
 def _explicit_by_group(conn, col):
-    """How many songs flagged 'needs explicit version' each album (or artist) has, so the lists can mark it."""
+    """How many songs flagged 'needs explicit version' each album (or artist) has, so the lists can mark it.
+
+    Where each flagged song sits comes from Prex's own tables first. Only songs missing there use the whole-library
+    list, and only if it is already loaded; otherwise it is loaded in the background for next time, so the album
+    and artist lists never wait on reading all of Plex."""
     ids = {r["track_id"] for r in conn.execute("SELECT track_id FROM flags WHERE flag='explicit'")}
     if not ids:
         return {}
-    try:
-        tracks = mix_job.all_tracks()
-    except Exception:  # noqa: BLE001
-        return {}
     key = "album_id" if col == "album_id" else "artist_id"
+    where = {}
+    marks = ",".join("?" * len(ids))
+    for tbl in ("check_tracks", "plex_history", "plays"):
+        try:
+            for r in conn.execute(f"SELECT track_id, {key} AS g FROM {tbl} WHERE track_id IN ({marks})", list(ids)):
+                if r["g"] and r["track_id"] not in where:
+                    where[r["track_id"]] = r["g"]
+        except Exception:  # noqa: BLE001  (table not there yet)
+            pass
+    missing = ids - set(where)
+    if missing:
+        if mix_job.library_loaded():
+            for t in mix_job.all_tracks():
+                if t["id"] in missing and t.get(key):
+                    where[t["id"]] = t[key]
+        else:
+            mix_job.warm_library()
     out = {}
-    for t in tracks:
-        if t["id"] in ids and t.get(key):
-            out[t[key]] = out.get(t[key], 0) + 1
+    for g in where.values():
+        out[g] = out.get(g, 0) + 1
     return out
 
 

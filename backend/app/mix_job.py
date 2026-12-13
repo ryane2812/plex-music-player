@@ -35,6 +35,32 @@ def llm_config(conn):
     return llmcfg.effective(conn)
 
 
+def library_loaded():
+    """True once the whole-library song list is in the cache (so all_tracks() answers at once)."""
+    return ("page", "track", 0, 500) in plex._cache
+
+
+_warming = threading.Lock()
+
+
+def warm_library():
+    """Load the whole-library song list in the background, so the first radio, mix or list that needs it is quick."""
+    if _warming.locked():
+        return
+    threading.Thread(target=_quiet_load, daemon=True).start()
+
+
+def _quiet_load():
+    if not _warming.acquire(blocking=False):
+        return
+    try:
+        all_tracks()
+    except Exception:  # noqa: BLE001  (Plex not reachable yet; the next caller loads it)
+        pass
+    finally:
+        _warming.release()
+
+
 def all_tracks():
     out, offset = [], 0
     while True:
