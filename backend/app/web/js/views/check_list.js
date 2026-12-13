@@ -26,6 +26,23 @@ export default async function ({ params: [kind] }) {
   if (kind === 'duplicates') {
     const counts = dupRes.counts;
     const summary = h('div', { class: 'card stack' });
+    const listenLine = h('div', { class: 'small muted' });
+    // identical-looking pairs: Prex listens to both in the background and finds the clean one
+    const pollListening = (st) => {
+      if (!root.isConnected || !st) return;
+      const ties = dupRes.groups.filter((g) => g.tie).length;
+      const whisper = String(st.whisper || '').startsWith('unavailable') ? ' Word check (Whisper) is unavailable, so only muted and bleeped words are found.' : '';
+      if (st.running) {
+        listenLine.textContent = `Listening for clean copies: ${st.done} of ${st.total} pairs…${whisper}`;
+        setTimeout(async () => { try { pollListening(await api.cleanDetectStatus()); } catch (e) { /* page left */ } }, 3000);
+      } else if (listenLine.textContent.startsWith('Listening')) {
+        api.checkList('duplicates', '?bucket=all').then((r) => { dupRes = r; listenLine.textContent = 'Finished listening.' + whisper; drawGroups(); });
+      } else if (ties) {
+        const redo = h('button', { class: 'btn small' }, 'Listen again');
+        redo.onclick = guard(redo, async () => { const r = await api.cleanDetectRedo(); if (r.started) pollListening(await api.cleanDetectStatus()); else toast('Nothing left to listen to.'); });
+        listenLine.replaceChildren(`${ties} groups have copies of the same quality. Prex listened to the pairs for muted, bleeped or missing explicit words.${whisper} `, redo);
+      }
+    };
     const chips = h('div', { class: 'chips' });
     const drawGroups = () => {
       for (const c of [...list.children]) c.remove();
@@ -54,7 +71,8 @@ export default async function ({ params: [kind] }) {
     });
     summary.append(h('b', null, `${counts.safe + counts.review} groups of duplicates`),
       h('span', { class: 'muted small' }, `${counts.safe} are certainly the same recording with one clearly better copy (lossless over lossy, a much higher bitrate, the only copy you have played, or an explicit copy next to clean or unmarked ones), and none of the copies being removed has a like (or plays, except where an explicit copy is kept). ${counts.review} need a look: different album, different length, flagged, or no clear winner.`),
-      bulk, chips);
+      bulk, listenLine, chips);
+    pollListening(dupRes.listening);
     const playAll = h('button', { class: 'btn', title: 'Plays every copy of the groups shown, one after the other. Skips here never count for or against a song.' }, iconLabel('play', 'Play these (skips do not count)'));
     playAll.onclick = () => {
       const shown = dupRes.groups.filter((g) => bucket === 'all' || g.bucket === bucket);
@@ -73,14 +91,23 @@ export default async function ({ params: [kind] }) {
       const ref = g.items.find((i) => i.keep) || g.items[0];  // only for comparing lengths and names
       const card = h('div', { class: 'card dupgroup' });
       const trashBtn = h('button', { class: 'btn small primary' }, 'Trash the others');
-      trashBtn.onclick = guard(trashBtn, async () => { if (await trash(g.items.filter((i) => i.id !== keepId).map((i) => i.id))) card.remove(); });
+      trashBtn.onclick = guard(trashBtn, async () => {
+        const kept = g.items.find((i) => i.id === keepId);
+        if (!(await trash(g.items.filter((i) => i.id !== keepId).map((i) => i.id)))) return;
+        if (kept && kept.guess === 'explicit' && !kept.explicit) api.explicitMark(kept.id, true).catch(() => {});
+        card.remove();
+      });
       const delAll = h('button', { class: 'btn small delete', title: 'Move every copy to the cleanup trash' }, 'Delete both');
       delAll.onclick = guard(delAll, async () => { if (await trash(g.items.map((i) => i.id), `Move all ${g.items.length} copies of "${ref.title}" to the cleanup trash? You will have none of this song left, but you can restore them from the trash.`)) card.remove(); });
       const both = h('button', { class: 'btn small' }, 'Keep both');
       both.onclick = guard(both, async () => { await api.checkIgnore('duplicate', g.key); card.remove(); });
       const playBoth = h('button', { class: 'btn small', title: 'Play each copy in turn (does not count as plays)', onclick: () => P.playQueue(g.items.map(asTrack), 0, 'Duplicates', { noLog: true }) }, iconLabel('play', 'Play copies', 18));
       card.append(h('div', { class: 'row duphead' }, h('b', { class: 'grow ellipsis' }, `${ref.artist || ''} — ${ref.title}`), playBoth, trashBtn, both, delAll));
-      if (!keepId) card.append(h('div', { class: 'small muted' }, 'These copies are the same quality, so Prex can\'t tell which to keep. If one is the clean version, listen and press Explicit on the explicit copy. Prex marks the file and suggests trashing the other.'));
+      const guessed = g.items.find((i) => i.guess === 'explicit');
+      if (guessed) card.append(h('div', { class: 'small ok' }, `Prex listened to both copies: ${g.reason.replace('sounds explicit: ', '')} in the other one, so it suggests keeping this one. Listen to check, then Trash the others (Prex also marks the kept file explicit).`));
+      else if (g.tie && g.listened) card.append(h('div', { class: 'small muted' }, `${g.reason}. Listen, then press Explicit on the explicit copy and Prex suggests trashing the other.`));
+      else if (g.tie) card.append(h('div', { class: 'small muted' }, g.items.length === 2 ? 'Same quality. Prex is listening to both copies to find the clean one…' : 'Same quality. Listen, then press Explicit on the explicit copy and Prex suggests trashing the other.'));
+      else if (!keepId) card.append(h('div', { class: 'small muted' }, 'No clear better copy. Listen and pick the one to keep.'));
       const boxes = [];
       const paint = () => { trashBtn.disabled = !keepId; boxes.forEach(({ id, box, btn }) => { box.classList.toggle('keep', id === keepId); btn.textContent = id === keepId ? 'Keeping' : 'Keep this'; btn.classList.toggle('sel', id === keepId); }); };
       // every copy reads Artist - Album - Song; whatever differs from the suggested copy is marked, so it is easy to see what is the same
@@ -97,7 +124,8 @@ export default async function ({ params: [kind] }) {
             h('div', { class: 'ellipsis' }, it.flag === 'explicit' ? h('span', { class: 'flagmark', title: 'Flagged: needs explicit version' }, icon('needsexplicit', 18)) : null, it.explicit ? h('span', { class: 'flagmark', title: 'Explicit' }, icon('explicit', 18)) : null, it.clean ? h('span', { class: 'muted small' }, '(clean) ') : null, rankBadge(it.id), part(it.artist, ref.artist), ' - ', part(it.album, ref.album), ' - ', part(it.title, ref.title)),
             it.path ? h('div', { class: 'small muted ellipsis', title: it.path }, shortPath(it.path)) : null,
             h('div', { class: 'small muted' }, [fmtTime(it.duration_s), (it.codec || '').toUpperCase(), it.bitrate ? `${it.bitrate} kbps` : '', fmtMB(it.size), `${it.plays} plays`].filter(Boolean).join(' · '),
-              diff ? h('span', { class: 'err' }, `  ${diff} vs ${keepId ? 'suggested' : 'first copy'}`) : null, it.keep ? h('span', { class: 'ok' }, '  Suggested to keep') : null)),
+              diff ? h('span', { class: 'err' }, `  ${diff} vs ${keepId ? 'suggested' : 'first copy'}`) : null, it.keep ? h('span', { class: 'ok' }, '  Suggested to keep') : null,
+              it.guess === 'explicit' ? h('span', { class: 'ok' }, '  Sounds explicit') : it.guess === 'clean' ? h('span', { class: 'err' }, '  Sounds clean') : null)),
           h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(it)], 0, 'Check', { noLog: true }) }, 'Listen'), exBtn, btn);
         box.dataset.id = it.id;
         boxes.push({ id: it.id, box, btn });

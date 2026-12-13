@@ -161,6 +161,8 @@ export const api = {
   checkCancel: () => post('/checks/cancel'),
   checkList: (kind, q = '') => get(`/checks/${kind}${q}`),
   checkSafeDupes: () => get('/checks/duplicates/safe'),
+  cleanDetectStatus: () => get('/checks/clean-detect'),
+  cleanDetectRedo: () => post('/checks/clean-detect'),
   checkIgnore: (kind, key) => post('/checks/ignore', { kind, key }),
   // renaming
   renamePreview: (scope, id) => post('/rename/preview', { scope, id, confirm_backup: false }),

@@ -44,6 +44,13 @@ CREATE TABLE IF NOT EXISTS ytm_history (
     status TEXT NOT NULL,             -- downloaded | failed
     note TEXT
 );
+CREATE TABLE IF NOT EXISTS clean_guess (
+    group_key TEXT PRIMARY KEY,       -- the duplicate group (its sorted track ids)
+    explicit_id TEXT,                 -- the copy that sounds explicit, NULL if Prex could not tell
+    clean_id TEXT,
+    how TEXT,                         -- what Prex heard, or why it could not tell
+    checked_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS explicit_known (
     track_id TEXT PRIMARY KEY,
     explicit INTEGER,                 -- 1 explicit, 0 clean, NULL no mark in the file

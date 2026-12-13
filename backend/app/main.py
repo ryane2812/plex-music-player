@@ -2089,12 +2089,14 @@ def _dup_groups():
     liked = {r["track_id"] for r in conn.execute("SELECT track_id FROM feedback WHERE really_like=1")}
     explicit = {r["track_id"] for r in conn.execute("SELECT track_id FROM explicit_known WHERE explicit=1")}
     clean = {r["track_id"] for r in conn.execute("SELECT track_id FROM explicit_known WHERE explicit=0")}
+    guesses = {r["group_key"]: dict(r) for r in conn.execute("SELECT * FROM clean_guess")}
     ign = _ignored("duplicate")
     out = []
     for g in _checks.find_duplicates(rows, plays):
         if g["key"] in ign:
             continue
         its = [{**r, "plays": r["plays"]} for r in g["items"]]
+        tie = False
         ex = _checks.explicit_rule(its, flags, liked, explicit)
         if ex:
             bucket, reason, keep, remove = "safe", ex[0], ex[1], ex[2]
@@ -2105,20 +2107,69 @@ def _dup_groups():
             if cr:
                 bucket, reason, keep, remove = "review", cr[0], cr[1], []
             elif not keep and not any(r["keep"] for r in its):
+                tie = True
                 reason = "same quality: listen and mark the explicit copy"
+                gs = guesses.get(g["key"])
+                if gs and gs["explicit_id"]:
+                    # Prex listened to both: a suggestion for you to confirm, never settled automatically
+                    keep, reason = gs["explicit_id"], "sounds explicit: " + (gs["how"] or "")
+                elif gs:
+                    reason = "Prex listened: " + (gs["how"] or "could not tell")
+        gs = guesses.get(g["key"]) or {}
         out.append({"key": g["key"], "bucket": bucket, "reason": reason, "safe_keep": keep, "safe_remove": remove,
+                    "tie": tie, "listened": bool(gs),
                     "items": [_item(r, plays=r["plays"], keep=(r["track_id"] == keep) if keep else r["keep"], path=r.get("path"), flag=flags.get(r["track_id"]),
-                                    explicit=r["track_id"] in explicit, clean=r["track_id"] in clean)
+                                    explicit=r["track_id"] in explicit, clean=r["track_id"] in clean,
+                                    guess="explicit" if gs.get("explicit_id") == r["track_id"] else "clean" if gs.get("clean_id") == r["track_id"] else None)
                               for r in its]})
     return out
+
+
+def _clean_detect_start(groups, redo=False):
+    """Listen to the tied two-copy groups Prex has not compared yet, in the background."""
+    from . import cleandetect
+    pairs = [(g["key"], g["items"][0]["id"], g["items"][1]["id"]) for g in groups
+             if g.get("tie") and len(g["items"]) == 2 and (redo or not g.get("listened"))]
+    if not pairs:
+        return False
+
+    def resolve(tid):
+        try:
+            return _track_file(tid)[2]
+        except Exception:  # noqa: BLE001
+            return None
+
+    def save(key, ex, cl, how):
+        c = db.connect()
+        c.execute("INSERT OR REPLACE INTO clean_guess(group_key, explicit_id, clean_id, how, checked_at) VALUES(?,?,?,?,?)",
+                  (key, ex, cl, how, now()))
+        c.commit()
+    return cleandetect.run(pairs, resolve, save)
+
+
+@app.get("/checks/clean-detect", dependencies=[Depends(auth)])
+def clean_detect_status():
+    from . import cleandetect
+    return cleandetect.status()
+
+
+@app.post("/checks/clean-detect", dependencies=[Depends(auth)])
+def clean_detect_redo():
+    """Listen again to the tied groups Prex could not decide (for example after Whisper became available)."""
+    conn = db.connect()
+    conn.execute("DELETE FROM clean_guess WHERE explicit_id IS NULL")
+    conn.commit()
+    return {"started": _clean_detect_start(_dup_groups())}
 
 
 @app.get("/checks/duplicates", dependencies=[Depends(auth)])
 def checks_duplicates(bucket: str = "all"):
     groups = _dup_groups()
+    _clean_detect_start(groups)      # identical-looking pairs: listen for which one is clean (background)
     counts = {"safe": sum(1 for g in groups if g["bucket"] == "safe"), "review": sum(1 for g in groups if g["bucket"] == "review")}
     shown = [g for g in groups if bucket == "all" or g["bucket"] == bucket]
-    return {"counts": counts, "groups": shown[:300]}
+    from . import cleandetect
+    return {"counts": counts, "groups": shown[:300], "listening": cleandetect.status()}
 
 
 @app.get("/checks/duplicates/safe", dependencies=[Depends(auth)])
