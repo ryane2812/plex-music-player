@@ -66,3 +66,12 @@ def test_release_cut_offs():
     rows = [{**row(i, album="EP", title=f"T{i}"), "album_id": "e"} for i in range(5)]
     assert set(checks.release_kinds(rows).values()) == {checks.EP}
     assert set(checks.release_kinds(rows, {"single_max": 5, "ep_max": 6}).values()) == {checks.SINGLE}
+
+
+def test_album_split_by_plex_still_counts_as_album():
+    # every song of the album got its own Plex album id (different album artists), but they share a folder
+    rows = [{**row(i, album="Blue Chips 7000", title=f"T{i}", number=i), "album_id": f"x{i}",
+             "path": f"/m/Action Bronson/Blue Chips 7000/{i:02} - T{i}.mp3"} for i in range(12)]
+    rows.append({**row(99, album="T1", title="T1"), "album_id": "s", "path": "/m/Action Bronson/T1/01 - T1.mp3"})
+    k = checks.release_kinds(rows)
+    assert k["3"] == checks.ALBUM and k["99"] == checks.SINGLE

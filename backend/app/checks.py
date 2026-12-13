@@ -52,13 +52,19 @@ def release_kinds(rows, cut=None):
     """{track_id: ALBUM | EP | SINGLE} from how many songs each album has in the library, using the same cut-offs as
     the artist page (single_max, ep_max). A release named like the song itself counts as a single up to ep_max songs."""
     cut = cut or {"single_max": 3, "ep_max": 6}
+    # Plex often splits one album into several (a different album artist on a feature track, say), so its album id
+    # can undercount. Songs in the same folder with the same album name are counted too, and the bigger count wins.
+    def keys(r):
+        folder = os.path.dirname(r.get("path") or "")
+        return ("id", r.get("album_id") or norm(r.get("album"))), ("folder", folder, norm(r.get("album"))) if folder else None
     sizes = {}
     for r in rows:
-        k = r.get("album_id") or norm(r.get("album"))
-        sizes[k] = sizes.get(k, 0) + 1
+        for k in keys(r):
+            if k:
+                sizes[k] = sizes.get(k, 0) + 1
     out = {}
     for r in rows:
-        n = sizes[r.get("album_id") or norm(r.get("album"))]
+        n = max(sizes[k] for k in keys(r) if k)
         if n <= cut["single_max"] or (n <= cut["ep_max"] and norm(r.get("album")) == norm(r.get("title"))):
             out[r["track_id"]] = SINGLE
         elif n <= cut["ep_max"]:
