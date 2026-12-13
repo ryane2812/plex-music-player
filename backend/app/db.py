@@ -46,6 +46,12 @@ CREATE TABLE IF NOT EXISTS ytm_history (
     status TEXT NOT NULL,             -- downloaded | failed
     note TEXT
 );
+CREATE TABLE IF NOT EXISTS dup_ai (
+    group_key TEXT PRIMARY KEY,       -- the duplicate group (its sorted track ids)
+    verdict TEXT NOT NULL,            -- same | different
+    keep_id TEXT,                     -- the copy the model suggests keeping (same recording only)
+    sure TEXT, reason TEXT, checked_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS clean_guess (
     group_key TEXT PRIMARY KEY,       -- the duplicate group (its sorted track ids)
     explicit_id TEXT,                 -- the copy that sounds explicit, NULL if Prex could not tell

@@ -2155,6 +2155,7 @@ def _dup_groups():
     explicit = {r["track_id"] for r in conn.execute("SELECT track_id FROM explicit_known WHERE explicit=1")}
     clean = {r["track_id"] for r in conn.execute("SELECT track_id FROM explicit_known WHERE explicit=0")}
     guesses = {r["group_key"]: dict(r) for r in conn.execute("SELECT * FROM clean_guess")}
+    ai = {r["group_key"]: dict(r) for r in conn.execute("SELECT * FROM dup_ai")}
     ign = _ignored("duplicate")
     out = []
     from . import releases as _releases
@@ -2197,6 +2198,8 @@ def _dup_groups():
             bucket, reason = "review", "waiting for Prex to listen for a clean version"
         out.append({"key": g["key"], "bucket": bucket, "reason": reason, "safe_keep": keep, "safe_remove": remove,
                     "tie": tie, "listened": bool(gs), "listenable": listenable,
+                    "ai": ({"verdict": ai[g["key"]]["verdict"], "keep": ai[g["key"]]["keep_id"], "sure": ai[g["key"]]["sure"],
+                            "reason": ai[g["key"]]["reason"]} if g["key"] in ai else None),
                     "items": [_item(r, plays=r["plays"], keep=(r["track_id"] == keep) if keep else r["keep"], path=r.get("path"), flag=flags.get(r["track_id"]),
                                     explicit=r["track_id"] in explicit, clean=r["track_id"] in clean, release=_checks.KIND_NAMES.get(kinds.get(r["track_id"])),
                                     guess="explicit" if gs.get("explicit_id") == r["track_id"] else "clean" if gs.get("clean_id") == r["track_id"] else None)
@@ -2226,6 +2229,39 @@ def _clean_detect_start(groups, redo=False):
     return cleandetect.run(pairs, resolve, save)
 
 
+@app.post("/checks/duplicates/ai", dependencies=[Depends(auth)])
+def dup_ai_start():
+    """Ask the model about every 'needs a look' group it hasn't answered yet, a few groups at a time (background)."""
+    from . import dupai, staged, llmcfg
+    base, key, model = llmcfg.effective(db.connect())
+    if not base or not model:
+        raise HTTPException(400, "set up the AI model in Settings > AI model first")
+    groups = [g for g in _dup_groups() if g["bucket"] == "review" and not g.get("ai")]
+    msgs = lambda text: [{"role": "system", "content": dupai.SYSTEM + (" /no_think" if staged._nothink(model) else "")},
+                         {"role": "user", "content": text}]
+    ask = lambda text: staged._ask(base, key, model, msgs(text), timeout=600, max_tokens=staged.REPLY_TOKENS)
+
+    def save(gkey, a):
+        c = db.connect()
+        c.execute("INSERT OR REPLACE INTO dup_ai(group_key, verdict, keep_id, sure, reason, checked_at) VALUES(?,?,?,?,?,?)",
+                  (gkey, a["verdict"], a["keep"], a["sure"], a["reason"], now()))
+        c.commit()
+    return {"started": dupai.start(groups, ask, save) if groups else False, "total": len(groups)}
+
+
+@app.get("/checks/duplicates/ai", dependencies=[Depends(auth)])
+def dup_ai_status():
+    from . import dupai
+    return dupai.status()
+
+
+@app.post("/checks/duplicates/ai/stop", dependencies=[Depends(auth)])
+def dup_ai_stop():
+    from . import dupai
+    dupai.stop()
+    return {"ok": True}
+
+
 @app.get("/checks/clean-detect", dependencies=[Depends(auth)])
 def clean_detect_status():
     from . import cleandetect
@@ -2248,7 +2284,9 @@ def checks_duplicates(bucket: str = "all"):
     counts = {"safe": sum(1 for g in groups if g["bucket"] == "safe"), "review": sum(1 for g in groups if g["bucket"] == "review")}
     shown = [g for g in groups if bucket == "all" or g["bucket"] == bucket]
     from . import cleandetect
-    return {"counts": counts, "groups": shown[:300], "listening": cleandetect.status()}
+    from . import dupai
+    return {"counts": counts, "groups": shown[:300], "listening": cleandetect.status(), "ai": dupai.status(),
+            "ai_answered": sum(1 for g in groups if g.get("ai")), "ai_left": sum(1 for g in groups if g["bucket"] == "review" and not g.get("ai"))}
 
 
 @app.get("/checks/duplicates/safe", dependencies=[Depends(auth)])

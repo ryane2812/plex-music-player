@@ -27,6 +27,33 @@ export default async function ({ params: [kind] }) {
     const counts = dupRes.counts;
     const summary = h('div', { class: 'card stack' });
     const listenLine = h('div', { class: 'small muted' });
+    // the model looks at the groups that need a look: same recording (and which copy to keep) or different versions
+    const aiRow = h('div', { class: 'row' });
+    const aiText = h('span', { class: 'small muted grow' });
+    const aiBtn = h('button', { class: 'btn' }, iconLabel('wand', `Ask AI about ${dupRes.ai_left} groups`));
+    aiBtn.disabled = !dupRes.ai_left;
+    const aiStop = h('button', { class: 'btn small', style: { display: 'none' } }, 'Stop');
+    const aiShow = h('button', { class: 'btn small', style: { display: 'none' } }, 'Show answers so far');
+    aiShow.onclick = guard(aiShow, async () => { dupRes = await api.checkList('duplicates', '?bucket=all'); drawGroups(); });
+    aiStop.onclick = guard(aiStop, async () => { await api.dupAiStop(); toast('Stopping after the groups being asked now.'); });
+    aiBtn.onclick = guard(aiBtn, async () => {
+      try { const r = await api.dupAiStart(); if (!r.started) { toast('Nothing left to ask about.'); return; } } catch (e) { toast(e.message || String(e), 'error'); return; }
+      pollAi(await api.dupAiStatus());
+    });
+    aiRow.append(aiBtn, aiText, aiShow, aiStop);
+    const pollAi = (st) => {
+      if (!root.isConnected || !st) return;
+      if (st.running) {
+        aiBtn.disabled = true; aiStop.style.display = ''; aiShow.style.display = '';
+        aiText.textContent = `Asking your model: ${st.done} of ${st.total} groups done. It only suggests; nothing is trashed until you press a button.`;
+        setTimeout(async () => { try { pollAi(await api.dupAiStatus()); } catch (e) { /* page left */ } }, 4000);
+      } else if (aiStop.style.display === '') {
+        aiStop.style.display = 'none'; aiShow.style.display = 'none';
+        api.checkList('duplicates', '?bucket=all').then((r) => { dupRes = r; drawGroups(); aiText.textContent = (st.error ? `Stopped: ${st.error}. ` : 'Done. ') + `The model answered ${r.ai_answered} groups; use the AI chips to go through them.`; aiBtn.disabled = !r.ai_left; });
+      } else if (dupRes.ai_answered) {
+        aiText.textContent = `The model has answered ${dupRes.ai_answered} groups so far. Its suggestion is shown on each group.`;
+      }
+    };
     // identical-looking pairs: Prex listens to both in the background and finds the clean one
     const pollListening = (st) => {
       if (!root.isConnected || !st) return;
@@ -44,9 +71,10 @@ export default async function ({ params: [kind] }) {
       }
     };
     const chips = h('div', { class: 'chips' });
+    const inBucket = (g) => bucket === 'all' || g.bucket === bucket || (bucket === 'ai-same' && g.ai?.verdict === 'same') || (bucket === 'ai-diff' && g.ai?.verdict === 'different');
     const drawGroups = () => {
       for (const c of [...list.children]) c.remove();
-      const shown = dupRes.groups.filter((g) => bucket === 'all' || g.bucket === bucket);
+      const shown = dupRes.groups.filter(inBucket);
       if (!shown.length) list.append(h('p', { class: 'muted' }, bucket === 'safe' ? 'No safe groups.' : 'Nothing here.'));
       shown.slice(0, 150).forEach(renderGroup);
       if (shown.length > 150) list.append(h('p', { class: 'muted' }, `Showing the first 150 of ${shown.length}. Settle these and reload for more.`));
@@ -54,6 +82,9 @@ export default async function ({ params: [kind] }) {
     };
     const chip = (key, label) => h('button', { class: 'btn' + (bucket === key ? ' sel' : ''), onclick: (e) => { bucket = key; [...chips.children].forEach((c) => c.classList.remove('sel')); e.currentTarget.classList.add('sel'); drawGroups(); } }, label);
     chips.append(chip('review', `Needs a look (${counts.review})`), chip('safe', `Safe to settle (${counts.safe})`), chip('all', `All (${counts.safe + counts.review})`));
+    const aiSame = dupRes.groups.filter((g) => g.ai?.verdict === 'same').length, aiDiff = dupRes.groups.filter((g) => g.ai?.verdict === 'different').length;
+    if (aiSame) chips.append(chip('ai-same', `AI: same recording (${aiSame})`));
+    if (aiDiff) chips.append(chip('ai-diff', `AI: different versions (${aiDiff})`));
     const bulk = h('button', { class: 'btn primary' }, `Trash the extra copies in all ${counts.safe} safe groups`);
     bulk.disabled = !counts.safe;
     bulk.onclick = guard(bulk, async () => {
@@ -71,11 +102,12 @@ export default async function ({ params: [kind] }) {
     });
     summary.append(h('b', null, `${counts.safe + counts.review} groups of duplicates`),
       h('span', { class: 'muted small' }, `${counts.safe} are certainly the same recording with one clearly better copy (lossless over lossy, a much higher bitrate, the only copy you have played, or an explicit copy next to clean or unmarked ones), and none of the copies being removed has a like (or plays, except where an explicit copy is kept). ${counts.review} need a look: different album, different length, flagged, or no clear winner.`),
-      bulk, listenLine, chips);
+      bulk, listenLine, aiRow, chips);
+    pollAi(dupRes.ai);
     pollListening(dupRes.listening);
     const playAll = h('button', { class: 'btn', title: 'Plays every copy of the groups shown, one after the other. Skips here never count for or against a song.' }, iconLabel('play', 'Play these (skips do not count)'));
     playAll.onclick = () => {
-      const shown = dupRes.groups.filter((g) => bucket === 'all' || g.bucket === bucket);
+      const shown = dupRes.groups.filter(inBucket);
       const tracks = shown.flatMap((g) => g.items.map(asTrack));
       if (!tracks.length) return;
       P.playQueue(tracks, 0, 'Duplicates', { noLog: true });
@@ -103,6 +135,12 @@ export default async function ({ params: [kind] }) {
       both.onclick = guard(both, async () => { await api.checkIgnore('duplicate', g.key); card.remove(); });
       const playBoth = h('button', { class: 'btn small', title: 'Play each copy in turn (does not count as plays)', onclick: () => P.playQueue(g.items.map(asTrack), 0, 'Duplicates', { noLog: true }) }, iconLabel('play', 'Play copies', 18));
       card.append(h('div', { class: 'row duphead' }, h('b', { class: 'grow ellipsis' }, `${ref.artist || ''} — ${ref.title}`), playBoth, trashBtn, both, delAll));
+      if (g.ai && !g.items.some((i) => i.guess === 'explicit')) {
+        const k = g.ai.keep && g.items.find((i) => i.id === g.ai.keep);
+        if (g.ai.verdict === 'same' && k) keepId = k.id;
+        const what = g.ai.verdict === 'same' ? (k ? `same recording, keep the copy on "${k.album}"` : 'same recording') : 'different versions, keeping both makes sense';
+        card.append(h('div', { class: 'small ' + (g.ai.sure === 'high' ? 'ok' : 'err') }, `AI (${g.ai.sure === 'high' ? 'sure' : 'not sure, check this one'}): ${what}. ${g.ai.reason || ''}`));
+      }
       const guessed = g.items.find((i) => i.guess === 'explicit');
       if (guessed) card.append(h('div', { class: 'small ok' }, `Prex listened to both copies: ${g.reason.replace('sounds explicit: ', '')} in the other one, so it suggests keeping this one. Listen to check, then Trash the others (Prex also marks the kept file explicit).`));
       else if (g.tie && g.listened) card.append(h('div', { class: 'small muted' }, `${g.reason}. Listen, then press Explicit on the explicit copy and Prex suggests trashing the other.`));
