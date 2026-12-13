@@ -69,9 +69,13 @@ def find_duplicates(rows, plays: dict):
             if len(ids) < 2:
                 continue
             best = max(c, key=lambda r: quality_key(r, plays.get(r["track_id"], 0)))
+            bk = quality_key(best, plays.get(best["track_id"], 0))
+            # a tie is not a suggestion: identical copies (often a clean and an explicit version) need you to pick
+            if sum(1 for r in c if quality_key(r, plays.get(r["track_id"], 0)) == bk) > 1:
+                best = None
             gkey = ",".join(sorted(ids))
             groups.append({"key": gkey, "items": [
-                {**r, "plays": plays.get(r["track_id"], 0), "keep": r["track_id"] == best["track_id"]} for r in
+                {**r, "plays": plays.get(r["track_id"], 0), "keep": best is not None and r["track_id"] == best["track_id"]} for r in
                 sorted(c, key=lambda r: quality_key(r, plays.get(r["track_id"], 0)), reverse=True)]})
     groups.sort(key=lambda g: (g["items"][0].get("artist") or "").lower())
     return groups
@@ -117,6 +121,18 @@ def classify(items, flags=None, liked=frozenset()):
         if all(lossless(r) == lossless(best) for r in others):
             return "safe", "the copy you play", best["track_id"]
     return "review", "no clear better copy", None
+
+
+def clean_rule(items, flags=None, liked=frozenset(), clean=frozenset()):
+    """No copy is marked explicit, but some are marked clean: suggest the best copy not marked clean (for you to
+    confirm, never settled automatically). Returns (reason, keep_id) or None."""
+    flags = flags or {}
+    cl = [r for r in items if r["track_id"] in clean]
+    rest = [r for r in items if r["track_id"] not in clean and not flags.get(r["track_id"])]
+    if not cl or not rest:
+        return None
+    keep = max(rest, key=lambda r: quality_key(r, r.get("plays", 0)))
+    return "the other copy is marked clean", keep["track_id"]
 
 
 def explicit_rule(items, flags=None, liked=frozenset(), explicit=frozenset()):

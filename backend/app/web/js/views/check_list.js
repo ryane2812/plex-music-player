@@ -68,8 +68,9 @@ export default async function ({ params: [kind] }) {
     drawGroups();
     function renderGroup(g) {
     {
-      let keepId = (g.items.find((i) => i.keep) || g.items[0]).id;
-      const ref = g.items.find((i) => i.keep) || g.items[0];
+      // no suggestion on a tie (identical copies are often a clean and an explicit version): you pick after listening
+      let keepId = (g.items.find((i) => i.keep) || {}).id || null;
+      const ref = g.items.find((i) => i.keep) || g.items[0];  // only for comparing lengths and names
       const card = h('div', { class: 'card dupgroup' });
       const trashBtn = h('button', { class: 'btn small primary' }, 'Trash the others');
       trashBtn.onclick = guard(trashBtn, async () => { if (await trash(g.items.filter((i) => i.id !== keepId).map((i) => i.id))) card.remove(); });
@@ -79,22 +80,25 @@ export default async function ({ params: [kind] }) {
       both.onclick = guard(both, async () => { await api.checkIgnore('duplicate', g.key); card.remove(); });
       const playBoth = h('button', { class: 'btn small', title: 'Play each copy in turn (does not count as plays)', onclick: () => P.playQueue(g.items.map(asTrack), 0, 'Duplicates', { noLog: true }) }, iconLabel('play', 'Play copies', 18));
       card.append(h('div', { class: 'row duphead' }, h('b', { class: 'grow ellipsis' }, `${ref.artist || ''} — ${ref.title}`), playBoth, trashBtn, both, delAll));
+      if (!keepId) card.append(h('div', { class: 'small muted' }, 'These copies are the same quality, so Prex can\'t tell which to keep. If one is the clean version, listen and press Explicit on the explicit copy. Prex marks the file and suggests trashing the other.'));
       const boxes = [];
-      const paint = () => boxes.forEach(({ id, box, btn }) => { box.classList.toggle('keep', id === keepId); btn.textContent = id === keepId ? 'Keeping' : 'Keep this'; btn.classList.toggle('sel', id === keepId); });
+      const paint = () => { trashBtn.disabled = !keepId; boxes.forEach(({ id, box, btn }) => { box.classList.toggle('keep', id === keepId); btn.textContent = id === keepId ? 'Keeping' : 'Keep this'; btn.classList.toggle('sel', id === keepId); }); };
       // every copy reads Artist - Album - Song; whatever differs from the suggested copy is marked, so it is easy to see what is the same
       const part = (v, r) => h('span', { class: (v || '') !== (r || '') ? 'differs' : '' }, v || '(none)');
       for (const it of g.items) {
         const canvas = h('canvas', { class: 'dupwave' });
         const btn = h('button', { class: 'btn small', onclick: () => { keepId = it.id; paint(); } }, 'Keep this');
+        const exBtn = it.explicit ? null : h('button', { class: 'btn small', title: 'This copy is the explicit version: write the explicit mark into the file' }, 'Explicit');
+        if (exBtn) exBtn.onclick = guard(exBtn, async () => { await api.explicitMark(it.id, true); toast('Marked explicit.'); dupRes = await api.checkList('duplicates', '?bucket=all'); drawGroups(); });
         const diff = Math.abs(it.duration_s - ref.duration_s) >= 0.5 ? `${it.duration_s > ref.duration_s ? '+' : '−'}${Math.abs(it.duration_s - ref.duration_s).toFixed(1)}s` : '';
         const box = h('div', { class: 'duprow' },
           canvas,
           h('div', { class: 'grow dupinfo' },
-            h('div', { class: 'ellipsis' }, it.flag === 'explicit' ? h('span', { class: 'flagmark', title: 'Flagged: needs explicit version' }, icon('needsexplicit', 18)) : null, it.explicit ? h('span', { class: 'flagmark', title: 'Explicit' }, icon('explicit', 18)) : null, rankBadge(it.id), part(it.artist, ref.artist), ' - ', part(it.album, ref.album), ' - ', part(it.title, ref.title)),
+            h('div', { class: 'ellipsis' }, it.flag === 'explicit' ? h('span', { class: 'flagmark', title: 'Flagged: needs explicit version' }, icon('needsexplicit', 18)) : null, it.explicit ? h('span', { class: 'flagmark', title: 'Explicit' }, icon('explicit', 18)) : null, it.clean ? h('span', { class: 'muted small' }, '(clean) ') : null, rankBadge(it.id), part(it.artist, ref.artist), ' - ', part(it.album, ref.album), ' - ', part(it.title, ref.title)),
             it.path ? h('div', { class: 'small muted ellipsis', title: it.path }, shortPath(it.path)) : null,
             h('div', { class: 'small muted' }, [fmtTime(it.duration_s), (it.codec || '').toUpperCase(), it.bitrate ? `${it.bitrate} kbps` : '', fmtMB(it.size), `${it.plays} plays`].filter(Boolean).join(' · '),
-              diff ? h('span', { class: 'err' }, `  ${diff} vs suggested`) : null, it.keep ? h('span', { class: 'ok' }, '  Suggested to keep') : null)),
-          h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(it)], 0, 'Check', { noLog: true }) }, 'Listen'), btn);
+              diff ? h('span', { class: 'err' }, `  ${diff} vs ${keepId ? 'suggested' : 'first copy'}`) : null, it.keep ? h('span', { class: 'ok' }, '  Suggested to keep') : null)),
+          h('button', { class: 'btn small', onclick: () => P.playQueue([asTrack(it)], 0, 'Check', { noLog: true }) }, 'Listen'), exBtn, btn);
         box.dataset.id = it.id;
         boxes.push({ id: it.id, box, btn });
         card.append(box);

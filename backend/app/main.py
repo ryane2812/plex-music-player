@@ -342,6 +342,28 @@ def explicit_scan(force: bool = False):
     return EXPL_SCAN
 
 
+class ExplicitMark(BaseModel):
+    track_id: str
+    explicit: bool = True
+
+
+@app.post("/explicit/mark", dependencies=[Depends(auth)])
+def explicit_mark(b: ExplicitMark):
+    """You heard which copy is explicit (or clean): write the advisory mark into the file so Prex and other players know."""
+    from . import advisory
+    _t, _pp, path = _track_file(b.track_id)
+    if not path:
+        raise HTTPException(404, "the file is not visible to Prex")
+    advisory.write(path, b.explicit)
+    v = advisory.read(path)
+    if v is None:
+        raise HTTPException(500, "could not write the mark into this file type")
+    conn = db.connect()
+    conn.execute("INSERT OR REPLACE INTO explicit_known(track_id, explicit, checked_at) VALUES(?,?,?)", (b.track_id, int(v), now()))
+    conn.commit()
+    return {"ok": True, "explicit": bool(v)}
+
+
 # ---- songs marked "needs explicit version" ----
 
 def _trash_one(tid):
@@ -2066,6 +2088,7 @@ def _dup_groups():
     flags = {r["track_id"]: r["flag"] for r in conn.execute("SELECT track_id, flag FROM flags")}
     liked = {r["track_id"] for r in conn.execute("SELECT track_id FROM feedback WHERE really_like=1")}
     explicit = {r["track_id"] for r in conn.execute("SELECT track_id FROM explicit_known WHERE explicit=1")}
+    clean = {r["track_id"] for r in conn.execute("SELECT track_id FROM explicit_known WHERE explicit=0")}
     ign = _ignored("duplicate")
     out = []
     for g in _checks.find_duplicates(rows, plays):
@@ -2078,9 +2101,14 @@ def _dup_groups():
         else:
             bucket, reason, keep = _checks.classify(its, flags, liked)
             remove = [r["track_id"] for r in its if r["track_id"] != keep] if keep else []
+            cr = _checks.clean_rule(its, flags, liked, clean)
+            if cr:
+                bucket, reason, keep, remove = "review", cr[0], cr[1], []
+            elif not keep and not any(r["keep"] for r in its):
+                reason = "same quality: listen and mark the explicit copy"
         out.append({"key": g["key"], "bucket": bucket, "reason": reason, "safe_keep": keep, "safe_remove": remove,
                     "items": [_item(r, plays=r["plays"], keep=(r["track_id"] == keep) if keep else r["keep"], path=r.get("path"), flag=flags.get(r["track_id"]),
-                                    explicit=r["track_id"] in explicit)
+                                    explicit=r["track_id"] in explicit, clean=r["track_id"] in clean)
                               for r in its]})
     return out
 

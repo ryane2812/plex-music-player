@@ -28,3 +28,15 @@ def test_duplicates_normalise_names_and_use_plays_as_tiebreak():
 
 def test_no_duplicate_for_single_track():
     assert checks.find_duplicates([row(1)], {}) == []
+
+
+def test_identical_copies_get_no_suggestion():
+    # a clean and an explicit copy can be byte-for-byte the same quality: a coin flip is not a suggestion
+    g = checks.find_duplicates([row(1, number=108), row(2, number=119)], {})
+    assert not any(i["keep"] for i in g[0]["items"])
+
+
+def test_clean_rule_suggests_the_copy_not_marked_clean():
+    items = [row(1), row(2)]
+    assert checks.clean_rule(items, clean={"1"}) == ("the other copy is marked clean", "2")
+    assert checks.clean_rule(items) is None

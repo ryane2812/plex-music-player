@@ -62,6 +62,7 @@ export const api = {
   ytmHistory: () => get('/ytm/history'),
   ytmJobs: () => get('/ytm/jobs'),
   explicitKnown: () => get('/explicit/known'),
+  explicitMark: (track_id, explicit = true) => post('/explicit/mark', { track_id, explicit }),
   explicitScan: (force) => post('/explicit/scan' + (force ? '?force=true' : '')),
   explicitPlan: (album) => post('/explicit/plan' + (album ? '?album_id=' + enc(album) : '')),
   explicitStatus: () => get('/explicit/plan'),
