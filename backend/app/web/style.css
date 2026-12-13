@@ -257,3 +257,4 @@ body.ear-on .shell > .main { padding-bottom: 72px; }
 .btn.primary .pi g [stroke] { stroke: var(--accent-ink); }
 .btn.primary .pi g [fill]:not([fill="none"]) { fill: var(--accent-ink); }
 input[type=range], input[type=checkbox] { accent-color: var(--accent); }
+input.differs { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2) inset; }

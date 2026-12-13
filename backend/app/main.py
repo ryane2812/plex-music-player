@@ -1169,6 +1169,39 @@ def artist_suggest(artist_id: str):
     return _plex(go)
 
 
+# ---- AI help for messy tags (suggestions only; the Fix tags screen saves nothing until you press Save) ----
+
+@app.post("/cleanup/artist/{artist_id}/ai", dependencies=[Depends(auth)])
+def artist_ai_start(artist_id: str):
+    from . import tagai, staged, llmcfg
+    base, key, model = llmcfg.effective(db.connect())
+    if not base or not model:
+        raise HTTPException(400, "set up the AI model in Settings > AI model first")
+
+    def go():
+        songs = []
+        for t in plex.server().fetchItem(int(artist_id)).tracks()[:200]:
+            plex_path = t.media[0].parts[0].file if t.media and t.media[0].parts else ""
+            path = _tags.resolve_path(plex_path)
+            cur = _tags.read_tags(path) if path else {}
+            g_artist, g_album = cleanup.guess_from_path(plex_path) if plex_path else (None, None)
+            g_title, g_num = _tags.parse_filename(plex_path) if plex_path else (None, None)
+            songs.append({"id": str(t.ratingKey), "path": plex_path, "current": cur,
+                          "guess": {k: v for k, v in {"artist": g_artist, "album": g_album, "title": g_title, "track": g_num}.items() if v}})
+        return songs
+    songs = _plex(go)
+    msgs = lambda text: [{"role": "system", "content": tagai.SYSTEM + (" /no_think" if staged._nothink(model) else "")},
+                         {"role": "user", "content": text}]
+    ask = lambda text: staged._ask(base, key, model, msgs(text), timeout=600, max_tokens=staged.REPLY_TOKENS)
+    return {"started": tagai.start("artist:" + artist_id, songs, ask), "total": len(songs)}
+
+
+@app.get("/cleanup/artist/{artist_id}/ai", dependencies=[Depends(auth)])
+def artist_ai_status(artist_id: str):
+    from . import tagai
+    return tagai.status("artist:" + artist_id)
+
+
 @app.post("/tags/preview", dependencies=[Depends(auth)])
 def tags_preview(b: ApplyBody):
     return _plex(lambda: [_plan(c)[0] for c in b.changes[:500]])
