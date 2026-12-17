@@ -550,7 +550,7 @@ def compare_get(artist_id: str):
     cr = credits_for_artist(artist_id)
     own = _plex(lambda: [plex.album_dict(a) for a in plex.server().fetchItem(int(artist_id)).albums()])
     songs, albums = compare.library_side(artist_id, mix_job.all_tracks(), own, cr["features"], cr["shared_albums"])
-    out.update(checked_at=s["checked_at"], failed=s["data"].get("failed", 0),
+    out.update(checked_at=s["checked_at"], failed=s["data"].get("failed", 0), browse_id=s["browse_id"],
                groups=compare.build_view(s["data"], songs, albums, ytm.known_video_ids()))
     return out
 

@@ -147,6 +147,7 @@ def _album_tracks(yt, browse_id, only=None):
     art = ytm.artist_names(a)
     first_artist = (a.get("artists") or [{}])[0].get("name") if isinstance(a.get("artists"), list) and a.get("artists") else art
     thumb = ytm.best_thumb(a.get("thumbnails"))
+    album_artist_id = ytm.first_artist_id(a)
     tracks = []
     for i, t in enumerate(a.get("tracks") or []):
         if not t.get("videoId") or not t.get("isAvailable", True):
@@ -155,10 +156,12 @@ def _album_tracks(yt, browse_id, only=None):
             continue
         tracks.append({"video_id": t["videoId"], "title": t.get("title") or "", "artist": ytm.artist_names(t) or art,
                        "album": a.get("title", ""), "album_artist": first_artist or art, "number": t.get("trackNumber") or i + 1,
-                       "year": a.get("year"), "thumb": thumb, "explicit": bool(t.get("isExplicit"))})
+                       "year": a.get("year"), "thumb": thumb, "explicit": bool(t.get("isExplicit")),
+                       "artist_id": ytm.first_artist_id(t) or album_artist_id})
     return {"browse_id": browse_id, "title": a.get("title", ""), "year": a.get("year"), "thumb": thumb,
             "explicit": any(t["explicit"] for t in tracks) or bool(a.get("isExplicit")), "type": a.get("type") or "",
-            "album_count": a.get("trackCount") or len(a.get("tracks") or []), "album_artist": first_artist or art, "tracks": tracks}
+            "album_count": a.get("trackCount") or len(a.get("tracks") or []), "album_artist": first_artist or art,
+            "artist_id": album_artist_id, "tracks": tracks}
 
 
 def _artist_releases(yt, bid):

@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { icon, iconLabel } from '../icons.js';
 import { h, toast, guard, when } from '../ui.js';
 import { artImg, go } from '../components.js';
+import { listen } from '../ytmplayer.js';
 
 const LABEL = { owned: 'Owned', missing: 'Not owned', lib: 'Library only' };
 const FILTERS = [['all', 'All'], ['missing', 'Not owned'], ['partial', 'Partial'], ['owned', 'Owned'], ['lib', 'Library only']];
@@ -148,13 +149,20 @@ export function compareView({ id, name, rules, onExit }) {
       const n = e.tracks.filter((t) => !t.owned && !off.has(t.video_id)).length;
       cta.disabled = !n; cta.textContent = n ? `Download ${n} song${n === 1 ? '' : 's'}` : 'Nothing ticked';
     };
+    // listening does not save or log anything; it plays in the YouTube Music bar above the player
+    const queue = e.tracks.map((t) => ({ video_id: t.video_id, title: t.title, artist: t.artist, thumb: t.thumb || e.thumb }));
+    const artistId = g.section === 'features' ? e.artist_id : (data.browse_id || e.artist_id);
+    const artistName = g.section === 'features' ? e.album_artist : name;
+    const link = (hash, text, label) => h('a', { href: hash, title: label, onclick: () => bg.remove() }, text);
     const rows = e.tracks.map((t, i) => {
       const tag = h('span', { class: 'small' });
       const paint = () => { tag.textContent = t.owned ? 'In library' : off.has(t.video_id) ? 'Skipped' : 'Will download'; tag.className = 'small ' + (t.owned ? 'ok' : off.has(t.video_id) ? 'muted' : 'cmp-will'); };
       paint();
       const cb = h('input', { type: 'checkbox', checked: !t.owned, disabled: t.owned, onchange: (ev) => { if (ev.target.checked) off.delete(t.video_id); else off.add(t.video_id); paint(); count(); } });
+      const play = h('button', { class: 'icon ic', title: `Listen to ${t.title}`, 'aria-label': `Listen to ${t.title}`,
+        onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); listen(queue, i); } }, icon('play', 26));
       return h('label', { class: 'cmp-row' + (t.owned ? ' owned' : '') }, cb, h('span', { class: 'muted', style: { width: '22px', textAlign: 'right' } }, t.number || i + 1),
-        t.explicit ? h('span', { class: 'flagmark', title: 'Explicit' }, icon('explicit', 16)) : null, h('span', { class: 'grow ellipsis' }, t.title), tag);
+        play, t.explicit ? h('span', { class: 'flagmark', title: 'Explicit' }, icon('explicit', 16)) : null, h('span', { class: 'grow ellipsis' }, t.title), tag);
     });
     const bg = h('div', { class: 'dialog-bg', onclick: (ev) => { if (ev.target === bg) bg.remove(); } });
     cta.onclick = guard(cta, async () => {
@@ -171,9 +179,11 @@ export function compareView({ id, name, rules, onExit }) {
       h('div', { class: 'row', style: { gap: '16px', marginBottom: '12px' } },
         e.thumb ? h('img', { src: e.thumb, alt: '', style: { width: '84px', height: '84px', borderRadius: '10px', objectFit: 'cover' } }) : null,
         h('div', { class: 'stack grow', style: { gap: '2px' } },
-          h('span', { class: 'muted small' }, g.section === 'features' ? `Featured on · ${e.album_artist}` : 'From YouTube Music'),
-          h('b', { style: { fontSize: '20px' } }, e.title),
-          h('span', { class: 'muted small' }, `${e.year || ''} · you have ${e.have} of ${e.total}`))),
+          h('span', { class: 'muted small' }, g.section === 'features' ? 'Featured on · ' : 'From YouTube Music · ',
+            artistId ? link(`#/ytm/artist/${encodeURIComponent(artistId)}`, artistName, `Open ${artistName} on YouTube Music`) : artistName),
+          link(`#/ytm/album/${encodeURIComponent(e.browse_id)}`, h('b', { style: { fontSize: '20px' } }, e.title), 'Open this release on YouTube Music'),
+          h('span', { class: 'muted small' }, `${e.year || ''} · you have ${e.have} of ${e.total}`)),
+        h('button', { class: 'btn', onclick: () => listen(queue, 0) }, iconLabel('play', 'Listen'))),
       h('div', { class: 'cmp-rows' }, rows),
       h('p', { class: 'muted small' }, 'Saved into the Plex music library. Songs already downloaded before (including your old yt-dlp archive) and clean edits are skipped.'),
       h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, h('button', { class: 'btn', onclick: () => bg.remove() }, 'Cancel'), cta)));

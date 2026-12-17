@@ -279,10 +279,14 @@ input.differs { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent
 .cmp-part > div { background: #ffb36b; }
 .btn.cmp-get { background: #ffb36b; border-color: #ffb36b; color: #1a1207; font-weight: 600; }
 .btn.cmp-get:hover { filter: brightness(1.08); background: #ffb36b; }
-.cmp-dialog { width: min(760px, 94vw); max-height: 88vh; display: flex; flex-direction: column; }
+.cmp-dialog { width: min(760px, 94vw); max-height: min(88vh, 100%); box-sizing: border-box; display: flex; flex-direction: column; }
 .cmp-rows { border: 1px solid var(--line); border-radius: 10px; overflow-y: auto; min-height: 0; }
 .cmp-row { display: flex; align-items: center; gap: 12px; padding: 7px 14px; border-top: 1px solid var(--line); cursor: pointer; }
 .cmp-row:first-child { border-top: 0; }
 .cmp-row.owned { color: var(--muted); background: var(--surface); cursor: default; }
 .cmp-row input { accent-color: var(--accent); width: 18px; height: 18px; }
 .cmp-will { color: var(--accent); }
+.cmp-dialog a:hover { color: var(--accent); text-decoration: underline; }
+.cmp-row .icon.ic { padding: 0; flex: none; }
+body.ear-on .earbar { z-index: 65; }   /* above an open dialog, so a song played from it can be paused there */
+body.ear-on .dialog-bg { padding-bottom: 160px; box-sizing: border-box; }
