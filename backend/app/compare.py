@@ -31,6 +31,7 @@ STATE: dict = {}          # artist_id -> {running, done, total, step, error}
 _lock = threading.Lock()
 PRECHECK = {"running": False, "done": 0, "total": 0, "last_run": None, "error": ""}
 SETTING_ON, SETTING_FREQ, SETTING_LAST = "compare_precheck", "compare_freq", "compare_precheck_last"
+SETTING_NOT_DUPES = "dupes_not_same"   # lists of track ids you said are different songs
 PRECHECK_ARTISTS = 50
 MAX_FEATURE_ALBUMS = 80
 PAUSE = 0.3               # seconds between YouTube Music requests
@@ -368,6 +369,23 @@ def _pick_edition(g, keys, wanted=None):
     return max(g["editions"], key=lambda e: len(keys & {song_key(t["title"]) for t in e["tracks"]}))
 
 
+def split_by_length(copies):
+    """Copies with the same title, split where their lengths jump by more than DIFFERENT_LENGTH seconds.
+    A copy with no known length stays with the first group."""
+    known = sorted((c for c in copies if c.get("duration_s")), key=lambda c: c["duration_s"])
+    unknown = [c for c in copies if not c.get("duration_s")]
+    parts = []
+    for c in known:
+        if parts and c["duration_s"] - parts[-1][-1]["duration_s"] <= DIFFERENT_LENGTH:
+            parts[-1].append(c)
+        else:
+            parts.append([c])
+    if not parts:
+        return [unknown] if unknown else []
+    parts[0] = unknown + parts[0]
+    return parts
+
+
 def suggest_keep(copies):
     """Which copy to suggest keeping (you decide): an explicit copy over one that is not, then the album copy over
     an EP or single, then clearly better quality. None when nothing sets one apart."""
@@ -380,9 +398,10 @@ def suggest_keep(copies):
     return k["track_id"] if k else None
 
 
-def find_dupes(data, rows, picks=None):
+def find_dupes(data, rows, picks=None, ignored=None):
     """rows: this artist's library songs as {track_id, title, album, album_id, number, duration_s, bitrate, codec,
     explicit (1, 0 or None), kind (album, EP or single), kind_rank}. picks: album_id -> edition browse_id.
+    ignored: lists of track ids you marked "not duplicates"; a group made only of those songs is not shown.
     Returns {albums: [...], dupes: [...]}: each album checked against its YouTube Music tracklist (too many songs,
     songs not on the tracklist, track numbers that differ) and every song you have more than one copy of."""
     picks = picks or {}
@@ -419,13 +438,17 @@ def find_dupes(data, rows, picks=None):
     copies = {}
     for r in rows:
         copies.setdefault(song_key(r["title"]), []).append(r)
+    ignored = [set(x) for x in (ignored or [])]
     dupes = []
     for k, cs in copies.items():
-        if len(cs) < 2:
-            continue
-        lens = [c.get("duration_s") or 0 for c in cs]
-        dupes.append({"key": k, "title": cs[0]["title"], "copies": cs, "keep": suggest_keep(cs),
-                      "same_album": len({c["album_id"] for c in cs}) < len(cs),
-                      "lengths_differ": bool(lens) and max(lens) - min(lens) > DIFFERENT_LENGTH})
+        # same title but clearly different lengths (two different "Interlude"s) are different songs, not copies
+        for n, part in enumerate(split_by_length(cs)):
+            ids = {c["track_id"] for c in part}
+            if len(part) < 2 or any(ids <= ig for ig in ignored):
+                continue
+            lens = [c.get("duration_s") or 0 for c in part]
+            dupes.append({"key": f"{k}#{n}", "title": part[0]["title"], "copies": part, "keep": suggest_keep(part),
+                          "same_album": len({c["album_id"] for c in part}) < len(part),
+                          "lengths_differ": bool(lens) and max(lens) - min(lens) > DIFFERENT_LENGTH})
     dupes.sort(key=lambda d: d["title"].lower())
     return {"albums": albums, "dupes": dupes}

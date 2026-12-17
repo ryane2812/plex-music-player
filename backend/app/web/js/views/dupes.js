@@ -62,35 +62,54 @@ export function dupesView({ id, name, onExit }) {
       data.files_known ? null : h('p', { class: 'muted small', style: { margin: 0 } }, 'Run Library cleanup > Checks once to see each copy\'s quality here.'));
   }
 
+  async function notDupes(ids, title, undo = false) {
+    await api.compareNotDupes(ids, undo);
+    if (!undo) {
+      const again = h('button', { class: 'btn small', style: { marginLeft: '10px' }, onclick: () => notDupes(ids, title, true) }, 'Undo');
+      toast(h('span', null, `"${title}": marked as different songs and hidden.`, again));
+    }
+    load();
+  }
+
   function dupeCard(d) {
     const copies = d.copies.filter((c) => !gone.has(c.track_id));
     if (copies.length < 2) return null;
-    let keep = copies.some((c) => c.track_id === d.keep) ? d.keep : null;
+    // keep one or more copies; the ones left unticked are trashed when you press the button
+    const keep = new Set(copies.some((c) => c.track_id === d.keep) ? [d.keep] : []);
     const go = h('button', { class: 'btn small primary' });
-    const paint = () => { go.disabled = !keep; go.textContent = keep ? `Keep the chosen copy, trash ${copies.length - 1}` : 'Pick a copy to keep'; };
+    const paint = () => {
+      const n = copies.length - keep.size;
+      go.disabled = !keep.size || !n;
+      go.textContent = !keep.size ? 'Tick the copies to keep' : !n ? 'Keeping every copy' : `Keep ${keep.size}, trash ${n}`;
+    };
     go.onclick = guard(go, async () => {
-      const others = copies.filter((c) => c.track_id !== keep).map((c) => c.track_id);
+      const others = copies.filter((c) => !keep.has(c.track_id)).map((c) => c.track_id);
       await trash(others, `${others.length} cop${others.length === 1 ? 'y' : 'ies'} of "${d.title}"`);
     });
     paint();
     const rows = copies.map((c, i) => {
-      const radio = h('input', { type: 'radio', name: `keep-${d.key}`, checked: c.track_id === keep, 'aria-label': `Keep the copy on ${c.album}`, onchange: () => { keep = c.track_id; paint(); } });
+      const row = h('div', { class: 'duprow' + (keep.has(c.track_id) ? ' keep' : '') });
+      const box = h('input', { type: 'checkbox', checked: keep.has(c.track_id), 'aria-label': `Keep the copy on ${c.album}`,
+        onchange: (e) => { if (e.target.checked) keep.add(c.track_id); else keep.delete(c.track_id); row.classList.toggle('keep', e.target.checked); paint(); } });
       const trashOne = h('button', { class: 'icon ic', title: 'Move this copy to the trash', 'aria-label': `Move the copy on ${c.album} to the trash` }, icon('trash', 26, false, true));
       trashOne.onclick = guard(trashOne, () => trash([c.track_id], `This copy of "${c.title}" (${c.album})`));
-      return h('div', { class: 'duprow' + (c.track_id === keep ? ' keep' : '') },
-        h('label', { class: 'row', style: { gap: '6px' } }, radio, h('span', { class: 'small' }, 'Keep')),
+      row.append(
+        h('label', { class: 'row', style: { gap: '6px' } }, box, h('span', { class: 'small' }, 'Keep')),
         h('button', { class: 'icon ic', title: 'Listen (not counted as a play or skip)', 'aria-label': `Listen to the copy on ${c.album}`, onclick: () => listen(copies, i) }, icon('play', 26)),
         h('div', { class: 'dupinfo grow' },
           h('div', { class: 'ellipsis' }, mark(c), ' ', c.title),
           h('div', { class: 'small muted ellipsis' }, h('a', { href: `#/album/${c.album_id}` }, c.album), ` · ${c.kind}${c.number ? ` · track ${c.number}` : ''} · ${fmtTime(c.duration_s)}${quality(c) ? ` · ${quality(c)}` : ''}`)),
         trashOne);
+      return row;
     });
+    const diff = h('button', { class: 'btn small', title: 'These are different songs that share a title. Hides this group; a new copy brings it back.' }, 'Not duplicates');
+    diff.onclick = guard(diff, () => notDupes(copies.map((c) => c.track_id), d.title));
     return h('div', { class: 'card dupgroup' },
       h('div', { class: 'row wrap duphead' }, h('b', { class: 'grow' }, d.title),
         d.same_album ? h('span', { class: 'small differs' }, 'Twice in one album') : null,
         d.lengths_differ ? h('span', { class: 'small differs', title: 'More than 10 seconds apart' }, 'Lengths differ: may be different versions') : null,
         d.keep ? h('span', { class: 'small muted' }, 'Suggested copy is ticked') : h('span', { class: 'small muted' }, 'No clear best copy: you pick'),
-        h('button', { class: 'btn small', onclick: () => listen(copies, 0) }, iconLabel('play', 'Play all copies', 18)), go),
+        h('button', { class: 'btn small', onclick: () => listen(copies, 0) }, iconLabel('play', 'Play all copies', 18)), diff, go),
       rows);
   }
 

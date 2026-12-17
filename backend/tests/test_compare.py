@@ -185,7 +185,7 @@ def test_find_dupes_flags_merged_album_extras_numbers_and_copies():
     assert a["yt"]["browse_id"] == "OS" and a["too_many"] and a["repeats"] == 1 and not a["ok"]
     assert [t["track_id"] for t in a["extra"]] == ["5"]
     assert {(r["track_id"], r["from"], r["to"]) for r in a["renumber"]} == {("3", 2, 3)}
-    d = {x["key"]: x for x in out["dupes"]}
+    d = {x["key"].split("#")[0]: x for x in out["dupes"]}
     south = d[compare.song_key("95 South")]
     assert south["keep"] == "1" and south["same_album"]                # the explicit copy is suggested
     amari = d[compare.song_key("Amari")]
@@ -216,3 +216,22 @@ def test_a_single_matched_by_its_song_does_not_take_the_albums_release():
     data["groups"] = data["groups"][:1]
     alb = {x["album_id"]: x for x in compare.find_dupes(data, rows)["albums"]}
     assert alb["A"]["yt"]["browse_id"] == "OS" and alb["A"]["ok"]
+
+
+def test_same_title_different_lengths_are_different_songs():
+    rows = [_row("1", "interlude", "A", "The Off-Season", 9, dur=133), _row("2", "Interlude", "B", "Cole World", 0, dur=100, bitrate=232),
+            _row("3", "Interlude", "B", "Cole World", 5, dur=100.4)]
+    d = compare.find_dupes(None, rows)["dupes"]
+    assert len(d) == 1 and {c["track_id"] for c in d[0]["copies"]} == {"2", "3"} and not d[0]["lengths_differ"]
+
+
+def test_not_duplicates_hides_the_group():
+    rows = [_row("2", "Interlude", "B", "Cole World", 0, dur=100), _row("3", "Interlude", "B", "Cole World", 5, dur=100)]
+    assert compare.find_dupes(None, rows, ignored=[["2", "3"]])["dupes"] == []
+    rows.append(_row("4", "Interlude", "C", "Other", 1, dur=101))
+    assert len(compare.find_dupes(None, rows, ignored=[["2", "3"]])["dupes"]) == 1     # a new copy shows the group again
+
+
+def test_split_by_length_keeps_unknown_lengths_with_the_first_group():
+    parts = compare.split_by_length([_row("1", "x", "A", "a", 1, dur=0), _row("2", "x", "A", "a", 1, dur=200), _row("3", "x", "A", "a", 1, dur=300)])
+    assert [[c["track_id"] for c in p] for p in parts] == [["1", "2"], ["3"]]

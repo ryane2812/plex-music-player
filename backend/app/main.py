@@ -580,9 +580,26 @@ def compare_dupes(artist_id: str, pick: str = ""):
         t["kind"] = checks.KIND_NAMES[t["kind_rank"]]
         t.pop("path", None)
     picks = dict(p.split(":", 1) for p in pick.split(",") if ":" in p)
-    out = compare.find_dupes(s["data"] if s else None, rows, picks)
+    out = compare.find_dupes(s["data"] if s else None, rows, picks, db.get_setting(conn, compare.SETTING_NOT_DUPES, []))
     out.update(checked_at=s["checked_at"] if s else None, state=compare.STATE.get(artist_id), files_known=bool(files))
     return out
+
+
+class NotDupes(BaseModel):
+    track_ids: list[str]
+    undo: bool = False
+
+
+@app.post("/compare/not-dupes", dependencies=[Depends(auth)])
+def compare_not_dupes(b: NotDupes):
+    """Marks songs that share a title as different songs, so the Duplicates view stops grouping them. undo puts them back."""
+    from . import compare
+    conn = db.connect()
+    sets = [x for x in db.get_setting(conn, compare.SETTING_NOT_DUPES, []) if set(x) != set(b.track_ids)]
+    if not b.undo:
+        sets.append(sorted(set(b.track_ids)))
+    db.set_setting(conn, compare.SETTING_NOT_DUPES, sets)
+    return {"groups": len(sets)}
 
 
 @app.post("/compare/{artist_id}/check", dependencies=[Depends(auth)])
