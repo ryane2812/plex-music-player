@@ -47,6 +47,25 @@ export default async function () {
 
   // YouTube Music: sign in once by pasting the headers of a request to music.youtube.com
   const ytBox = h('div', { class: 'card stack' }, h('b', null, 'YouTube Music'), h('p', { class: 'muted' }, 'Checking…'));
+  // Compare to YouTube Music: check the most-played artists early in the morning, so the artist page opens instantly
+  const preBox = h('div', { class: 'stack', style: { borderTop: '1px solid var(--line)', paddingTop: '12px' } });
+  const drawPre = async () => {
+    let c;
+    try { c = await api.compareSettings(); } catch (e) { preBox.replaceChildren(h('p', { class: 'err small' }, e.message)); return; }
+    const on = h('input', { type: 'checkbox', checked: c.on });
+    const freq = (v, label) => h('button', { class: 'btn small' + (c.freq === v ? ' sel' : ''), role: 'radio', 'aria-checked': String(c.freq === v),
+      onclick: async () => { try { await api.compareSettingsSave(on.checked, v); drawPre(); } catch (e) { toast(e.message, 'error'); } } }, label);
+    on.onchange = async () => { try { await api.compareSettingsSave(on.checked, c.freq); drawPre(); } catch (e) { toast(e.message, 'error'); } };
+    const st = c.status || {};
+    const last = st.running ? `Running now: ${st.done} of ${st.total} artists` : c.last_run ? `Last run: ${when(c.last_run)}` : 'Not run yet';
+    preBox.replaceChildren(
+      h('label', { class: 'row', style: { alignItems: 'flex-start' } }, on, h('span', { class: 'stack', style: { gap: '2px' } },
+        h('b', null, 'Pre-check artists for Compare'),
+        h('span', { class: 'muted small' }, `Checks your ${c.artists} most-played artists against YouTube Music from 4 AM, so Compare to YouTube Music on their artist page opens straight away. With this off, Compare checks live when you open it.`))),
+      h('div', { class: 'row', role: 'radiogroup', 'aria-label': 'How often', style: { paddingLeft: '28px', opacity: c.on ? 1 : 0.5 } },
+        h('span', { class: 'muted small' }, 'How often'), freq('nightly', 'Nightly'), freq('weekly', 'Weekly')),
+      h('span', { class: 'muted small', style: { paddingLeft: '28px' } }, last + (st.error ? ` · last problem: ${st.error}` : '')));
+  };
   const drawYt = async () => {
     let s;
     try { s = await api.ytmStatus(); } catch (e) { ytBox.replaceChildren(h('b', null, 'YouTube Music'), h('p', { class: 'err' }, e.message)); return; }
@@ -55,7 +74,8 @@ export default async function () {
       off.onclick = guard(off, async () => { await api.ytmDisconnect(); drawYt(); });
       ytBox.replaceChildren(h('b', null, 'YouTube Music'), h('p', { class: 'ok' }, 'Connected.'),
         h('p', { class: 'muted small' }, `Downloads go to ${s.folder} as ${s.format.toUpperCase()}. ${s.archive_known} songs from your earlier downloads are known, so they are never fetched again.`),
-        h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/discover' }, 'Open Discover'), off));
+        h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/discover' }, 'Open Discover'), off), preBox);
+      drawPre();
       return;
     }
     const box = h('textarea', { rows: 6, placeholder: 'Paste the request headers here', style: { width: '100%', fontFamily: 'monospace', fontSize: '12px' } });

@@ -3,6 +3,7 @@ import { iconLabel } from '../icons.js';
 import { h, toast } from '../ui.js';
 import { sortBar, tile, albumMenu, artistTracks, go, trackTable, groupBadge, selectButton } from '../components.js';
 import * as P from '../player.js';
+import { compareView } from './compare.js';
 
 export default async function ({ params: [id] }) {
   const [own, cr, rules] = await Promise.all([api.artistAlbums(id), api.credits(id).catch(() => null),
@@ -19,14 +20,18 @@ export default async function ({ params: [id] }) {
   const shuffleAll = async () => {
     try { P.playQueue((await api.artistShuffle(id)).tracks, 0, name); } catch (e) { toast(e.message, 'error'); }
   };
+  const compareBtn = h('button', { class: 'btn', 'aria-pressed': 'false', title: 'Every release this artist has on YouTube Music next to the ones you have' }, iconLabel('discover', 'Compare to YouTube Music'));
   const albumTile = (a, sub) => tile({ thumb: a.thumb, title: a.title, sub, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y, shared.includes(a) ? id : null, () => location.reload()) });
   root.append(h('h2', null, groupBadge('artist', id), name),
-    h('div', { class: 'row', style: { marginBottom: '8px' } },
+    h('div', { class: 'row wrap', style: { marginBottom: '8px' } },
       h('button', { class: 'btn primary', onclick: play }, iconLabel('play', 'Play all')),
       h('button', { class: 'btn', title: 'Random order, all their songs including features', onclick: shuffleAll }, iconLabel('shuffle', 'Shuffle')),
       h('button', { class: 'btn', title: 'Endless radio: about 75% this artist (their songs, features and collaborators), 25% similar artists', onclick: async () => { try { toast('Starting radio…'); await P.startRadio('artist', id); } catch (e) { toast(e.message, 'error'); } } }, iconLabel('radio', 'Radio')),
       h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'),
-      h('a', { class: 'btn', href: `#/pull/${encodeURIComponent(name)}`, title: 'Find everything this artist has on YouTube Music that you do not have' }, 'Get missing music…'), selectButton()),
+      h('a', { class: 'btn', href: `#/pull/${encodeURIComponent(name)}`, title: 'Find everything this artist has on YouTube Music that you do not have' }, 'Get missing music…'),
+      compareBtn, selectButton()));
+  const library = h('div');
+  library.append(
     ...(() => {
       // one list in release order: the artist's own albums and the shared ones together, split into albums, EPs and singles
       const all = [...own.map((x) => [x, x.year ? String(x.year) : '']), ...shared.map((x) => [x, x.artist || 'Shared album'])]
@@ -52,11 +57,24 @@ export default async function ({ params: [id] }) {
       return [bar, ...groups.flatMap(([name, n, g]) => [h('h3', null, `${name} (${n})`), g])];
     })());
   if (features.length) {
-    root.append(h('h3', null, `Features (${features.length})`),
+    library.append(h('h3', null, `Features (${features.length})`),
       h('p', { class: 'muted small' }, 'Songs where this artist is a guest or collaborator. They are filed under another artist.'),
       trackTable(features, { source: `${name}: features`, art: true, creditArtist: id, afterChange: () => location.reload() }));
   } else if (cr && !cr.ready) {
-    root.append(h('p', { class: 'muted small' }, 'Still working out features and shared albums. Reload in a minute.'));
+    library.append(h('p', { class: 'muted small' }, 'Still working out features and shared albums. Reload in a minute.'));
   }
+  // Compare to YouTube Music swaps the album grids for the side-by-side view; it is remembered per artist for this visit
+  const modeKey = `prex-compare-${id}`;
+  const show = (on) => {
+    try { sessionStorage.setItem(modeKey, on ? '1' : ''); } catch { /* private mode */ }
+    compareBtn.classList.toggle('sel', on);
+    compareBtn.setAttribute('aria-pressed', String(on));
+    root.replaceChildren(...head, on ? compareView({ id, name, rules, onExit: () => show(false) }) : library);
+  };
+  compareBtn.onclick = () => show(!compareBtn.classList.contains('sel'));
+  const head = [...root.childNodes];
+  let start = false;
+  try { start = sessionStorage.getItem(modeKey) === '1'; } catch { /* private mode */ }
+  show(start);
   return root;
 }

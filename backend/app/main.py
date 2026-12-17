@@ -492,6 +492,119 @@ def ytm_pull_go(b: PullGo):
     return {"queued": len(tracks), "job": job}
 
 
+# ---------- Compare to YouTube Music (artist page) ----------
+
+class CompareCheck(BaseModel):
+    name: str
+    browse_id: str | None = None
+
+
+class CompareSearch(BaseModel):
+    q: str
+
+
+class CompareDownload(BaseModel):
+    key: str
+    browse_id: str
+    video_ids: list[str]
+
+
+class CompareSettings(BaseModel):
+    on: bool
+    freq: str = "weekly"
+
+
+@app.get("/compare/settings", dependencies=[Depends(auth)])
+def compare_settings_get():
+    from . import compare
+    return {**compare.precheck_settings(db.connect()), "status": compare.PRECHECK, "artists": compare.PRECHECK_ARTISTS}
+
+
+@app.post("/compare/settings", dependencies=[Depends(auth)])
+def compare_settings_set(b: CompareSettings):
+    from . import compare
+    if b.freq not in ("nightly", "weekly"):
+        raise HTTPException(400, "freq must be nightly or weekly")
+    conn = db.connect()
+    db.set_setting(conn, compare.SETTING_ON, bool(b.on))
+    db.set_setting(conn, compare.SETTING_FREQ, b.freq)
+    return compare.precheck_settings(conn)
+
+
+@app.post("/compare/search", dependencies=[Depends(auth)])
+def compare_search(b: CompareSearch):
+    from . import compare, ytm
+    if not ytm.connected():
+        raise HTTPException(400, "connect YouTube Music first")
+    return _ytm_call(lambda: compare.search_artists(b.q))
+
+
+@app.get("/compare/{artist_id}", dependencies=[Depends(auth)])
+def compare_get(artist_id: str):
+    """The artist's YouTube Music releases lined up with the library. Empty until a check has run."""
+    from . import compare, ytm
+    s = compare.stored(artist_id)
+    out = {"connected": ytm.connected(), "state": compare.STATE.get(artist_id), "checked_at": None, "groups": [], "failed": 0}
+    if not s:
+        return out
+    cr = credits_for_artist(artist_id)
+    own = _plex(lambda: [plex.album_dict(a) for a in plex.server().fetchItem(int(artist_id)).albums()])
+    songs, albums = compare.library_side(artist_id, mix_job.all_tracks(), own, cr["features"], cr["shared_albums"])
+    out.update(checked_at=s["checked_at"], failed=s["data"].get("failed", 0),
+               groups=compare.build_view(s["data"], songs, albums, ytm.known_video_ids()))
+    return out
+
+
+@app.post("/compare/{artist_id}/check", dependencies=[Depends(auth)])
+def compare_check(artist_id: str, b: CompareCheck):
+    """Reads YouTube Music for this artist again, in the background. Poll GET /compare/{id} for progress."""
+    from . import compare, ytm
+    if not ytm.connected():
+        raise HTTPException(400, "connect YouTube Music first")
+    threading.Thread(target=compare.check, args=(artist_id, b.name, b.browse_id), daemon=True).start()
+    return {"started": True}
+
+
+@app.post("/compare/{artist_id}/download", dependencies=[Depends(auth)])
+def compare_download(artist_id: str, b: CompareDownload):
+    """Downloads the songs you ticked from one release. Anything you already have is still skipped."""
+    from . import compare, ytm
+    if not ytm.connected():
+        raise HTTPException(400, "connect YouTube Music first")
+    tracks = compare.download_tracks(artist_id, b.key, b.browse_id, b.video_ids)
+    todo, skipped = ytm.plan(tracks, set())
+    if not todo:
+        return {"queued": 0, "skipped": [{"title": t["title"], "why": w} for t, w in skipped], "job": None}
+    ytm._on_idle = _rescan
+    job = ytm.enqueue(f"{todo[0].get('album') or 'Songs'} ({len(todo)})", todo, skipped=len(skipped))
+    return {"queued": len(todo), "skipped": [{"title": t["title"], "why": w} for t, w in skipped], "job": job}
+
+
+async def _compare_precheck_loop():
+    """From 4 AM local time: checks your most-played artists against YouTube Music, nightly or weekly (Settings)."""
+    import asyncio
+    from . import compare, ytm
+    while True:
+        try:
+            conn = db.connect()
+            now = mix_job.now_local()
+            if ytm.connected() and not compare.PRECHECK["running"] and compare.precheck_due(compare.precheck_settings(conn), now):
+                def go(now_iso=now.isoformat(timespec="seconds")):
+                    tracks = mix_job.all_tracks()
+                    names = {t["artist_id"]: t["artist"] for t in tracks if t.get("artist_id")}
+                    compare.run_precheck(compare.top_artist_ids(db.connect(), names), now_iso)
+                threading.Thread(target=go, daemon=True).start()
+        except Exception:  # noqa: BLE001
+            pass
+        await asyncio.sleep(300)
+
+
+@app.on_event("startup")
+async def _start_compare_precheck():
+    import asyncio
+    asyncio.create_task(_compare_precheck_loop())
+
+
 @app.post("/ytm/open", dependencies=[Depends(auth)])
 def ytm_open(b: YtmOpen):
     """What is inside an album, playlist, mix or artist."""

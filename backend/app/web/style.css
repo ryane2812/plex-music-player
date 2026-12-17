@@ -242,7 +242,7 @@ body.ear-on .shell > .main { padding-bottom: 72px; }
 @media (max-width: 800px) { .earbar { left: 0; } .ear-info { width: 120px; } .ear-time { display: none; } }
 
 /* gradient edges on buttons */
-.btn:hover:not(:disabled):not(.primary):not(.delete):not(.danger), .btn.sel, .btn.pin {
+.btn:hover:not(:disabled):not(.primary):not(.delete):not(.danger):not(.cmp-get), .btn.sel, .btn.pin {
   border-color: transparent; background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--grad) border-box; }
 .btn.primary { border-color: transparent; background: var(--grad) border-box; }
 .btn.pin { gap: 8px; }
@@ -258,3 +258,31 @@ body.ear-on .shell > .main { padding-bottom: 72px; }
 .btn.primary .pi g [fill]:not([fill="none"]) { fill: var(--accent-ink); }
 input[type=range], input[type=checkbox] { accent-color: var(--accent); }
 input.differs { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2) inset; }
+
+/* Compare to YouTube Music (artist page) */
+.cmp-head { display: flex; flex-direction: column; gap: 10px; }
+.cmp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 20px; }
+.cmp-tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cmp-tile .t { font-weight: 600; margin-top: 2px; }
+.cmp-tile .s { color: var(--muted); font-size: 12px; }
+.cmp-tile .btn, .cmp-tile .il { align-self: flex-start; }
+.cmp-cover { position: relative; cursor: pointer; }
+.cmp-cover .art { width: 100%; aspect-ratio: 1; border-radius: 10px; display: block; object-fit: cover; background: var(--surface2); }
+.cmp-cover.missing .art { outline: 2px dashed var(--accent); outline-offset: -2px; opacity: .8; }
+.cmp-cover.lib .art { filter: saturate(.35); cursor: pointer; }
+.cmp-badge { position: absolute; left: 8px; top: 8px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.cmp-badge.owned { background: #4ade80; color: #0b1a10; }      /* status colours stay fixed so they read the same with any theme */
+.cmp-badge.partial { background: #ffb36b; color: #1a1207; }
+.cmp-badge.missing { background: var(--grad, var(--accent)); color: var(--accent-ink); }
+.cmp-badge.lib { background: var(--surface2); color: var(--text); border: 1px solid var(--line); }
+.cmp-part { height: 6px; }
+.cmp-part > div { background: #ffb36b; }
+.btn.cmp-get { background: #ffb36b; border-color: #ffb36b; color: #1a1207; font-weight: 600; }
+.btn.cmp-get:hover { filter: brightness(1.08); background: #ffb36b; }
+.cmp-dialog { width: min(760px, 94vw); max-height: 88vh; display: flex; flex-direction: column; }
+.cmp-rows { border: 1px solid var(--line); border-radius: 10px; overflow-y: auto; min-height: 0; }
+.cmp-row { display: flex; align-items: center; gap: 12px; padding: 7px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+.cmp-row:first-child { border-top: 0; }
+.cmp-row.owned { color: var(--muted); background: var(--surface); cursor: default; }
+.cmp-row input { accent-color: var(--accent); width: 18px; height: 18px; }
+.cmp-will { color: var(--accent); }

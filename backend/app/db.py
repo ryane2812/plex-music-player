@@ -204,6 +204,13 @@ CREATE TABLE IF NOT EXISTS ytm_artist (
     browse_id TEXT,
     checked_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ytm_compare (
+    artist_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    browse_id TEXT,
+    checked_at TEXT NOT NULL,
+    data TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ytm_new (
     browse_id TEXT PRIMARY KEY,
     artist TEXT NOT NULL,
