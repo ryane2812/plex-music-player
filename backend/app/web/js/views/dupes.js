@@ -18,6 +18,24 @@ export function dupesView({ id, name, onExit }) {
   let data = null, onlyProblems = true, startedAt = 0, timer = null;
   const picks = new Map();          // album id -> edition browse id
   const gone = new Set();           // songs trashed from this page
+  const keeps = new Map();          // group key -> track ids ticked Keep (starts with Prex's suggestion)
+  const shown = [];                 // groups on screen, for Trash all unticked
+  const bulk = h('button', { class: 'btn small delete' });
+  const toTrash = () => shown.flatMap(({ key, copies }) => {
+    const k = keeps.get(key);
+    return k && k.size ? copies.filter((c) => !k.has(c.track_id)).map((c) => c.track_id) : [];
+  });
+  const paintBulk = () => {
+    const ids = toTrash(), skip = shown.filter(({ key }) => !keeps.get(key)?.size).length;
+    bulk.disabled = !ids.length;
+    bulk.textContent = ids.length ? `Trash all unticked (${ids.length})` : 'Trash all unticked';
+    bulk.title = `Every group: keeps the ticked copies and trashes the rest.${skip ? ` ${skip} group${skip === 1 ? ' has' : 's have'} nothing ticked and ${skip === 1 ? 'is' : 'are'} left alone.` : ''}`;
+  };
+  bulk.onclick = guard(bulk, async () => {
+    const ids = toTrash();
+    const groups = shown.filter(({ key, copies }) => keeps.get(key)?.size && copies.some((c) => !keeps.get(key).has(c.track_id))).length;
+    await trash(ids, `${ids.length} unticked cop${ids.length === 1 ? 'y' : 'ies'} across ${groups} song${groups === 1 ? '' : 's'}`);
+  });
 
   const listen = (tracks, i) => P.playQueue(tracks, i, `${name}: duplicates`, { noLog: true });   // checking copies is not a skip
 
@@ -32,7 +50,7 @@ export function dupesView({ id, name, onExit }) {
     try { await api.compareCheck(id, name); startedAt = Date.now(); load(); } catch (e) { toast(e.message, 'error'); }
   };
   async function trash(ids, what) {
-    if (!(await confirmDialog('Move to the trash?', `${what} goes to the cleanup trash. You can restore it from Library cleanup > Trash.`, 'Move to trash'))) return false;
+    if (!(await confirmDialog('Move to the trash?', `${what}: moved to the cleanup trash. You can restore from Library cleanup > Trash.`, 'Move to trash'))) return false;
     const r = await api.deleteFiles(ids);
     r.errors?.forEach((e) => toast(`Could not trash a song: ${e.error}`, 'error'));
     ids.filter((x) => !r.errors?.some((e) => e.track_id === x)).forEach((x) => gone.add(x));
@@ -75,12 +93,16 @@ export function dupesView({ id, name, onExit }) {
     const copies = d.copies.filter((c) => !gone.has(c.track_id));
     if (copies.length < 2) return null;
     // keep one or more copies; the ones left unticked are trashed when you press the button
-    const keep = new Set(copies.some((c) => c.track_id === d.keep) ? [d.keep] : []);
+    if (!keeps.has(d.key)) keeps.set(d.key, new Set(d.copies.some((c) => c.track_id === d.keep) ? [d.keep] : []));
+    const keep = keeps.get(d.key);
+    for (const x of [...keep]) if (gone.has(x)) keep.delete(x);
+    shown.push({ key: d.key, copies });
     const go = h('button', { class: 'btn small primary' });
     const paint = () => {
       const n = copies.length - keep.size;
       go.disabled = !keep.size || !n;
       go.textContent = !keep.size ? 'Tick the copies to keep' : !n ? 'Keeping every copy' : `Keep ${keep.size}, trash ${n}`;
+      paintBulk();
     };
     go.onclick = guard(go, async () => {
       const others = copies.filter((c) => !keep.has(c.track_id)).map((c) => c.track_id);
@@ -166,12 +188,15 @@ export function dupesView({ id, name, onExit }) {
 
   function draw() {
     if (!data) { head.replaceChildren(h('p', { class: 'muted' }, 'Loading…')); return; }
+    shown.length = 0;
     const dupes = data.dupes.map(dupeCard).filter(Boolean);
+    paintBulk();
     const albums = data.albums.filter((a) => !onlyProblems || !a.ok || (a.yt && a.missing));
     const bad = data.albums.filter((a) => !a.ok).length;
     drawHead(dupes, bad);
     body.replaceChildren(
-      h('h3', null, `Songs you have more than once (${dupes.length})`),
+      h('div', { class: 'row wrap', style: { margin: '24px 0 10px' } }, h('h3', { style: { margin: 0 } }, `Songs you have more than once (${dupes.length})`),
+        h('div', { class: 'grow' }), dupes.length ? bulk : null),
       dupes.length ? h('div', { class: 'stack' }, dupes) : h('p', { class: 'muted' }, 'None.'),
       h('h3', null, `Albums checked against YouTube Music (${albums.length}${onlyProblems ? ' with something to look at' : ''})`),
       albums.length ? h('div', { class: 'dupe-albums' }, albums.map(albumCard)) : h('p', { class: 'muted' }, 'Every album matches.'));
