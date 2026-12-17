@@ -124,6 +124,8 @@ export function dupesView({ id, name, onExit }) {
         trashOne);
       return row;
     });
+    const all = h('button', { class: 'btn small delete', title: 'Move every copy of this song to the cleanup trash' }, `Trash all ${copies.length} copies`);
+    all.onclick = guard(all, () => trash(copies.map((c) => c.track_id), `Every copy of "${d.title}" (${copies.length})`));
     const diff = h('button', { class: 'btn small', title: 'These are different songs that share a title. Hides this group; a new copy brings it back.' }, 'Not duplicates');
     diff.onclick = guard(diff, () => notDupes(copies.map((c) => c.track_id), d.title));
     return h('div', { class: 'card dupgroup' },
@@ -131,7 +133,7 @@ export function dupesView({ id, name, onExit }) {
         d.same_album ? h('span', { class: 'small differs' }, 'Twice in one album') : null,
         d.lengths_differ ? h('span', { class: 'small differs', title: 'More than 10 seconds apart' }, 'Lengths differ: may be different versions') : null,
         d.keep ? h('span', { class: 'small muted' }, 'Suggested copy is ticked') : h('span', { class: 'small muted' }, 'No clear best copy: you pick'),
-        h('button', { class: 'btn small', onclick: () => listen(copies, 0) }, iconLabel('play', 'Play all copies', 18)), diff, go),
+        h('button', { class: 'btn small', onclick: () => listen(copies, 0) }, iconLabel('play', 'Play all copies', 18)), diff, all, go),
       rows);
   }
 
