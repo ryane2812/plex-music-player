@@ -157,3 +157,62 @@ def test_check_reports_an_unknown_artist(fake, monkeypatch):
     monkeypatch.setattr(ytm, "_browse_id", lambda yt, conn, name: None)
     compare.check("9", "Nobody")
     assert "could not find" in compare.STATE["9"]["error"]
+
+
+def _row(tid, title, album_id, album, number, explicit=None, kind="album", rank=2, dur=200, bitrate=256):
+    return {"track_id": tid, "id": tid, "title": title, "album_id": album_id, "album": album, "number": number,
+            "explicit": explicit, "kind": kind, "kind_rank": rank, "duration_s": dur, "bitrate": bitrate, "codec": "aac", "year": 2021}
+
+
+def _yt():
+    tr = lambda names: [{"video_id": n, "title": n, "number": i + 1} for i, n in enumerate(names)]  # noqa: E731
+    return {"groups": [
+        {"key": compare.edition_key("The Off-Season"), "section": "own", "editions": [
+            {"browse_id": "OS", "title": "The Off-Season", "explicit": True, "tracks": tr(["95 south", "amari", "my life"])},
+            {"browse_id": "OSD", "title": "The Off-Season (Deluxe)", "explicit": True, "tracks": tr(["95 south", "amari", "my life", "bonus"])}]},
+        {"key": compare.edition_key("Single A"), "section": "own", "editions": [
+            {"browse_id": "SA", "title": "Single A", "explicit": True, "tracks": tr(["amari"])}]},
+    ]}
+
+
+def test_find_dupes_flags_merged_album_extras_numbers_and_copies():
+    rows = [_row("1", "95 South", "A", "The Off-Season", 1, explicit=1), _row("2", "95 South", "A", "The Off-Season", 1, explicit=0),
+            _row("3", "My Life", "A", "The Off-Season", 2), _row("4", "Amari (Explicit)", "A", "The Off-Season", 2),
+            _row("5", "Stray Song", "A", "The Off-Season", 9),
+            _row("6", "Amari", "B", "Single A", 1, kind="single", rank=0)]
+    out = compare.find_dupes(_yt(), rows)
+    a = next(x for x in out["albums"] if x["album_id"] == "A")
+    assert a["yt"]["browse_id"] == "OS" and a["too_many"] and a["repeats"] == 1 and not a["ok"]
+    assert [t["track_id"] for t in a["extra"]] == ["5"]
+    assert {(r["track_id"], r["from"], r["to"]) for r in a["renumber"]} == {("3", 2, 3)}
+    d = {x["key"]: x for x in out["dupes"]}
+    south = d[compare.song_key("95 South")]
+    assert south["keep"] == "1" and south["same_album"]                # the explicit copy is suggested
+    amari = d[compare.song_key("Amari")]
+    assert amari["keep"] == "4" and not amari["same_album"]          # the album copy over the single
+    single = next(x for x in out["albums"] if x["album_id"] == "B")
+    assert single["ok"] and single["yt"]["browse_id"] == "SA"
+
+
+def test_find_dupes_uses_the_picked_edition_and_works_without_youtube():
+    rows = [_row("1", "95 South", "A", "The Off-Season", 1), _row("2", "Amari", "A", "The Off-Season", 2),
+            _row("3", "My Life", "A", "The Off-Season", 3)]
+    a = compare.find_dupes(_yt(), rows, {"A": "OSD"})["albums"][0]
+    assert a["yt"]["browse_id"] == "OSD" and a["missing"] == 1 and a["ok"]
+    none = compare.find_dupes(None, rows)
+    assert none["albums"][0]["yt"] is None and none["dupes"] == []
+
+
+def test_suggest_keep_has_no_favourite_for_equal_copies():
+    assert compare.suggest_keep([_row("1", "x", "A", "a", 1), _row("2", "x", "B", "b", 1)]) is None
+
+
+def test_a_single_matched_by_its_song_does_not_take_the_albums_release():
+    rows = [_row("9", "Amari", "S", "Amari", 1, kind="single", rank=0)]
+    rows += [_row("1", "95 South", "A", "The Off-Season", 1), _row("2", "Amari", "A", "The Off-Season", 2), _row("3", "My Life", "A", "The Off-Season", 3)]
+    for r in rows:
+        r["year"] = 2020 if r["album_id"] == "S" else 2021      # the single comes first
+    data = _yt()
+    data["groups"] = data["groups"][:1]
+    alb = {x["album_id"]: x for x in compare.find_dupes(data, rows)["albums"]}
+    assert alb["A"]["yt"]["browse_id"] == "OS" and alb["A"]["ok"]

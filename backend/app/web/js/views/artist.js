@@ -4,6 +4,7 @@ import { h, toast } from '../ui.js';
 import { sortBar, tile, albumMenu, artistTracks, go, trackTable, groupBadge, selectButton } from '../components.js';
 import * as P from '../player.js';
 import { compareView } from './compare.js';
+import { dupesView } from './dupes.js';
 
 export default async function ({ params: [id] }) {
   const [own, cr, rules] = await Promise.all([api.artistAlbums(id), api.credits(id).catch(() => null),
@@ -20,6 +21,7 @@ export default async function ({ params: [id] }) {
   const shuffleAll = async () => {
     try { P.playQueue((await api.artistShuffle(id)).tracks, 0, name); } catch (e) { toast(e.message, 'error'); }
   };
+  const dupesBtn = h('button', { class: 'btn', 'aria-pressed': 'false', title: 'Songs you have more than once, and albums that do not match their YouTube Music tracklist' }, iconLabel('list', 'Duplicates'));
   const compareBtn = h('button', { class: 'btn', 'aria-pressed': 'false', title: 'Every release this artist has on YouTube Music next to the ones you have' }, iconLabel('discover', 'Compare to YouTube Music'));
   const albumTile = (a, sub) => tile({ thumb: a.thumb, title: a.title, sub, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y, shared.includes(a) ? id : null, () => location.reload()) });
   root.append(h('h2', null, groupBadge('artist', id), name),
@@ -29,7 +31,7 @@ export default async function ({ params: [id] }) {
       h('button', { class: 'btn', title: 'Endless radio: about 75% this artist (their songs, features and collaborators), 25% similar artists', onclick: async () => { try { toast('Starting radio…'); await P.startRadio('artist', id); } catch (e) { toast(e.message, 'error'); } } }, iconLabel('radio', 'Radio')),
       h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'),
       h('a', { class: 'btn', href: `#/pull/${encodeURIComponent(name)}`, title: 'Find everything this artist has on YouTube Music that you do not have' }, 'Get missing music…'),
-      compareBtn, selectButton()));
+      compareBtn, dupesBtn, selectButton()));
   const library = h('div');
   library.append(
     ...(() => {
@@ -63,18 +65,19 @@ export default async function ({ params: [id] }) {
   } else if (cr && !cr.ready) {
     library.append(h('p', { class: 'muted small' }, 'Still working out features and shared albums. Reload in a minute.'));
   }
-  // Compare to YouTube Music swaps the album grids for the side-by-side view; it is remembered per artist for this visit
+  // Compare to YouTube Music and Duplicates swap the album grids for their own view; remembered per artist for this visit
   const modeKey = `prex-compare-${id}`;
-  const show = (on) => {
-    try { sessionStorage.setItem(modeKey, on ? '1' : ''); } catch { /* private mode */ }
-    compareBtn.classList.toggle('sel', on);
-    compareBtn.setAttribute('aria-pressed', String(on));
-    root.replaceChildren(...head, on ? compareView({ id, name, rules, onExit: () => show(false) }) : library);
+  const show = (mode) => {
+    try { sessionStorage.setItem(modeKey, mode); } catch { /* private mode */ }
+    for (const [btn, m] of [[compareBtn, 'compare'], [dupesBtn, 'dupes']]) { btn.classList.toggle('sel', mode === m); btn.setAttribute('aria-pressed', String(mode === m)); }
+    const back = () => show('');
+    root.replaceChildren(...head, mode === 'compare' ? compareView({ id, name, rules, onExit: back }) : mode === 'dupes' ? dupesView({ id, name, onExit: back }) : library);
   };
-  compareBtn.onclick = () => show(!compareBtn.classList.contains('sel'));
+  compareBtn.onclick = () => show(compareBtn.classList.contains('sel') ? '' : 'compare');
+  dupesBtn.onclick = () => show(dupesBtn.classList.contains('sel') ? '' : 'dupes');
   const head = [...root.childNodes];
-  let start = false;
-  try { start = sessionStorage.getItem(modeKey) === '1'; } catch { /* private mode */ }
-  show(start);
+  let start = '';
+  try { start = sessionStorage.getItem(modeKey) || ''; } catch { /* private mode */ }
+  show(start === '1' ? 'compare' : start);
   return root;
 }

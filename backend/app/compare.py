@@ -335,3 +335,97 @@ def run_precheck(artists, now_iso):
     finally:
         PRECHECK["running"] = False
 
+
+
+# ---------- duplicates on one artist, checked against the YouTube Music tracklists ----------
+
+DIFFERENT_LENGTH = 10.0   # seconds; copies further apart than this may be different versions (live, extended, edit)
+
+
+def _match_group(album, groups, used):
+    """The stored release group for one library album: same title without edition words, or most of its songs."""
+    keys = {song_key(t["title"]) for t in album["tracks"]}
+    best, best_n = None, 0
+    for g in groups:
+        if g.get("section") != "own" or g["key"] in used:
+            continue
+        if g["key"] == edition_key(album["title"]):
+            return g
+        gk = {song_key(t["title"]) for e in g["editions"] for t in e["tracks"]}
+        n = len(keys & gk)
+        if n > best_n and n >= max(1, 0.6 * len(keys)):
+            best, best_n = g, n
+    return best
+
+
+def _pick_edition(g, keys, wanted=None):
+    """The edition to compare with: the one you picked, else the one sharing the most songs with your copy
+    (editions are already sorted explicit and biggest first, so a tie keeps that order)."""
+    if wanted:
+        for e in g["editions"]:
+            if e["browse_id"] == wanted:
+                return e
+    return max(g["editions"], key=lambda e: len(keys & {song_key(t["title"]) for t in e["tracks"]}))
+
+
+def suggest_keep(copies):
+    """Which copy to suggest keeping (you decide): an explicit copy over one that is not, then the album copy over
+    an EP or single, then clearly better quality. None when nothing sets one apart."""
+    from . import checks
+    pool = [c for c in copies if c.get("explicit") == 1] or copies
+    if len(pool) == 1:
+        return pool[0]["track_id"]
+    kinds = {c["track_id"]: c.get("kind_rank", checks.ALBUM) for c in pool}
+    k = checks.pick_keep(pool, {}, kinds)
+    return k["track_id"] if k else None
+
+
+def find_dupes(data, rows, picks=None):
+    """rows: this artist's library songs as {track_id, title, album, album_id, number, duration_s, bitrate, codec,
+    explicit (1, 0 or None), kind (album, EP or single), kind_rank}. picks: album_id -> edition browse_id.
+    Returns {albums: [...], dupes: [...]}: each album checked against its YouTube Music tracklist (too many songs,
+    songs not on the tracklist, track numbers that differ) and every song you have more than one copy of."""
+    picks = picks or {}
+    groups = (data or {}).get("groups", [])
+    by_album = {}
+    for r in rows:
+        by_album.setdefault(r["album_id"], {"album_id": r["album_id"], "title": r.get("album") or "", "tracks": []})["tracks"].append(r)
+    # albums whose title matches a release take it first; the rest are matched by their songs, and a single matched
+    # that way (its one song is also on the album) must not take the album's release from the album itself
+    own_keys = {g["key"] for g in groups if g.get("section") == "own"}
+    used = {edition_key(a["title"]) for a in by_album.values() if edition_key(a["title"]) in own_keys}
+    albums = []
+    for a in sorted(by_album.values(), key=lambda x: (x["tracks"][0].get("year") or 9999, x["title"].lower())):
+        keys = [song_key(t["title"]) for t in a["tracks"]]
+        out = {"album_id": a["album_id"], "title": a["title"], "year": a["tracks"][0].get("year"), "thumb": a["tracks"][0].get("thumb"),
+               "kind": a["tracks"][0].get("kind"), "count": len(a["tracks"]), "yt": None, "too_many": False, "extra": [], "renumber": [],
+               "missing": 0, "repeats": sum(1 for i, k in enumerate(keys) if k in keys[:i])}
+        g = next((x for x in groups if x.get("section") == "own" and x["key"] == edition_key(a["title"])), None) or _match_group(a, groups, used)
+        if g:
+            e = _pick_edition(g, set(keys), picks.get(a["album_id"]))
+            yt = {song_key(t["title"]): t for t in e["tracks"]}
+            out["yt"] = {"browse_id": e["browse_id"], "title": e["title"], "total": len(e["tracks"]),
+                         "editions": [{"browse_id": x["browse_id"], "title": x["title"], "total": len(x["tracks"]), "explicit": x.get("explicit")} for x in g["editions"]]}
+            out["too_many"] = len(a["tracks"]) > len(e["tracks"])
+            out["missing"] = len(set(yt) - set(keys))
+            for t, k in zip(a["tracks"], keys):
+                if k not in yt:
+                    out["extra"].append(t)
+                elif keys.count(k) == 1 and t.get("number") and yt[k].get("number") and int(t["number"]) != int(yt[k]["number"]):
+                    out["renumber"].append({"track_id": t["track_id"], "title": t["title"], "from": int(t["number"]), "to": int(yt[k]["number"])})
+            out["renumber"].sort(key=lambda x: x["to"])
+        out["ok"] = not (out["too_many"] or out["extra"] or out["renumber"] or out["repeats"])
+        albums.append(out)
+    copies = {}
+    for r in rows:
+        copies.setdefault(song_key(r["title"]), []).append(r)
+    dupes = []
+    for k, cs in copies.items():
+        if len(cs) < 2:
+            continue
+        lens = [c.get("duration_s") or 0 for c in cs]
+        dupes.append({"key": k, "title": cs[0]["title"], "copies": cs, "keep": suggest_keep(cs),
+                      "same_album": len({c["album_id"] for c in cs}) < len(cs),
+                      "lengths_differ": bool(lens) and max(lens) - min(lens) > DIFFERENT_LENGTH})
+    dupes.sort(key=lambda d: d["title"].lower())
+    return {"albums": albums, "dupes": dupes}

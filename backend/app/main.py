@@ -555,6 +555,36 @@ def compare_get(artist_id: str):
     return out
 
 
+@app.get("/compare/{artist_id}/dupes", dependencies=[Depends(auth)])
+def compare_dupes(artist_id: str, pick: str = ""):
+    """Duplicates on this artist, with each album checked against its YouTube Music tracklist.
+    pick: album_id:browse_id pairs (comma separated) to compare an album with another edition."""
+    from . import checks, compare, releases
+    s = compare.stored(artist_id)
+    conn = db.connect()
+    cr = credits_for_artist(artist_id)
+    own = _plex(lambda: [plex.album_dict(a) for a in plex.server().fetchItem(int(artist_id)).albums()])
+    albums = {a["id"]: a for a in own + list(cr["shared_albums"])}
+    trashed = {r["track_id"] for r in conn.execute("SELECT track_id FROM trashed_files WHERE restored_at IS NULL")}
+    rows = [dict(t) for t in mix_job.all_tracks() if t.get("album_id") in albums and t["id"] not in trashed]
+    files = {r["track_id"]: r for r in conn.execute("SELECT track_id, bitrate, codec, path FROM check_tracks")}
+    expl = {r["track_id"]: r["explicit"] for r in conn.execute("SELECT track_id, explicit FROM explicit_known")}
+    for t in rows:
+        f = files.get(t["id"])
+        a = albums[t["album_id"]]
+        t.update(track_id=t["id"], bitrate=f["bitrate"] if f else None, codec=f["codec"] if f else None,
+                 path=f["path"] if f else "", explicit=expl.get(t["id"]), year=a.get("year"), thumb=t.get("thumb") or a.get("thumb"))
+    kinds = checks.release_kinds(rows, releases.get(conn))
+    for t in rows:
+        t["kind_rank"] = kinds.get(t["track_id"], checks.ALBUM)
+        t["kind"] = checks.KIND_NAMES[t["kind_rank"]]
+        t.pop("path", None)
+    picks = dict(p.split(":", 1) for p in pick.split(",") if ":" in p)
+    out = compare.find_dupes(s["data"] if s else None, rows, picks)
+    out.update(checked_at=s["checked_at"] if s else None, state=compare.STATE.get(artist_id), files_known=bool(files))
+    return out
+
+
 @app.post("/compare/{artist_id}/check", dependencies=[Depends(auth)])
 def compare_check(artist_id: str, b: CompareCheck):
     """Reads YouTube Music for this artist again, in the background. Poll GET /compare/{id} for progress."""

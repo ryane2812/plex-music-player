@@ -73,6 +73,7 @@ export const api = {
   pullGo: (albums) => post('/ytm/pull/go', { albums }),
   compare: (id) => get(`/compare/${enc(id)}`),
   compareCheck: (id, name, browse_id) => post(`/compare/${enc(id)}/check`, { name, browse_id: browse_id || null }),
+  compareDupes: (id, pick) => get(`/compare/${enc(id)}/dupes${pick ? `?pick=${enc(pick)}` : ''}`),
   compareSearch: (q) => post('/compare/search', { q }),
   compareDownload: (id, key, browse_id, video_ids) => post(`/compare/${enc(id)}/download`, { key, browse_id, video_ids }),
   compareSettings: () => get('/compare/settings'),

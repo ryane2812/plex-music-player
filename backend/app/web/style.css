@@ -290,3 +290,5 @@ input.differs { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent
 .cmp-row .icon.ic { padding: 0; flex: none; }
 body.ear-on .earbar { z-index: 65; }   /* above an open dialog, so a song played from it can be paused there */
 body.ear-on .dialog-bg { padding-bottom: 160px; box-sizing: border-box; }
+.dupe-albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 14px; align-items: start; }
+.dupe-albums .card { gap: 8px; }
