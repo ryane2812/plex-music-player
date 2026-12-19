@@ -3253,7 +3253,7 @@ def _merge_plan(main_id: str, artist_ids: list[str], with_paths: bool = True):
     main_songs = [t for t in tracks if t["artist_id"] == main_id]
     if len(fold_songs) > 500:
         raise HTTPException(400, f"{len(fold_songs)} songs to merge; at most 500 at a time (merge fewer artists at once)")
-    files = {r["track_id"]: r for r in conn.execute("SELECT track_id, bitrate, codec, path FROM check_tracks")}
+    files = {r["track_id"]: dict(r) for r in conn.execute("SELECT track_id, bitrate, codec, path FROM check_tracks")}
     expl = {r["track_id"]: r["explicit"] for r in conn.execute("SELECT track_id, explicit FROM explicit_known")}
     kinds = checks.release_kinds([{**t, "track_id": t["id"], "path": (files.get(t["id"]) or {}).get("path", "")} for t in tracks],
                                  releases.get(conn))
@@ -3291,7 +3291,13 @@ def _merge_plan(main_id: str, artist_ids: list[str], with_paths: bool = True):
         row = {"track_id": t["id"], "title": t["title"], "new_title": new_t, "artist_before": cur["artist"],
                "album_artist_before": cur["album_artist"], "fold": fold, "album": t.get("album"), "change": change,
                "dup": {"existing": _copy_info(dup, files, kinds, expl), "incoming": _copy_info(t, files, kinds, expl)} if dup else None}
-        row.update(_plex(lambda t=t, change=change: where(t["id"], change)) if change else {"status": "ok"})
+        if change:
+            try:
+                row.update(_plex(lambda t=t, change=change: where(t["id"], change)))
+            except HTTPException as e:      # one unreadable song is marked, it does not stop the preview
+                row.update(status=f"cannot check this file: {e.detail}", from_full=None, to_full=None)
+        else:
+            row["status"] = "ok"
         songs.append(row)
     fixes = []
     for t in main_songs:
@@ -3310,7 +3316,12 @@ def _merge_plan(main_id: str, artist_ids: list[str], with_paths: bool = True):
 @app.post("/merge/preview", dependencies=[Depends(auth)])
 def merge_preview(b: MergePreviewBody):
     """What a merge would do, song by song. Writes nothing."""
-    return _merge_plan(b.main_id, b.artist_ids)
+    try:
+        return _merge_plan(b.main_id, b.artist_ids)
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001  (say what went wrong instead of a bare HTTP 500)
+        raise HTTPException(500, f"could not build the preview: {type(e).__name__}: {e}")
 
 
 class MergeApplyBody(BaseModel):

@@ -17,6 +17,9 @@ TRACKS = [
 @pytest.fixture
 def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "t.db"))
+    c = db.connect()   # a library that has had a Checks scan (the preview once crashed on these rows)
+    c.execute("INSERT INTO check_tracks(track_id, bitrate, codec, path) VALUES('10', 320, 'mp3', '/m/a.mp3'), ('30', 128, 'opus', '/m/b.opus')")
+    c.commit()
     monkeypatch.setattr(main, "_merge_artist_list", lambda: [
         {"id": "1", "name": "Action Bronson", "count": 2}, {"id": "2", "name": "Action Bronson Feat. Chance the Rapper", "count": 1},
         {"id": "3", "name": "Action Bronson x Party Supplies", "count": 31}])
@@ -80,3 +83,9 @@ def test_undo_whole_merge_newest_first(fake):
     main.merge_undo(r["id"])
     assert fake["undo"] == [("t2", "r2"), ("t1", "r1")]
     assert main.merge_status(r["id"])["undone"]
+
+
+def test_preview_with_scan_data(fake):
+    p = main._merge_plan("1", ["2", "3"], with_paths=False)
+    dup = [s for s in p["songs"] if s["track_id"] == "30"][0]["dup"]
+    assert dup["existing"]["codec"] == "mp3" and dup["incoming"]["bitrate"] == 128

@@ -319,3 +319,4 @@ body.ear-on .dialog-bg { padding-bottom: 160px; box-sizing: border-box; }
 .mergehint { padding: 6px 10px; border-radius: 8px; gap: 8px; }
 .mergehint.same { background: color-mix(in srgb, #4ade80 12%, transparent); }
 .mergehint.diff { background: color-mix(in srgb, #ffb36b 14%, transparent); }
+.mergefoot:empty { display: none; }
