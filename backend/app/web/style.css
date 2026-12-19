@@ -292,3 +292,30 @@ body.ear-on .earbar { z-index: 65; }   /* above an open dialog, so a song played
 body.ear-on .dialog-bg { padding-bottom: 160px; box-sizing: border-box; }
 .dupe-albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 14px; align-items: start; }
 .dupe-albums .card { gap: 8px; }
+
+/* merge artists (js/views/merge.js) */
+.mergepick { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.mergecard { display: flex; align-items: center; gap: 14px; min-height: 72px; padding: 12px 14px; border-radius: var(--radius);
+  background: var(--surface); border: 2px solid var(--line); color: var(--text); cursor: pointer; text-align: left; min-width: 0; }
+.mergecard.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.mergetable { padding: 0; overflow-x: auto; }
+.mergerow { display: grid; grid-template-columns: 56px minmax(180px, 1fr) minmax(160px, .9fr) minmax(320px, 2.6fr) 190px; gap: 16px;
+  align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); min-width: 1000px; }
+.mergerow.fix { grid-template-columns: 56px minmax(200px, 1.3fr) minmax(180px, 1.2fr) minmax(160px, 1fr); }
+.mergerow.head { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 10px 16px; }
+.mergerow.left { opacity: .72; }
+.mergerow input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+.mergecell { gap: 3px; min-width: 0; }
+.mergecell.mono { overflow-wrap: anywhere; }
+.mergecell .was { color: var(--muted); text-decoration: line-through; font-size: 13px; }
+.mergecell .to { color: var(--accent); }
+.mergeflag { text-align: left; font-size: 13px; line-height: 1.35; padding: 6px 10px; border-radius: 10px; cursor: pointer;
+  background: color-mix(in srgb, #ffb36b 14%, transparent); border: 1px solid color-mix(in srgb, #ffb36b 40%, transparent); color: #ffcf9c; }
+.mergedup { padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--bg); min-width: 1000px; }
+.mergefoot { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 4px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--line); }
+.mergekind { padding: 2px 10px; border-radius: 999px; font-weight: 600; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+.mergekind.near { background: color-mix(in srgb, var(--accent2) 22%, transparent); }
+.mergehint { padding: 6px 10px; border-radius: 8px; gap: 8px; }
+.mergehint.same { background: color-mix(in srgb, #4ade80 12%, transparent); }
+.mergehint.diff { background: color-mix(in srgb, #ffb36b 14%, transparent); }

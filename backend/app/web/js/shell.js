@@ -257,6 +257,12 @@ P.on('error', async () => {
 function buildSelectBar() {
   const count = h('span', null, '');
   const edit = h('button', { class: 'btn primary', onclick: () => go('#/bulk') }, 'Edit selected');
+  // merge needs two or more artists and nothing else
+  const merge = h('button', { class: 'btn', title: 'Merge the selected artists into one', onclick: () => {
+    const ids = [...sel.items.values()].map((p) => p.id);
+    done();
+    go('#/merge/' + ids.join(','));
+  } }, 'Merge');
   const del = h('button', { class: 'btn delete', title: 'Move the selected songs to the cleanup trash' }, 'Delete');
   del.onclick = guard(del, async () => {
     const ids = new Set();
@@ -271,13 +277,15 @@ function buildSelectBar() {
     toast(`Moved ${r.moved} file(s) to the trash. Plex is rescanning.`);
     done();
   });
-  const bar = h('div', { class: 'selectbar', style: { display: 'none' } }, count, edit, del,
+  const bar = h('div', { class: 'selectbar', style: { display: 'none' } }, count, edit, merge, del,
     h('button', { class: 'btn', onclick: () => clearAll() }, 'Clear'), h('button', { class: 'btn', onclick: () => done() }, 'Done'));
   const paint = () => {
     bar.style.display = (sel.active || sel.items.size) && !location.hash.startsWith('#/bulk') ? 'flex' : 'none';
     const n = sel.items.size;
     count.textContent = n ? `${n} selected` : 'Click items to select them';
     edit.disabled = !n; del.disabled = !n;
+    const artists = [...sel.items.values()].filter((p) => p.kind === 'artist').length;
+    merge.style.display = artists >= 2 && artists === n ? '' : 'none';
   };
   onSelect(paint);
   window.addEventListener('hashchange', paint);

@@ -201,6 +201,17 @@ export function artistMenu(a, x, y) {
     '-',
     { ic: 'artist', label: 'Open artist', run: () => go(`#/artist/${a.id}`) },
     { ic: 'rename', label: 'Rename files…', run: () => go(`#/rename/artist/${a.id}`) },
+    { ic: 'addartist', label: 'Merge into another artist…', run: async () => {
+      try {
+        const all = await api.artists();
+        const name = await inputDialog('Merge into another artist', `Type the artist that "${a.name}" should become. You will see every song before anything changes.`,
+          all.filter((x) => x.id !== a.id).map((x) => x.name), 'Preview merge');
+        if (!name) return;
+        const to = all.find((x) => x.name.toLowerCase() === name.toLowerCase() && x.id !== a.id);
+        if (!to) { toast(`"${name}" is not an artist in your library`, 'error'); return; }
+        go(`#/merge/${to.id},${a.id}`);
+      } catch (e) { toast(e.message, 'error'); }
+    } },
   ]);
 }
 

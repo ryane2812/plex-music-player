@@ -211,6 +211,29 @@ CREATE TABLE IF NOT EXISTS ytm_compare (
     checked_at TEXT NOT NULL,
     data TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS merge_dismissed (
+    pair TEXT PRIMARY KEY,            -- two artist names (normalised, sorted) the user said are not the same
+    at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS merge_hints (
+    pair TEXT PRIMARY KEY,            -- the local model's view on two similar artist names (a suggestion only)
+    same INTEGER NOT NULL,
+    reason TEXT,
+    model TEXT,
+    checked_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS artist_merges (
+    id TEXT PRIMARY KEY,
+    main_id TEXT, main_name TEXT NOT NULL,
+    folds TEXT NOT NULL,              -- JSON [{id, name}] of the artists folded in
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL,             -- running | done | failed
+    songs INTEGER, tag_fixes INTEGER,
+    batches TEXT NOT NULL,            -- JSON [{tag_batch, rename_batch, songs}] in the order they ran
+    trashed TEXT,                     -- JSON track ids sent to the cleanup trash by duplicate choices
+    errors TEXT,                      -- JSON [{track_id, error}]
+    undone_at TEXT
+);
 CREATE TABLE IF NOT EXISTS ytm_new (
     browse_id TEXT PRIMARY KEY,
     artist TEXT NOT NULL,
