@@ -60,6 +60,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf<Track?>(null) }
     var note by remember { mutableStateOf("") }
+    var moodsFor by remember { mutableStateOf<Track?>(null) }
 
     fun withTracks(load: suspend () -> List<Track>, then: (List<Track>) -> Unit) {
         scope.launch {
@@ -94,6 +95,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             acts += Act(Ic.Flag, "Mark for removal") { scope.launch { runCatching { api.setFlag(t.id, "removal") } }; onDismiss() }
             acts += Act(Ic.NeedsExplicit, "Needs explicit version") { scope.launch { runCatching { api.setFlag(t.id, "explicit") } }; onDismiss() }
             acts += Act(Ic.Broken, "File is broken") { scope.launch { runCatching { api.setFlag(t.id, "broken") } }; onDismiss() }
+            acts += Act(Ic.Wand, "Moods (for AI search)") { moodsFor = t }
             acts += Act(Ic.Trash, "Delete file", danger = true) { confirmDelete = t }
         }
         is MenuTarget.AlbumT -> {
@@ -155,6 +157,7 @@ fun ContextMenuHost(target: MenuTarget?, onDismiss: () -> Unit, push: (Dest) -> 
             }
         }
     }
+    moodsFor?.let { t -> MoodsDialog(t) { moodsFor = null; onDismiss() } }
     confirmDelete?.let { t ->
         ConfirmDialog("Delete this file?", "${t.title} will be moved to the cleanup trash. You can restore it from Library cleanup, Trash.", "Delete",
             { confirmDelete = null }) {

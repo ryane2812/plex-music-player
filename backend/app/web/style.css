@@ -320,3 +320,10 @@ body.ear-on .dialog-bg { padding-bottom: 160px; box-sizing: border-box; }
 .mergehint.same { background: color-mix(in srgb, #4ade80 12%, transparent); }
 .mergehint.diff { background: color-mix(in srgb, #ffb36b 14%, transparent); }
 .mergefoot:empty { display: none; }
+/* AI search: the "Play as AI search" row and the recipe card */
+.airow { display: flex; align-items: center; gap: 12px; cursor: pointer; margin: 0 0 12px; border: 1px solid var(--accent); }
+.airow:hover, .airow:focus-visible { background: var(--surface2); outline: none; }
+.airow.busy { opacity: .6; }
+.aicard { margin: 0 0 12px; border: 1px solid var(--line); }
+.aicard .aishare { gap: 10px; margin: 2px 0; }
+.aicard input[type=range] { accent-color: var(--accent); }

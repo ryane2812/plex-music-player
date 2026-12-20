@@ -37,6 +37,9 @@ fun SearchScreen(
     var res by remember { mutableStateOf(SearchResult()) }
     var err by remember { mutableStateOf<String?>(null) }
     var submitted by remember { mutableStateOf("") }
+    var hint by remember { mutableStateOf(AiHint()) }
+    var hintFor by remember { mutableStateOf("") }
+    var aiMsg by remember { mutableStateOf<String?>(null) }
     // On the phone it searches as you type and at once on Enter. On the TV it searches when you press Enter (the search key).
     val live = if (Relay.on) "" else q
     LaunchedEffect(live, submitted) {
@@ -46,17 +49,31 @@ fun SearchScreen(
         runCatching { api.search(term.trim()) }
             .onSuccess { res = it; err = null; player.loadRanks(it.tracks.map { t -> t.id }) }
             .onFailure { err = it.message }
+        runCatching { api.aiHint(term.trim()) }.onSuccess { hint = it; hintFor = term.trim() }.onFailure { hint = AiHint() }
+    }
+    // Enter runs the top row: an AI search when the text reads like a request ("Logic and friends")
+    fun enter() {
+        val text = q.trim()
+        submitted = text
+        if (text.length < 2) return
+        aiSearchScopeLaunch {
+            val h = if (hintFor == text) hint else runCatching { api.aiHint(text) }.getOrDefault(AiHint())
+            if (h.ai) launchAiSearch(player, text) { aiMsg = it }
+        }
     }
     Column(Modifier.fillMaxWidth()) {
         TopBar("Search")
         PrexTextField(
             q, { q = it; if (it.trim() != submitted) submitted = "" }, singleLine = true,
-            imeAction = androidx.compose.ui.text.input.ImeAction.Search, onAction = { submitted = q.trim() },
+            imeAction = androidx.compose.ui.text.input.ImeAction.Search, onAction = { enter() },
             placeholder = "Artists, albums, songs",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         err?.let { Text("Search failed: $it", modifier = Modifier.padding(16.dp)) }
         LazyColumn {
+            if (hint.ai && hintFor == q.trim()) item("ai") { AiSearchRow(hintFor, hint.kind) { launchAiSearch(player, hintFor) { aiMsg = it } } }
+            aiMsg?.let { m -> item("aimsg") { Text(m, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp)) } }
+            if (player.aiCard != null) item("aicard") { AiRecipeCard() }
             if (res.artists.isNotEmpty()) item { SectionTitle("Artists") }
             items(res.artists, key = { "ar" + it.id }) { a ->
                 Row(Modifier.fillMaxWidth().height(60.dp).tapOrHold({ onArtist(a) }) { menu(MenuTarget.ArtistT(a)) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

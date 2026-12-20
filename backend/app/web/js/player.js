@@ -9,7 +9,7 @@ export const off = (ev, fn) => bus.removeEventListener(ev, fn);
 const emit = (ev) => bus.dispatchEvent(new Event(ev));
 
 export const state = {
-  queue: [], index: -1, source: '', noLog: false, radio: null, playing: false, ranks: new Map(), recent: [],
+  queue: [], index: -1, source: '', noLog: false, radio: null, ai: null, playing: false, ranks: new Map(), recent: [],
 };
 export const current = () => state.queue[state.index] || null;
 export const getAudio = () => audio;
@@ -38,6 +38,8 @@ function finishItemInner(reason) {
   flushListened();
   if (state.noLog) { listened = 0; return; }
   if (listened >= 1) {
+    // AI search radio learns from real skips and finishes only (not songs that never started)
+    if (state.ai && (reason === 'skipped' || reason === 'finished')) aiTell({ track_id: t.id, kind: reason === 'skipped' ? 'skip' : 'finish' });
     api.logPlay({
       client_id: uuid(), track_id: t.id, album_id: t.album_id || null, artist_id: t.artist_id || null,
       started_at: startedAt, listened_s: listened, length_s: t.duration_s || audio.duration || 0,
@@ -92,6 +94,7 @@ export function playQueue(tracks, start = 0, source = '', opts = {}) {
   state.index = Math.min(Math.max(start, 0), tracks.length - 1);
   state.source = source;
   state.radio = null;
+  if (state.ai) { state.ai = null; emit('ai'); }
   ensureRanks(tracks.slice(0, 100).map((t) => t.id));
   loadCurrent(true);
   emit('queue');
@@ -104,11 +107,48 @@ export async function startRadio(kind, id) {
   state.radio = { kind, id };           // playQueue clears it for ordinary queues, so set it again
   return r;
 }
+/** AI search radio ("Logic and friends"): the server keeps the recipe; the card shows it and can change it while it plays.
+ * Returns the server's answer; when the model is offline it may play the named artist's radio, or nothing. */
+export async function startAiRadio(text) {
+  const r = await api.aiRadio(text, 60);
+  if (r.fallback && r.tracks?.length) {
+    playQueue(r.tracks, 0, r.title);
+    state.radio = { kind: r.fallback.kind, id: r.fallback.id };
+  } else if (r.id && r.tracks?.length) {
+    playQueue(r.tracks, 0, r.title);
+    state.radio = { ai: r.id };
+    state.ai = { id: r.id, text, card: r.card };
+    emit('ai');
+  }
+  return r;
+}
+async function aiTell(body) {
+  const ai = state.ai;
+  if (!ai) return null;
+  try {
+    const r = await api.aiUpdate(ai.id, body);
+    if (state.ai?.id === ai.id) { state.ai.card = r.card; state.ai.note = r.note || null; emit('ai'); }
+    return r;
+  } catch { return null; }
+}
+/** Move the recipe sliders or pick a preset. Applies to the next songs added. */
+export const aiChange = (body) => aiTell(body);
+export async function saveAiRadio() {
+  if (!state.ai) throw new Error('no AI radio is playing');
+  return api.aiSaveRadio(state.ai.id, state.queue.map((t) => t.id));
+}
 let extending = false;
 async function extendRadio() {
   if (!state.radio || extending || state.queue.length - state.index > 6) return;
   extending = true;
   try {
+    if (state.radio.ai) {
+      const id = state.radio.ai;
+      const r = await api.aiNext(id, 40, state.queue.map((t) => t.id));
+      if (state.radio?.ai === id && r.tracks.length) addToQueue(r.tracks);
+      if (state.ai?.id === id) { state.ai.card = r.card; emit('ai'); }
+      return;
+    }
     const r = await api.radio(state.radio.kind, state.radio.id, 40, state.queue.map((t) => t.id));
     if (state.radio && r.tracks.length) addToQueue(r.tracks);
   } catch (e) { /* try again on the next song */ } finally { extending = false; }
@@ -212,6 +252,7 @@ export async function setLike(id, kind) {
   const like = kind === 'like' && cur !== 'like';
   const never = kind === 'never' && cur !== 'never';
   await api.feedback(id, like, never);
+  if (like && state.ai) aiTell({ track_id: id, kind: 'heart' });
   await ensureRanks([id], true);
   if (never && current()?.id === id) next();
 }
@@ -235,7 +276,7 @@ if ('mediaSession' in navigator) {
 function save() {
   try {
     localStorage.setItem('pmp_state', JSON.stringify({ queue: state.queue, index: state.index, source: state.source,
-      pos: audio.currentTime || 0, recent: state.recent }));
+      pos: audio.currentTime || 0, recent: state.recent, radio: state.radio, ai: state.ai }));
   } catch { /* storage full */ }
 }
 setInterval(() => { if (!audio.paused) save(); }, 15000);
@@ -246,6 +287,7 @@ try {
   if (s && s.queue?.length) {
     state.queue = s.queue; state.index = Math.min(s.index || 0, s.queue.length - 1); state.source = s.source || '';
     state.recent = s.recent || []; pendingSeek = s.pos || 0;
+    state.radio = s.radio || null; state.ai = s.ai || null;
     ensureRanks(state.queue.slice(0, 100).map((t) => t.id));
   }
   audio.volume = Number(localStorage.getItem('pmp_vol') ?? 1);

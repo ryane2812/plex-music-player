@@ -128,6 +128,7 @@ function trackActions(t, afterChange, creditArtist) {
     { key: 'explicit', short: 'Needs explicit', ic: 'needsexplicit', label: 'Needs explicit version', run: () => flag(t, 'explicit') },
     { key: 'removal', short: 'Flag for removal', ic: 'flag', label: 'Flag for removal', run: () => flag(t, 'removal') },
     { key: 'broken', short: 'Flag broken', ic: 'broken', label: 'Flag as broken file', run: () => flag(t, 'broken') },
+    { key: 'moods', short: 'Moods', ic: 'list', label: 'Moods (for AI search)…', run: () => import('./mooddialog.js').then((m) => m.moodDialog(t)) },
     '-',
   ];
   if (t.artist_id && t.artist) items.push({ key: 'artist', short: 'Go to artist', nav: true, ic: 'artist', label: `Go to artist  ·  ${t.artist}`, run: () => go(`#/artist/${t.artist_id}`) });

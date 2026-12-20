@@ -75,12 +75,13 @@ export function openFullPlayer(renderQueue) {
   const onState = () => setIcon(playBtn, P.state.playing ? 'pause' : 'play', 72);
   const onTime = () => { tcur.textContent = fmtTime(P.getAudio().currentTime); draw(); };
   const onQueue = () => renderQueue(queue);
+  P.on('ai', onQueue);
   const onKey = (e) => { if (e.key === 'Escape') closeFullPlayer(); };
   P.on('track', onTrack); P.on('queue', onQueue); P.on('state', onState); P.on('time', onTime); P.on('ranks', paintLike);
   addEventListener('keydown', onKey); addEventListener('resize', draw); addEventListener('pinschange', refresh);
   document.body.append(el);
   overlay = { el, cleanup: () => {
-    for (const [ev, fn] of [['track', onTrack], ['queue', onQueue], ['state', onState], ['time', onTime], ['ranks', paintLike]]) P.off(ev, fn);
+    for (const [ev, fn] of [['ai', onQueue], ['track', onTrack], ['queue', onQueue], ['state', onState], ['time', onTime], ['ranks', paintLike]]) P.off(ev, fn);
     removeEventListener('keydown', onKey); removeEventListener('resize', draw); removeEventListener('pinschange', refresh); overlay.dead = true;
   } };
   onState(); refresh(); renderQueue(queue);

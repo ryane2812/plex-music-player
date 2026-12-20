@@ -1761,6 +1761,166 @@ def ai_playlist_status():
             "stage": st["stage"], "elapsed_s": int(time.time() - st["started"]) if st["running"] else 0}
 
 
+# ---- AI search radio ("Logic and friends", "songs like ...", moods, history) ----
+
+_hint_cache = {"n": -1, "names": set()}
+
+
+def _library_names():
+    from . import airadio
+    tracks = mix_job.all_tracks()
+    if _hint_cache["n"] != len(tracks) or not _hint_cache["names"]:
+        _hint_cache.update(n=len(tracks), names=airadio.library_names(tracks))
+    return _hint_cache["names"]
+
+
+@app.get("/ai/search/hint", dependencies=[Depends(auth)])
+def ai_search_hint(q: str):
+    """Should the search box offer "Play as AI search"? Only when the text reads like a request, not a plain name."""
+    from . import airadio
+    names = _plex(_library_names) if mix_job.library_loaded() else set()
+    ai = airadio.looks_like_request(q, names)
+    return {"ai": ai, "kind": airadio.rule_kind(q) if ai else None}
+
+
+class AiRadioIn(BaseModel):
+    text: str
+    length: int = 60
+
+
+class AiMoreIn(BaseModel):
+    length: int = 40
+    exclude: list[str] = []
+
+
+class AiUpdateIn(BaseModel):
+    preset: str | None = None
+    shares: dict[str, float] | None = None
+    track_id: str | None = None
+    kind: str | None = None          # skip | heart | finish
+
+
+class AiSaveIn(BaseModel):
+    track_ids: list[str]
+    title: str | None = None
+
+
+@app.post("/ai/radio", dependencies=[Depends(auth)])
+def ai_radio_start(b: AiRadioIn):
+    """Start an AI search radio. If the model is offline, says so and (when an artist is named) plays that artist's radio."""
+    from . import airadio, radio
+    text = " ".join(b.text.split())
+    if len(text) < 2:
+        raise HTTPException(400, "say what you want to hear, like: Logic and friends")
+    try:
+        out = _plex(lambda: airadio.start(text, _artist_credits, min(max(b.length, 10), 150)))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    fb = out.get("fallback")
+    if fb:
+        try:
+            r = _plex(lambda: radio.build("artist", fb["id"], min(max(b.length, 10), 150), credits=_artist_credits(fb["id"])))
+            out.update(title=r["title"], tracks=r["tracks"])
+        except RuntimeError as e:
+            out.update(tracks=[], message=f"{out['message']} ({e})")
+    return out
+
+
+@app.post("/ai/radio/{rid}/next", dependencies=[Depends(auth)])
+def ai_radio_next(rid: str, b: AiMoreIn):
+    from . import airadio
+    if airadio.load(db.connect(), rid) is None:
+        raise HTTPException(404, "this AI radio has ended; start the search again")
+    return _plex(lambda: airadio.more(rid, _artist_credits, min(max(b.length, 10), 150), b.exclude))
+
+
+@app.patch("/ai/radio/{rid}", dependencies=[Depends(auth)])
+def ai_radio_update(rid: str, b: AiUpdateIn):
+    """Move the shares, pick a preset, or tell it about a skip/heart (live learning for this radio only)."""
+    from . import airadio
+    fb = {"track_id": b.track_id, "kind": b.kind} if b.track_id and b.kind in ("skip", "heart", "finish") else None
+    try:
+        return airadio.update(rid, b.preset, b.shares, fb)
+    except KeyError:
+        raise HTTPException(404, "this AI radio has ended")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/ai/radio/{rid}", dependencies=[Depends(auth)])
+def ai_radio_get(rid: str):
+    from . import airadio
+    rec = airadio.load(db.connect(), rid)
+    if rec is None:
+        raise HTTPException(404, "this AI radio has ended")
+    return {"card": airadio.card(rec), "title": f"AI: {rec['label']}"}
+
+
+@app.post("/ai/radio/{rid}/save", dependencies=[Depends(auth)])
+def ai_radio_save(rid: str, b: AiSaveIn):
+    """Save what played plus what is queued as a Plex playlist named after the search."""
+    from . import airadio, promptmix
+    rec = airadio.load(db.connect(), rid)
+    if rec is None:
+        raise HTTPException(404, "this AI radio has ended")
+    if not b.track_ids:
+        raise HTTPException(400, "nothing to save yet")
+    title = (b.title or "").strip() or promptmix._title(rec["text"])
+    ids = list(dict.fromkeys(b.track_ids))[:500]
+    out = _plex(lambda: promptmix.save_playlist(title, [{"id": i} for i in ids]))
+    return dict(out, title=title, songs=len(ids))
+
+
+# ---- Moods (used by AI search; kept in Prex only) ----
+
+class MoodsIn(BaseModel):
+    moods: list[str]
+    energy: str | None = None
+
+
+@app.get("/moods", dependencies=[Depends(auth)])
+def moods_list():
+    from . import moods
+    out = moods.summary(db.connect())
+    out.update(all=list(moods.MOODS), energy=list(moods.ENERGY), job={k: moods.state[k] for k in ("running", "done", "last", "error")},
+               library=len(mix_job.all_tracks()) if mix_job.library_loaded() else None)
+    return out
+
+
+@app.get("/moods/{mood}/songs", dependencies=[Depends(auth)])
+def mood_songs(mood: str):
+    from . import moods
+    conn = db.connect()
+    src = {r["track_id"]: r["source"] for r in conn.execute("SELECT track_id, source FROM song_moods WHERE mood=?", (mood,))}
+    by_id = {t["id"]: t for t in _plex(mix_job.all_tracks)}
+    return {"mood": mood, "tracks": [dict(by_id[i], mood_source=s) for i, s in src.items() if i in by_id]}
+
+
+@app.get("/moods/track/{track_id}", dependencies=[Depends(auth)])
+def mood_track(track_id: str):
+    from . import moods
+    return moods.track_moods(db.connect(), track_id)
+
+
+@app.put("/moods/track/{track_id}", dependencies=[Depends(auth)])
+def mood_track_set(track_id: str, b: MoodsIn):
+    from . import moods
+    return moods.set_user(db.connect(), track_id, b.moods, b.energy)
+
+
+@app.post("/moods/tag-now", dependencies=[Depends(auth)])
+def moods_tag_now(limit: int = 100):
+    from . import moods
+    return {"started": moods.start_now(min(max(limit, 10), 1000))}
+
+
+@app.on_event("startup")
+async def _start_mood_scheduler():
+    import asyncio
+    from . import moods
+    asyncio.create_task(moods.scheduler())
+
+
 # ---- Flags: mark songs for removal / needs explicit version / broken file ----
 
 class FlagBody(BaseModel):
@@ -3026,7 +3186,7 @@ def _remap_batch(batch: str, target: str):
         if found is None:
             continue
         if found != cur_id:
-            for tbl in ("plays", "feedback", "flags", "outro_points", "plex_history"):
+            for tbl in ("plays", "feedback", "flags", "outro_points", "plex_history", "song_moods", "song_mood_meta"):
                 try:
                     conn.execute(f"UPDATE OR REPLACE {tbl} SET track_id=? WHERE track_id=?", (found, cur_id))
                 except Exception:

@@ -117,6 +117,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onEditTags: (Track) -> Unit, onTrim: (T
         }
         if (delMsg.isNotEmpty()) Text(delMsg, fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(20.dp))
+        if (player.aiCard != null) { AiRecipeCard(); Spacer(Modifier.height(12.dp)) }
         Text("Up next", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
         val upcoming = player.queue.withIndex().drop(player.index + 1).take(80)
         if (upcoming.isEmpty()) Text("Nothing queued", fontSize = 13.sp, color = cs.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))

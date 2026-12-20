@@ -276,6 +276,21 @@ class Api(val base: String, val key: String) {
     suspend fun dayPlaylists(): List<DayList> = json.decodeFromString(call("GET", "/playlists/day"))
     suspend fun forgotten(months: Int = 6, length: Int = 50): RadioResp =
         json.decodeFromString(call("POST", "/forgotten", json.encodeToString(ForgottenBody.serializer(), ForgottenBody(months, length))))
+    // ---- AI search radio ("Logic and friends") and moods ----
+    suspend fun aiHint(q: String): AiHint = json.decodeFromString(call("GET", "/ai/search/hint?q=${enc(q)}"))
+    suspend fun aiRadio(text: String, length: Int = 60): AiRadioResp =
+        lenient.decodeFromString(call("POST", "/ai/radio", json.encodeToString(AiRadioBody.serializer(), AiRadioBody(text, length))))
+    suspend fun aiNext(id: String, length: Int, exclude: List<String>): AiRadioResp =
+        lenient.decodeFromString(call("POST", "/ai/radio/${enc(id)}/next", json.encodeToString(AiMoreBody.serializer(), AiMoreBody(length, exclude))))
+    suspend fun aiUpdate(id: String, body: AiUpdateBody): AiUpdateResp =
+        lenient.decodeFromString(call("PATCH", "/ai/radio/${enc(id)}", json.encodeToString(AiUpdateBody.serializer(), body)))
+    suspend fun aiSaveRadio(id: String, ids: List<String>): AiSaveResp =
+        lenient.decodeFromString(call("POST", "/ai/radio/${enc(id)}/save", json.encodeToString(AiSaveBody.serializer(), AiSaveBody(ids))))
+    suspend fun trackMoods(id: String): TrackMoods = lenient.decodeFromString(call("GET", "/moods/track/${enc(id)}"))
+    suspend fun setTrackMoods(id: String, moods: List<String>, energy: String?): TrackMoods =
+        lenient.decodeFromString(call("PUT", "/moods/track/${enc(id)}", json.encodeToString(MoodsBody.serializer(), MoodsBody(moods, energy))))
+    suspend fun moodsInfo(): MoodsInfo = lenient.decodeFromString(call("GET", "/moods"))
+
     suspend fun radio(kind: String, id: String, length: Int = 60, exclude: List<String> = emptyList()): RadioResp =
         json.decodeFromString(call("POST", "/radio", json.encodeToString(RadioBody.serializer(), RadioBody(kind, id, length, exclude))))
     /** The newest Daily Mix. Read leniently: one odd song (an empty title, a missing field) is skipped instead of
@@ -636,3 +651,70 @@ data class ForgottenBody(val months: Int = 6, val length: Int = 50)
 
 @Serializable
 data class RadioResp(val title: String = "", val tracks: List<Track> = emptyList())
+
+@Serializable
+data class AiHint(val ai: Boolean = false, val kind: String? = null)
+
+@Serializable
+data class AiShare(val bucket: String = "", val label: String = "", val pct: Int = 0)
+
+@Serializable
+data class AiHistory(val filter: String = "", val from: String? = null, val to: String? = null)
+
+@Serializable
+data class AiCard(
+    val label: String = "",
+    val kind: String = "",
+    val preset: String? = null,
+    val presets: List<String> = emptyList(),
+    val shares: List<AiShare> = emptyList(),
+    val moods: List<String> = emptyList(),
+    val history: AiHistory? = null,
+    val unmatched: List<String> = emptyList(),
+    val excluded: List<String> = emptyList(),
+    val notes: List<String> = emptyList(),
+)
+
+@Serializable
+data class AiFallback(val kind: String = "", val id: String = "", val name: String = "")
+
+@Serializable
+data class AiRadioResp(
+    val id: String? = null,
+    val title: String = "",
+    val tracks: List<Track> = emptyList(),
+    val card: AiCard? = null,
+    val offline: Boolean = false,
+    val message: String? = null,
+    val fallback: AiFallback? = null,
+)
+
+@Serializable
+data class AiRadioBody(val text: String, val length: Int = 60)
+
+@Serializable
+data class AiMoreBody(val length: Int = 40, val exclude: List<String> = emptyList())
+
+@Serializable
+data class AiUpdateBody(val preset: String? = null, val shares: Map<String, Double>? = null, val track_id: String? = null, val kind: String? = null)
+
+@Serializable
+data class AiUpdateResp(val card: AiCard? = null, val note: String? = null)
+
+@Serializable
+data class AiSaveBody(val track_ids: List<String>, val title: String? = null)
+
+@Serializable
+data class AiSaveResp(val title: String = "", val songs: Int = 0)
+
+@Serializable
+data class MoodTag(val mood: String = "", val source: String = "")
+
+@Serializable
+data class TrackMoods(val track_id: String = "", val moods: List<MoodTag> = emptyList(), val energy: String? = null, val edited: Boolean = false, val tagged: Boolean = false)
+
+@Serializable
+data class MoodsBody(val moods: List<String>, val energy: String? = null)
+
+@Serializable
+data class MoodsInfo(val all: List<String> = emptyList(), val energy: List<String> = emptyList())

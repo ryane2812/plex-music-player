@@ -225,3 +225,22 @@ def _waveform_fetch(track_id, points):
     lo, hi = min(vals), max(vals)
     span = (hi - lo) or 1.0
     return [round((v - lo) / span, 3) for v in vals]
+
+
+def album_genres():
+    """album id -> its Plex genre names (as Plex lists them on the album). Cached for a day. Used as mood hints."""
+    def load():
+        out, offset = {}, 0
+        while True:
+            page = page_raw("album", offset, 500)
+            for a in page:
+                try:
+                    names = [g.tag for g in (field(a, "genres") or [])]
+                except Exception:  # noqa: BLE001
+                    names = []
+                if names:
+                    out[str(field(a, "ratingKey"))] = names
+            if len(page) < 500:
+                return out
+            offset += 500
+    return cached(("album_genres",), load, ttl=86400)

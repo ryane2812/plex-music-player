@@ -7,6 +7,7 @@ import { go, artImg, trackMenu, rankBadge, flagSpan, loadFlags } from './compone
 import { icon, setIcon, prexLogo, paintFavicon } from './icons.js';
 import { updateNow } from './updater.js';
 import { openFullPlayer } from './fullplayer.js';
+import { aiCard, playAiSearch } from './aicard.js';
 
 export function buildShell() {
   const main = h('div', { class: 'main', id: 'main' });
@@ -28,6 +29,7 @@ export function buildShell() {
   window.__toggleQueue = toggleQueue;
   P.on('queue', () => { if (open) renderQueue(queuePanel); });
   P.on('track', () => { if (open) renderQueue(queuePanel); });
+  P.on('ai', () => { if (open) renderQueue(queuePanel); });
   watchForUpdates(shell);
   return { shell, main };
 }
@@ -81,12 +83,18 @@ function buildSidebar() {
   paintFavicon();
   const search = h('input', { type: 'search', placeholder: 'Search', id: 'q' });
   search.addEventListener('input', debounce(() => { const q = search.value.trim(); if (q.length >= 2) go('#/search/' + encodeURIComponent(q)); }, 350));
-  search.addEventListener('keydown', (e) => { if (e.key === 'Enter' && search.value.trim()) go('#/search/' + encodeURIComponent(search.value.trim())); });
+  // Enter runs the top row: an AI search when the text reads like a request ("Logic and friends"), else the normal search
+  search.addEventListener('keydown', async (e) => {
+    const q = search.value.trim();
+    if (e.key !== 'Enter' || !q) return;
+    go('#/search/' + encodeURIComponent(q));
+    try { if ((await api.aiHint(q)).ai) playAiSearch(q); } catch { /* normal search only */ }
+  });
   const link = (href, text, cls = '', ic = null) => h('a', { href, class: cls, 'data-href': href }, ic ? icon(ic, 26) : null, text);
   return h('div', { class: 'sidebar' },
     h('h1', { class: 'row' }, prexLogo(28), 'Prex'), search,
     h('div', { class: 'nav' },
-      link('#/home', 'Home', '', 'home'), link('#/library/artists', 'Library', '', 'music'), link('#/mix', 'Daily Mix', '', 'daily'), link('#/aiplaylist', 'AI playlist', '', 'wand'), link('#/discover', 'Discover', '', 'discover'), link('#/downloads', 'Download history', '', 'download'),
+      link('#/home', 'Home', '', 'home'), link('#/library/artists', 'Library', '', 'music'), link('#/mix', 'Daily Mix', '', 'daily'), link('#/aiplaylist', 'AI playlist', '', 'wand'), link('#/moods', 'Moods', '', 'list'), link('#/discover', 'Discover', '', 'discover'), link('#/downloads', 'Download history', '', 'download'),
       foldGroup('Cleanup', 'pmp_fold_cleanup', [
         link('#/cleanup', 'Overview', 'sub'), link('#/cleanup/artists', 'Messy artists', 'sub'), link('#/checks', 'Checks', 'sub'),
         link('#/flags', 'Flagged songs', 'sub'), link('#/rename', 'Rename files', 'sub'), link('#/trash', 'Trash', 'sub'), link('#/leftovers', 'Leftover folders', 'sub'), link('#/changes', 'Changes and undo', 'sub')]),
@@ -212,6 +220,7 @@ function renderQueue(panel) {
   P.ensureRanks(q.slice(0, 300).map((t) => t.id));
   loadFlags();
   panel.replaceChildren(
+    ...[aiCard({ compact: true })].filter(Boolean),
     h('div', { class: 'row', style: { marginBottom: '8px' } }, h('b', { class: 'grow' }, 'Queue'), h('span', { class: 'muted small' }, P.state.source)),
     ...q.map((t, i) => h('div', { class: 'qitem' + (i === P.state.index ? ' cur' : ''), draggable: 'true', title: 'Drag to reorder', onclick: () => P.jumpTo(i),
       ondragstart: (e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); drag = i; e.currentTarget.classList.add('dragging'); },

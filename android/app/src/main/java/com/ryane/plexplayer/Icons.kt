@@ -29,7 +29,7 @@ enum class Ic {
     Loved, Liked, Neutral, Skipped, Avoid, Explicit, NeedsExplicit, Done, Warning,
     Play, Pause, Stop, Next, Prev, Shuffle, Radio, Heart, Block, PlayNext, QueueAdd,
     Flag, Broken, Artist, Album, AddArtist, RemoveArtist, Edit, Trim, Trash, Rename, Playlist,
-    Home, Search, Music, List, Settings, Close, More, Download,
+    Home, Search, Music, List, Settings, Close, More, Download, Wand,
 }
 
 fun tierIc(tier: String): Ic = when (tier) {
@@ -99,6 +99,7 @@ private fun build(ic: Ic): List<Piece> = when (ic) {
     Ic.More -> listOf(dot(12f, 6.8f, 1.6f), dot(12f, 12f, 1.6f), dot(12f, 17.2f, 1.6f))
     Ic.Block -> listOf(block)
     Ic.Download -> listOf(line("M12 5.5v9M8 11l4 4 4-4M7 18.5h10"))
+    Ic.Wand -> listOf(solid("M10.5 4l1.7 5 5 1.7-5 1.7-1.7 5-1.7-5-5-1.7 5-1.7z"), solid("M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"))
 }
 
 private val cache = HashMap<Ic, List<Piece>>()

@@ -244,6 +244,26 @@ CREATE TABLE IF NOT EXISTS ytm_new (
     found_at TEXT NOT NULL,
     dismissed INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS song_moods (
+    track_id TEXT NOT NULL,
+    mood TEXT NOT NULL,
+    source TEXT NOT NULL,             -- plex | model | user
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (track_id, mood)
+);
+CREATE INDEX IF NOT EXISTS song_moods_mood ON song_moods(mood);
+CREATE TABLE IF NOT EXISTS song_mood_meta (
+    track_id TEXT PRIMARY KEY,        -- one row per song the model (or you) has tagged
+    energy TEXT,                      -- low | mid | high
+    model_at TEXT,
+    user_at TEXT                      -- set once you correct it; the model never touches it again
+);
+CREATE TABLE IF NOT EXISTS ai_radios (
+    id TEXT PRIMARY KEY,
+    text TEXT NOT NULL,
+    state TEXT NOT NULL,              -- JSON: recipe, shares, buckets, notes
+    created_at TEXT NOT NULL
+);
 """
 
 

@@ -71,6 +71,21 @@ class MainActivity : ComponentActivity() {
                 .launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent { Root(prefs) }
+        playFromSearch(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        playFromSearch(intent)
+    }
+
+    /** "Hey Google, play Logic and friends on Prex": a spoken search starts an AI search radio. */
+    private fun playFromSearch(intent: android.content.Intent?) {
+        if (intent?.action != android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
+        val q = intent.getStringExtra(android.app.SearchManager.QUERY)?.trim().orEmpty()
+        val player = PlayerHub.holder(this)
+        if (q.isEmpty()) { if (player.queue.isNotEmpty() && !player.isPlaying) player.toggle(); return }
+        launchAiSearch(player, q) { m -> if (m != null && !m.startsWith("Reading")) android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_LONG).show() }
     }
 }
 

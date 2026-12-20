@@ -113,6 +113,23 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** A spoken search ("play Logic and friends on Prex") arrives as one item carrying only the words. */
+    private fun searchOf(items: List<MediaItem>): String? =
+        items.singleOrNull()?.requestMetadata?.searchQuery?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** Runs the AI search radio for a spoken search and keeps it going (or the artist's radio when the model is offline). */
+    private suspend fun aiSearchItems(q: String): List<MediaItem> {
+        val a = api()
+        val r = a.aiRadio(q, 60)
+        if (r.tracks.isEmpty()) error(r.message ?: "Nothing in your library fits \"$q\"")
+        val holder = PlayerHub.holder(this)
+        kotlinx.coroutines.withContext(Dispatchers.Main) {
+            val fb = r.fallback
+            if (fb != null) holder.useFallbackRadio(fb.kind, fb.id, r.title) else holder.useAi(r)
+        }
+        return r.tracks.map { PlayerHub.trackItem(a, it) }
+    }
+
     private inner class Callback : MediaLibrarySession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
@@ -169,6 +186,11 @@ class PlaybackService : MediaLibraryService() {
         override fun onAddMediaItems(
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> {
+            searchOf(mediaItems)?.let { q ->
+                val f = SettableFuture.create<MutableList<MediaItem>>()
+                scope.launch { runCatching { aiSearchItems(q) }.onSuccess { f.set(it.toMutableList()) }.onFailure { f.setException(it) } }
+                return f
+            }
             val a = api()
             val out = mediaItems.map { mi ->
                 if (mi.localConfiguration == null && !mi.mediaId.contains(':')) {
@@ -183,6 +205,15 @@ class PlaybackService : MediaLibraryService() {
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            searchOf(mediaItems)?.let { q ->
+                val f = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+                scope.launch {
+                    runCatching { aiSearchItems(q) }
+                        .onSuccess { f.set(MediaSession.MediaItemsWithStartPosition(it, 0, 0)) }
+                        .onFailure { f.setException(it) }
+                }
+                return f
+            }
             val one = mediaItems.singleOrNull()
             val parent = one?.mediaMetadata?.extras?.getString("parent") ?: one?.let { parentOf[it.mediaId] }
             if (one == null || parent == null) return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)

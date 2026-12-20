@@ -304,6 +304,7 @@ class PlayerHolder(private val ctx: Context) {
     /** Posts one play event. Skips and finishes are graded by the backend. */
     private fun log(t: Track, listenedMs: Long, finished: Boolean) {
         if (listenedMs < 1000 || previewing) return
+        if (aiId != null) aiTell(AiUpdateBody(track_id = t.id, kind = if (finished) "finish" else "skip"))
         val started = startedAt
         scope.launch(Dispatchers.IO) {
             runCatching {
@@ -349,13 +350,64 @@ class PlayerHolder(private val ctx: Context) {
         radioSeed = kind to id
     }
 
+    /** AI search radio ("Logic and friends"). The server keeps the recipe; aiCard is what the recipe card shows. */
+    var aiId by mutableStateOf<String?>(null)
+    var aiCard by mutableStateOf<AiCard?>(null)
+    var aiNote by mutableStateOf<String?>(null)
+
+    /** Starts it and plays it. When the model is offline the server may send the named artist's radio, or nothing. */
+    suspend fun startAiRadio(text: String): AiRadioResp {
+        val r = api().aiRadio(text, 60)
+        val fb = r.fallback
+        if (fb != null && r.tracks.isNotEmpty()) {
+            playQueue(r.tracks, 0, r.title)
+            radioSeed = fb.kind to fb.id
+        } else if (r.id != null && r.tracks.isNotEmpty()) {
+            playQueue(r.tracks, 0, r.title)
+            useAi(r)
+        }
+        return r
+    }
+
+    /** For a spoken search in Android Auto: the playback service sets the songs itself; this keeps the radio going. */
+    fun useAi(r: AiRadioResp) {
+        val id = r.id ?: return
+        radioSeed = "ai" to id
+        aiId = id; aiCard = r.card; aiNote = null
+        source = r.title
+    }
+
+    fun useFallbackRadio(kind: String, id: String, title: String) { radioSeed = kind to id; source = title }
+
+    private fun aiTell(body: AiUpdateBody) {
+        val id = aiId ?: return
+        scope.launch(Dispatchers.IO) {
+            runCatching { api().aiUpdate(id, body) }.onSuccess { r ->
+                scope.launch { if (aiId == id) { aiCard = r.card ?: aiCard; if (r.note != null) aiNote = r.note } }
+            }
+        }
+    }
+
+    /** Recipe card: move a share or pick a preset. Applies to the next songs added. */
+    fun aiChange(preset: String? = null, shares: Map<String, Double>? = null) = aiTell(AiUpdateBody(preset = preset, shares = shares))
+
+    suspend fun saveAiRadio(): AiSaveResp {
+        val id = aiId ?: error("no AI radio is playing")
+        return api().aiSaveRadio(id, queue.map { it.id })
+    }
+
     private fun extendRadio() {
         val seed = radioSeed ?: return
         if (radioBusy || queue.size - index > 6) return
         radioBusy = true
         scope.launch {
-            runCatching { api().radio(seed.first, seed.second, 40, queue.map { it.id }) }
-                .onSuccess { r -> if (radioSeed == seed && r.tracks.isNotEmpty()) addToQueue(r.tracks) }
+            if (seed.first == "ai") {
+                runCatching { api().aiNext(seed.second, 40, queue.map { it.id }) }
+                    .onSuccess { r -> if (radioSeed == seed) { if (r.tracks.isNotEmpty()) addToQueue(r.tracks); if (r.card != null) aiCard = r.card } }
+            } else {
+                runCatching { api().radio(seed.first, seed.second, 40, queue.map { it.id }) }
+                    .onSuccess { r -> if (radioSeed == seed && r.tracks.isNotEmpty()) addToQueue(r.tracks) }
+            }
             radioBusy = false
         }
     }
@@ -363,6 +415,7 @@ class PlayerHolder(private val ctx: Context) {
     fun playQueue(tracks: List<Track>, start: Int, from: String) {
         if (tracks.isEmpty()) return
         radioSeed = null
+        aiId = null; aiCard = null; aiNote = null
         previewing = false
         val a = api()
         source = from
@@ -449,6 +502,7 @@ class PlayerHolder(private val ctx: Context) {
         liked[t.id] = like
         val manual = if (never) "never" else if (like) "like" else null
         ranks[t.id] = ranks[t.id]?.copy(manual = manual) ?: RankInfo("neutral", "", 0, manual)
+        if (like && aiId != null) aiTell(AiUpdateBody(track_id = t.id, kind = "heart"))
         scope.launch(Dispatchers.IO) {
             runCatching {
                 api().feedback(t.id, like, never)

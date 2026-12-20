@@ -13,6 +13,9 @@ the model one big prompt over the whole library or a pool of a few hundred songs
 - Thinking models (Nemotron, Qwen3) are told to skip thinking and get 2,400 reply tokens so a long think cannot eat the answer.
 - Report progress with the `progress(step, text, sub)` callback and show it on the page.
 - Features that never call the model (Shuffle library, which must stay fully random) are not affected.
+- Features where the model only reads a request or labels songs, and never chooses them, are not affected either:
+  AI search (airadio.py) asks the model for a small recipe and Prex fills the radio itself; mood tagging (moods.py) labels
+  songs a few dozen at a time. Keep those prompts small and validate every reply.
 - Add tests with a fake `staged._ask` (see tests/test_staged.py, tests/test_promptmix.py, tests/test_mix.py).
 
 ## Design language (web and Android)
