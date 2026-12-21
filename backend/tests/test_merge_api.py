@@ -3,7 +3,8 @@ import time
 
 import pytest
 
-from app import db, main
+from app import db
+from app.routes import merge as routes
 
 TRACKS = [
     {"id": "10", "title": "Contemporary Man", "artist": "Action Bronson", "artist_id": "1", "album": "Blue Chips 2", "album_id": "a1", "number": 3},
@@ -20,25 +21,25 @@ def fake(monkeypatch, tmp_path):
     c = db.connect()   # a library that has had a Checks scan (the preview once crashed on these rows)
     c.execute("INSERT INTO check_tracks(track_id, bitrate, codec, path) VALUES('10', 320, 'mp3', '/m/a.mp3'), ('30', 128, 'opus', '/m/b.opus')")
     c.commit()
-    monkeypatch.setattr(main, "_merge_artist_list", lambda: [
+    monkeypatch.setattr(routes, "_merge_artist_list", lambda: [
         {"id": "1", "name": "Action Bronson", "count": 2}, {"id": "2", "name": "Action Bronson Feat. Chance the Rapper", "count": 1},
         {"id": "3", "name": "Action Bronson x Party Supplies", "count": 31}])
-    monkeypatch.setattr(main.mix_job, "all_tracks", lambda: TRACKS)
+    monkeypatch.setattr(routes.mix_job, "all_tracks", lambda: TRACKS)
     calls = {"tags": [], "moves": [], "trash": [], "undo": []}
-    monkeypatch.setattr(main, "tags_apply", lambda b: calls["tags"].append([c.track_id for c in b.changes]) or
+    monkeypatch.setattr(routes, "tags_apply", lambda b: calls["tags"].append([c.track_id for c in b.changes]) or
                         {"batch_id": f"t{len(calls['tags'])}", "written": len(b.changes), "errors": []})
-    monkeypatch.setattr(main, "rename_apply", lambda b: calls["moves"].append(b.id.split(",")) or
+    monkeypatch.setattr(routes, "rename_apply", lambda b: calls["moves"].append(b.id.split(",")) or
                         {"batch_id": f"r{len(calls['moves'])}", "moved": 1, "errors": []})
-    monkeypatch.setattr(main, "files_delete", lambda b: calls["trash"].append(list(b.track_ids)) or {"moved": len(b.track_ids), "errors": []})
-    monkeypatch.setattr(main, "edit_undo", lambda tag_batch=None, rename_batch=None: calls["undo"].append((tag_batch, rename_batch)) or {})
-    monkeypatch.setattr(main, "_start_credits", lambda force=False: None)
-    monkeypatch.setattr(main.threading, "Timer", lambda *a, **k: type("T", (), {"daemon": True, "start": lambda self: None})())
+    monkeypatch.setattr(routes, "files_delete", lambda b: calls["trash"].append(list(b.track_ids)) or {"moved": len(b.track_ids), "errors": []})
+    monkeypatch.setattr(routes, "edit_undo", lambda tag_batch=None, rename_batch=None: calls["undo"].append((tag_batch, rename_batch)) or {})
+    monkeypatch.setattr(routes, "_start_credits", lambda force=False: None)
+    monkeypatch.setattr(routes.threading, "Timer", lambda *a, **k: type("T", (), {"daemon": True, "start": lambda self: None})())
     return calls
 
 
 def _wait(mid):
     for _ in range(200):
-        r = main.merge_status(mid)
+        r = routes.merge_status(mid)
         if r["status"] != "running":
             return r
         time.sleep(0.02)
@@ -46,13 +47,13 @@ def _wait(mid):
 
 
 def _run(**kw):
-    body = main.MergeApplyBody(main_id="1", artist_ids=["2", "3"], confirm_backup=True, **kw)
-    return _wait(main.merge_apply(body)["id"])
+    body = routes.MergeApplyBody(main_id="1", artist_ids=["2", "3"], confirm_backup=True, **kw)
+    return _wait(routes.merge_apply(body)["id"])
 
 
 def test_needs_backup_tick(fake):
-    with pytest.raises(main.HTTPException):
-        main.merge_apply(main.MergeApplyBody(main_id="1", artist_ids=["2"], song_ids=["20"]))
+    with pytest.raises(routes.HTTPException):
+        routes.merge_apply(routes.MergeApplyBody(main_id="1", artist_ids=["2"], song_ids=["20"]))
 
 
 def test_batches_of_25_and_tag_fixes(fake):
@@ -80,12 +81,12 @@ def test_duplicate_choices(fake, act, trashed, merged):
 
 def test_undo_whole_merge_newest_first(fake):
     r = _run(song_ids=["20"] + [str(100 + i) for i in range(1, 31)])
-    main.merge_undo(r["id"])
+    routes.merge_undo(r["id"])
     assert fake["undo"] == [("t2", "r2"), ("t1", "r1")]
-    assert main.merge_status(r["id"])["undone"]
+    assert routes.merge_status(r["id"])["undone"]
 
 
 def test_preview_with_scan_data(fake):
-    p = main._merge_plan("1", ["2", "3"], with_paths=False)
+    p = routes._merge_plan("1", ["2", "3"], with_paths=False)
     dup = [s for s in p["songs"] if s["track_id"] == "30"][0]["dup"]
     assert dup["existing"]["codec"] == "mp3" and dup["incoming"]["bitrate"] == 128

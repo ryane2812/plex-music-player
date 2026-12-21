@@ -1,5 +1,17 @@
 # Prex: rules for working in this repo
 
+## Where backend code goes
+
+- `backend/app/main.py` only builds the app: it includes the routers from `app/routes/` and serves the web app. Do not
+  add endpoints there.
+- `backend/app/routes/<feature>.py` holds one feature's endpoints and the helpers only that feature uses (playback,
+  library, mix, ytm, tags, rename, merge, ...). Put a new endpoint in the matching file; a new feature gets a new file
+  plus one entry in `ROUTERS` in main.py.
+- `backend/app/common.py` holds the few helpers every feature uses (`auth`, `auth_or_query`, `now`, `_plex`,
+  `_track_file`, `_rescan`).
+- The logic itself (ranking, radio, staged picking, tag writing, ...) stays in the plain modules in `backend/app/`.
+  Inside a routes file, those are imported with two dots (`from .. import radio`), including imports inside functions.
+
 ## AI-made lists use the staged engine (backend/app/staged.py)
 
 Every feature that asks the local model to choose songs (AI playlist, Daily Mix, and anything added later: radio from a
