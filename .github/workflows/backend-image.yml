@@ -13,7 +13,26 @@ permissions:
   packages: write
 
 jobs:
+  # The full test suite runs first. If any test fails, no image is published and Watchtower installs nothing.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install
+        run: pip install -r backend/requirements.txt pytest pytest-xdist
+      - name: Run tests
+        working-directory: backend
+        env:
+          TZ: UTC
+        run: python -m pytest -q -n auto -p no:cacheprovider
+
   image:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
