@@ -380,9 +380,16 @@ def discover(library=frozenset()) -> list:
     return shelves
 
 
-# ---------- new releases from the artists you play ----------
+# ---------- new releases from your library artists ----------
+#
+# Every night Prex reads each watched library artist's albums and singles on YouTube Music.
+# - Every release goes in ytm_seen. On an artist's first check they are the baseline and never shown as new;
+#   a release that turns up on a later check "newly appeared" and goes in the home page row.
+# - Releases from this year that are not in the library also go in ytm_new (the full list on Discover).
 
-NEW = {"running": False, "done": 0, "total": 0, "error": "", "finished_at": None}
+NEW = {"running": False, "done": 0, "total": 0, "error": "", "finished_at": None, "artist": "", "found": 0}
+NEW_HOUR = 1           # local hour of the nightly check (before the 3 AM Daily Mix)
+PAUSE_S = 0.6          # between artists: gentle with YouTube
 
 
 def top_artists(conn, names, limit=40) -> list:
@@ -416,55 +423,197 @@ def _browse_id(yt, conn, name):
     return found
 
 
-def refresh_new(names, library):
-    """Looks through the artists you play for releases from this year that are not in your library."""
+def library_artists(tracks) -> dict:
+    """norm(name) -> name for every artist in the library."""
+    out = {}
+    for t in tracks:
+        name = t.get("artist")
+        if name and norm(name) and norm(name) not in out:
+            out[norm(name)] = name
+    return out
+
+
+def watched(conn, artists: dict) -> list:
+    """The library artists to check: everyone except the ones turned off. Sorted by name."""
+    off = {r["name_norm"] for r in conn.execute("SELECT name_norm FROM ytm_watch_off")}
+    return sorted((n for k, n in artists.items() if k not in off), key=str.lower)
+
+
+def set_watch(conn, name, watch: bool):
+    key = norm(name)
+    if watch:
+        conn.execute("DELETE FROM ytm_watch_off WHERE name_norm=?", (key,))
+    else:
+        conn.execute("INSERT OR REPLACE INTO ytm_watch_off(name_norm, name, at) VALUES(?,?,?)",
+                     (key, name, datetime.now().isoformat(timespec="seconds")))
+    conn.commit()
+
+
+def is_watched(conn, name) -> bool:
+    return conn.execute("SELECT 1 FROM ytm_watch_off WHERE name_norm=?", (norm(name),)).fetchone() is None
+
+
+def watch_off(conn) -> list:
+    return [{"name": r["name"], "at": r["at"]} for r in conn.execute("SELECT name, at FROM ytm_watch_off ORDER BY name COLLATE NOCASE")]
+
+
+def unmatched(conn, artists: dict) -> list:
+    """Watched library artists Prex could not find on YouTube Music (so they are not checked)."""
+    off = {r["name_norm"] for r in conn.execute("SELECT name_norm FROM ytm_watch_off")}
+    return sorted((artists[r["name_norm"]] for r in conn.execute("SELECT name_norm FROM ytm_artist WHERE browse_id IS NULL")
+                   if r["name_norm"] in artists and r["name_norm"] not in off), key=str.lower)
+
+
+def _year(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def could_be_new(year, today=None) -> bool:
+    """A release that turns up after the baseline counts as new only if it is from this year or last year (or has no
+    year), so an old album YouTube starts listing is not shown as a new release."""
+    today = today or datetime.now()
+    y = _year(year)
+    return y is None or y >= today.year - 1
+
+
+def artist_releases(page) -> list:
+    """Albums and singles/EPs from a get_artist() page as [{browse_id, title, year, kind, type, thumb}]."""
+    out = []
+    for kind, sect in (("album", "albums"), ("single", "singles")):
+        for r in (page.get(sect) or {}).get("results") or []:
+            if r.get("browseId"):
+                out.append({"browse_id": r["browseId"], "title": r.get("title") or "", "year": _year(r.get("year")), "kind": kind,
+                            "type": r.get("type") or None, "thumb": best_thumb(r.get("thumbnails"))})
+    return out
+
+
+def record_releases(conn, name, releases, library, now=None) -> int:
+    """Store one artist's releases. Returns how many newly appeared (0 on the artist's first check, the baseline)."""
+    now = now or datetime.now()
+    stamp = now.isoformat(timespec="seconds")
+    key = norm(name)
+    first = conn.execute("SELECT 1 FROM ytm_scanned WHERE name_norm=?", (key,)).fetchone() is None
+    fresh = 0
+    for r in releases:
+        if conn.execute("SELECT 1 FROM ytm_seen WHERE browse_id=?", (r["browse_id"],)).fetchone() is None:
+            is_new = not first and could_be_new(r["year"], now)
+            conn.execute("INSERT INTO ytm_seen(browse_id, artist_norm, artist, title, year, kind, type, thumb, first_seen, baseline) "
+                         "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                         (r["browse_id"], key, name, r["title"], r["year"], r["kind"], r["type"], r["thumb"], stamp, 0 if is_new else 1))
+            fresh += is_new
+        if is_recent(r["year"], now) and not (in_library(library, name, album=r["title"]) or in_library(library, name, title=r["title"])):
+            conn.execute("INSERT OR IGNORE INTO ytm_new(browse_id, artist, title, year, kind, thumb, found_at, type) VALUES(?,?,?,?,?,?,?,?)",
+                         (r["browse_id"], name, r["title"], r["year"] or 0, r["kind"], r["thumb"], stamp, r["type"]))
+    conn.execute("INSERT INTO ytm_scanned(name_norm, first_at, last_at) VALUES(?,?,?) "
+                 "ON CONFLICT(name_norm) DO UPDATE SET last_at=excluded.last_at", (key, stamp, stamp))
+    conn.commit()
+    return fresh
+
+
+def refresh_new(names, library, yt=None, pause=PAUSE_S, now=None):
+    """Check these artists on YouTube Music (see record_releases). One artist failing never stops the rest."""
     if NEW["running"]:
         return
-    NEW.update(running=True, done=0, total=len(names), error="")
+    NEW.update(running=True, done=0, total=len(names), error="", artist="", found=0)
     conn = db.connect()
     try:
-        yt = client()
+        yt = yt or client()
         for name in names:
+            NEW["artist"] = name
             try:
                 bid = _browse_id(yt, conn, name)
                 if bid:
-                    page = yt.get_artist(bid)
-                    for kind, sect in (("album", "albums"), ("single", "singles")):
-                        for r in (page.get(sect) or {}).get("results") or []:
-                            if not r.get("browseId") or not is_recent(r.get("year")):
-                                continue
-                            if in_library(library, name, album=r.get("title")) or in_library(library, name, title=r.get("title")):
-                                continue
-                            conn.execute("INSERT OR IGNORE INTO ytm_new(browse_id, artist, title, year, kind, thumb, found_at) VALUES(?,?,?,?,?,?,?)",
-                                         (r["browseId"], name, r.get("title") or "", int(r.get("year") or 0), kind, best_thumb(r.get("thumbnails")),
-                                          datetime.now().isoformat(timespec="seconds")))
-                    conn.commit()
-            except Exception as e:  # noqa: BLE001  one bad artist must not stop the rest
+                    NEW["found"] += record_releases(conn, name, artist_releases(yt.get_artist(bid)), library, now)
+            except Exception as e:  # noqa: BLE001
                 NEW["error"] = f"{name}: {e}"
             NEW["done"] += 1
-            time.sleep(0.4)   # gentle with YouTube
+            if pause:
+                time.sleep(pause)
         NEW["finished_at"] = datetime.now().isoformat(timespec="seconds")
     except Exception as e:  # noqa: BLE001
         NEW["error"] = str(e)
     finally:
-        NEW["running"] = False
+        NEW.update(running=False, artist="")
+
+
+def _label(r):
+    return r["type"] or ("Album" if r["kind"] == "album" else "Single")
+
+
+def _item(r, year_key="year"):
+    return {"kind": "album", "title": r["title"], "artist": r["artist"], "year": r[year_key] or None, "browse_id": r["browse_id"],
+            "thumb": r["thumb"], "type": _label(r), "group": "single" if _label(r).lower() == "single" else "album"}
+
+
+def _in_lib(library, r):
+    return in_library(library, r["artist"], album=r["title"]) or in_library(library, r["artist"], title=r["title"])
 
 
 def new_releases(library=frozenset()) -> list:
-    rows = db.connect().execute("SELECT * FROM ytm_new WHERE dismissed=0 ORDER BY year DESC, found_at DESC LIMIT 300").fetchall()
-    out = []
-    for r in rows:
-        if in_library(library, r["artist"], album=r["title"]) or in_library(library, r["artist"], title=r["title"]):
-            continue
-        out.append({"kind": "album", "title": r["title"], "artist": r["artist"], "year": r["year"], "browse_id": r["browse_id"],
-                    "thumb": r["thumb"], "type": r["kind"]})
-    return out
+    """Discover's full list: this year's releases by watched artists that are not in the library."""
+    off = _off_set()
+    rows = db.connect().execute("SELECT * FROM ytm_new WHERE dismissed=0 ORDER BY year DESC, found_at DESC LIMIT 1000").fetchall()
+    rows = [r for r in rows if norm(r["artist"]) not in off]
+    return [_item(r) for r in rows if not _in_lib(library, r)]
+
+
+def _off_set():
+    return {r["name_norm"] for r in db.connect().execute("SELECT name_norm FROM ytm_watch_off")}
+
+
+def newly_appeared(library=frozenset()) -> list:
+    """The home page row: releases that turned up after the baseline, newest first, until downloaded or hidden."""
+    off = _off_set()
+    rows = db.connect().execute("SELECT * FROM ytm_seen WHERE baseline=0 AND dismissed=0 ORDER BY first_seen DESC, year DESC").fetchall()
+    return [dict(_item(r), found=r["first_seen"][:10]) for r in rows if r["artist_norm"] not in off and not _in_lib(library, r)]
+
+
+def checked_any() -> bool:
+    return db.connect().execute("SELECT 1 FROM ytm_scanned LIMIT 1").fetchone() is not None
 
 
 def dismiss_new(browse_id):
     conn = db.connect()
     conn.execute("UPDATE ytm_new SET dismissed=1 WHERE browse_id=?", (browse_id,))
+    conn.execute("UPDATE ytm_seen SET dismissed=1 WHERE browse_id=?", (browse_id,))
     conn.commit()
+
+
+# ---------- YouTube's own New releases and Albums for you shelves (for the home page) ----------
+
+HOME_SHELVES = (
+    ("new_releases", re.compile(r"new releases?", re.I)),
+    ("albums_for_you", re.compile(r"albums? for you|recommended albums|albums you might like|albums? (?:we )?think you", re.I)),
+)
+_home_cache = {"at": 0.0, "data": None}
+HOME_TTL_S = 15 * 60
+
+
+def pick_home_shelves(shelves) -> list:
+    """From the home feed's shelves, the New releases and Albums for you ones (in that order), each at most once."""
+    out = []
+    for key, rx in HOME_SHELVES:
+        for sh in shelves:
+            if rx.search(sh.get("title") or "") and sh.get("items") and not any(o["title"] == sh["title"] for o in out):
+                out.append({"key": key, "title": sh["title"], "items": sh["items"]})
+                break
+    return out
+
+
+def home_shelves(library=frozenset(), fresh=False) -> list:
+    if not fresh and _home_cache["data"] is not None and time.time() - _home_cache["at"] < HOME_TTL_S:
+        shelves = _home_cache["data"]
+    else:
+        shelves = pick_home_shelves(normalize_home(client().get_home(limit=10)))
+        _home_cache.update(at=time.time(), data=shelves)
+    for sh in shelves:
+        for it in sh["items"]:
+            it["in_library"] = in_library(library, it["artist"], it["title"] if it["kind"] == "song" else None,
+                                          it["title"] if it["kind"] == "album" else None)
+    return shelves
 
 
 # ---------- downloads ----------

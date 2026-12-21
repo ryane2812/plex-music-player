@@ -244,6 +244,30 @@ CREATE TABLE IF NOT EXISTS ytm_new (
     found_at TEXT NOT NULL,
     dismissed INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS ytm_seen (
+    browse_id TEXT PRIMARY KEY,       -- every release Prex has seen on a library artist's YouTube Music page
+    artist_norm TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    title TEXT NOT NULL,
+    year INTEGER,
+    kind TEXT NOT NULL,               -- album | single (YouTube's two sections)
+    type TEXT,                        -- YouTube's own label when it gives one: Album, EP, Single
+    thumb TEXT,
+    first_seen TEXT NOT NULL,
+    baseline INTEGER NOT NULL,        -- 1 = already there on the artist's first check (never shown as new)
+    dismissed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ytm_seen_new ON ytm_seen(baseline, dismissed);
+CREATE TABLE IF NOT EXISTS ytm_scanned (
+    name_norm TEXT PRIMARY KEY,       -- library artists whose releases have been checked at least once
+    first_at TEXT NOT NULL,
+    last_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ytm_watch_off (
+    name_norm TEXT PRIMARY KEY,       -- artists the user does not want checked for new releases
+    name TEXT NOT NULL,
+    at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS song_moods (
     track_id TEXT NOT NULL,
     mood TEXT NOT NULL,
@@ -279,10 +303,12 @@ def connect() -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     if fresh:
         conn.executescript(SCHEMA)
-        try:
-            conn.execute("ALTER TABLE rename_moves ADD COLUMN purged_at TEXT")
-        except sqlite3.OperationalError:
-            pass  # already there
+        for sql in ("ALTER TABLE rename_moves ADD COLUMN purged_at TEXT",
+                    "ALTER TABLE ytm_new ADD COLUMN type TEXT"):
+            try:
+                conn.execute(sql)
+            except sqlite3.OperationalError:
+                pass  # already there
         _ready.add(DB_PATH)
     return conn
 

@@ -20,7 +20,7 @@ def test_startup_runs_every_job_once_in_order(monkeypatch):
     with TestClient(main.app):
         pass
     assert calls == expected
-    assert len(calls) == 8
+    assert len(calls) == 9
 
 
 def test_no_old_style_startup_hooks():

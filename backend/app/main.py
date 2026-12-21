@@ -26,6 +26,7 @@ STARTUP = (
     mix._start_mood_scheduler,           # mood tagging after the Daily Mix
     system._start_daily_refresh,         # daily library refresh
     cleanup._resume_checks,              # carry on a Checks scan the restart interrupted
+    ytm._start_new_releases,             # new releases from your library artists, about 1 AM
 )
 
 

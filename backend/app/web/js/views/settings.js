@@ -66,6 +66,17 @@ export default async function () {
         h('span', { class: 'muted small' }, 'How often'), freq('nightly', 'Nightly'), freq('weekly', 'Weekly')),
       h('span', { class: 'muted small', style: { paddingLeft: '28px' } }, last + (st.error ? ` · last problem: ${st.error}` : '')));
   };
+  // New releases: every library artist is checked nightly; these are the ones turned off
+  const watchBox = h('div', { class: 'stack', style: { borderTop: '1px solid var(--line)', paddingTop: '12px' } });
+  const drawWatch = async () => {
+    let r;
+    try { r = await api.ytmWatch(); } catch (e) { watchBox.replaceChildren(h('p', { class: 'err small' }, e.message)); return; }
+    watchBox.replaceChildren(h('b', null, 'New releases'),
+      h('span', { class: 'muted small' }, 'Every artist in your library is checked on YouTube Music each night at about 1 AM. New releases show on Home and on Discover. ' +
+        (r.off.length ? 'These artists are turned off:' : 'No artists are turned off. Use "Stop watching" on a release, or the switch on an artist page.')),
+      ...r.off.map((a) => h('div', { class: 'row' }, h('span', { class: 'grow ellipsis' }, a.name),
+        h('button', { class: 'btn small', onclick: async () => { try { await api.ytmSetWatch(a.name, true); toast(`Watching ${a.name} again`); drawWatch(); } catch (e) { toast(e.message, 'error'); } } }, 'Watch again'))));
+  };
   const drawYt = async () => {
     let s;
     try { s = await api.ytmStatus(); } catch (e) { ytBox.replaceChildren(h('b', null, 'YouTube Music'), h('p', { class: 'err' }, e.message)); return; }
@@ -74,7 +85,8 @@ export default async function () {
       off.onclick = guard(off, async () => { await api.ytmDisconnect(); drawYt(); });
       ytBox.replaceChildren(h('b', null, 'YouTube Music'), h('p', { class: 'ok' }, 'Connected.'),
         h('p', { class: 'muted small' }, `Downloads go to ${s.folder} as ${s.format.toUpperCase()}. ${s.archive_known} songs from your earlier downloads are known, so they are never fetched again.`),
-        h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/discover' }, 'Open Discover'), off), preBox);
+        h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/discover' }, 'Open Discover'), off), watchBox, preBox);
+      drawWatch();
       drawPre();
       return;
     }

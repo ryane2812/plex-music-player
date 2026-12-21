@@ -4,6 +4,7 @@ import { h, toast } from '../ui.js';
 import { tile, collage, albumMenu, artImg } from '../components.js';
 import * as P from '../player.js';
 import { aiPanel, getDays } from './aiplaylist.js';
+import { ytCard } from '../ytcard.js';
 
 let forgotCache = null;   // { t, r } so coming back to Home does not ask the server again straight away
 
@@ -44,7 +45,10 @@ export default async function () {
   }
   api.mixSettings().then((st) => { if (st?.style) { mixStyle = st.style; drawMixChips(); } }).catch(() => {});
   drawMixChips();
-  root.append(top, mixChips, aiBox, playedBox, recentBox);
+  const newBox = h('div', { style: { marginTop: '18px' } }); const ytBox = h('div');
+  root.append(top, mixChips, aiBox, newBox, ytBox, playedBox, recentBox);
+  drawNewReleases(newBox, root);
+  drawYtShelves(ytBox);
   aiPanel(true).then((p) => { aiBox.append(p); if (p.dataset.open) aiBox.style.display = 'block'; }).catch(() => {});
 
   // covers on the Forgotten favorites tile
@@ -84,4 +88,65 @@ export default async function () {
   recentBox.append(h('h3', null, 'Recently added'), h('div', { class: 'grid' },
     albums.map((a) => tile({ thumb: a.thumb, title: a.title, sub: a.artist, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y) }))));
   return root;
+}
+
+// ---- new releases: from your own artists (Prex's nightly check) and YouTube Music's own shelves ----
+
+const FILTERS = [['all', 'All'], ['album', 'Albums & EPs'], ['single', 'Singles']];
+const loadFilter = () => { try { return localStorage.getItem('pmp_new_filter') || 'all'; } catch { return 'all'; } };
+const saveFilter = (f) => { try { localStorage.setItem('pmp_new_filter', f); } catch { /* private mode */ } };
+
+// a grid that shows two full rows (however wide the window is) and a "Show all" button for the rest
+function cappedGrid(box, items, make) {
+  const grid = h('div', { class: 'ygrid' }, ...items.map(make));
+  const more = h('button', { class: 'btn small' });
+  let open = false;
+  const fit = () => {
+    const cols = Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length);
+    const cap = cols * 2;
+    [...grid.children].forEach((c, i) => { c.style.display = open || i < cap ? '' : 'none'; });
+    more.textContent = open ? 'Show less' : `Show all ${grid.children.length}`;
+    more.style.display = grid.children.length > cap ? '' : 'none';
+  };
+  more.onclick = () => { open = !open; fit(); };
+  box.append(grid, h('div', { class: 'row' }, more));
+  new ResizeObserver(fit).observe(grid);
+  fit();
+}
+
+async function drawNewReleases(box) {
+  let r;
+  try { r = await api.ytmNewHome(); } catch { return; }      // no YouTube or no server: Home just leaves the row out
+  if (!r.connected) return;
+  let items = r.items, filter = loadFilter();
+  const draw = () => {
+    const shown = items.filter((it) => filter === 'all' || it.group === filter);
+    const count = (f) => items.filter((it) => f === 'all' || it.group === f).length;
+    const chips = h('div', { class: 'chips', style: { alignItems: 'center' } }, h('h3', { style: { margin: '0 8px 0 0' } }, 'New from your artists'),
+      ...(items.length ? FILTERS.map(([k, label]) => h('button', { class: 'btn small' + (k === filter ? ' sel' : ''), onclick: () => { filter = k; saveFilter(k); draw(); } }, `${label} ${count(k)}`)) : []),
+      h('a', { class: 'btn small', href: '#/discover', title: "Discover has the full list of this year's releases you don't have" }, 'All of this year'));
+    box.replaceChildren(chips);
+    if (!items.length) {
+      box.append(h('p', { class: 'muted small' }, r.status.checked_any
+        ? 'Nothing new from your artists since the last check. Prex checks every night at about 1 AM.'
+        : 'Prex checks every artist in your library for new releases each night at about 1 AM. The first check records what they already have, so new releases show here from the night after.'));
+      return;
+    }
+    if (!shown.length) { box.append(h('p', { class: 'muted small' }, 'Nothing of this kind right now.')); return; }
+    cappedGrid(box, shown, (it) => ytCard(it, {
+      onHide: () => { items = items.filter((x) => x.browse_id !== it.browse_id); draw(); },
+      onUnwatch: () => { items = items.filter((x) => x.artist !== it.artist); draw(); },
+    }));
+  };
+  draw();
+}
+
+async function drawYtShelves(box) {
+  let r;
+  try { r = await api.ytmHomeShelves(); } catch { return; }   // YouTube trouble never breaks Home
+  for (const sh of r.shelves || []) {
+    const part = h('div', null, h('h3', null, sh.title));
+    box.append(part);
+    cappedGrid(part, sh.items, (it) => ytCard(it));
+  }
 }

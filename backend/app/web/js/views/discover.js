@@ -1,7 +1,6 @@
-import { icon, iconLabel } from '../icons.js';
 import { api } from '../api.js';
 import { h, toast } from '../ui.js';
-import { listen as earListen } from '../ytmplayer.js';
+import { ytCard } from '../ytcard.js';
 
 export default async function () {
   const root = h('div', { class: 'stack' }, h('h2', null, 'Discover'));
@@ -22,40 +21,7 @@ export default async function () {
   diagBtn.onclick = async () => { diagBtn.disabled = true; diag.textContent = 'Checking…'; try { diag.textContent = JSON.stringify(await api.ytmDiagnose(), null, 1); } catch (e) { diag.textContent = e.message; } diagBtn.disabled = false; };
   root.append(tabs, jobs, h('div', { class: 'row' }, diagBtn), diag, body);
 
-  const card = (it) => {
-    const btn = h('button', { class: 'btn small' + (it.in_library ? '' : ' primary') }, it.in_library ? 'In your library' : (it.kind === 'song' ? 'Download' : 'Download all'));
-    const note = h('div', { class: 'small muted' });
-    const listen = h('button', { class: 'btn small' }, iconLabel('play', 'Play', 18));
-    listen.onclick = async () => {
-      if (it.kind === 'song' && it.video_id) return earListen([{ video_id: it.video_id, title: it.title, artist: it.artist, thumb: it.thumb }]);
-      listen.disabled = true; listen.textContent = 'Loading…';
-      try {
-        const t = await api.ytmTracks({ kind: it.kind, title: it.title, artist: it.artist || '', album: it.album || (it.kind === 'album' ? it.title : ''), year: it.year ? Number(it.year) : null,
-          video_id: it.video_id || null, browse_id: it.browse_id || null, playlist_id: it.playlist_id || null, thumb: it.thumb || null });
-        if (!t.length) toast('Nothing to play there', 'error'); else earListen(t);
-      } catch (e) { toast(e.message, 'error'); }
-      listen.disabled = false; listen.replaceChildren(iconLabel('play', 'Play', 18));
-    };
-    btn.onclick = async () => {
-      btn.disabled = true; btn.textContent = 'Queuing…';
-      try {
-        const r = await api.ytmDownload({ kind: it.kind, title: it.title, artist: it.artist || '', album: it.album || (it.kind === 'album' ? it.title : ''), year: it.year ? Number(it.year) : null,
-          video_id: it.video_id || null, browse_id: it.browse_id || null, playlist_id: it.playlist_id || null, thumb: it.thumb || null, explicit: !!it.explicit });
-        btn.textContent = r.queued ? `Queued ${r.queued}` : 'Nothing new';
-        const sk = r.skipped.length;
-        note.textContent = sk ? `${sk} skipped: ${[...new Set(r.skipped.map((x) => x.why))].join(', ')}` : '';
-        loadJobs();
-      } catch (e) { btn.disabled = false; btn.textContent = 'Download'; toast(e.message, 'error'); }
-    };
-    const target = it.kind === 'album' ? `#/ytm/album/${it.browse_id}` : it.kind === 'artist' ? `#/ytm/artist/${it.browse_id}` : it.kind === 'playlist' ? `#/ytm/playlist/${it.playlist_id || it.browse_id}` : (it.album && it.browse_id ? `#/ytm/album/${it.browse_id}` : null);
-    const extra = it.kind === 'artist' ? 'Artist' : it.kind === 'playlist' ? 'Playlist' : (it.kind === 'album' ? `Album${it.year ? ' · ' + it.year : ''}` : 'Song');
-    return h('div', { class: 'ycard' },
-      (() => { const im = it.thumb ? h('img', { src: it.thumb, loading: 'lazy', referrerpolicy: 'no-referrer' }) : h('div', { class: 'ph' }); return target ? h('a', { href: target }, im) : im; })(),
-      h('div', { class: 'ellipsis', title: it.title }, it.explicit ? h('span', { class: 'flagmark', title: 'Explicit' }, icon('explicit', 18)) : null, target ? h('a', { href: target }, h('b', null, it.title)) : h('b', null, it.title)),
-      h('div', { class: 'muted small ellipsis' }, it.artist_id && it.kind !== 'artist' ? h('span', null, h('a', { href: `#/ytm/artist/${it.artist_id}` }, it.artist), extra ? ' · ' + extra : '') : [it.artist, extra].filter(Boolean).join(' · ')),
-      it.kind === 'artist' ? h('a', { class: 'btn small primary', href: target }, 'Open') : h('div', { class: 'row' }, listen, btn), note,
-      it.dismissable ? h('button', { class: 'btn small', onclick: async (e) => { await api.ytmDismiss(it.browse_id); e.currentTarget.closest('.ycard').remove(); } }, 'Hide') : null);
-  };
+  const card = (it, extra = {}) => ytCard(it, { onQueued: loadJobs, ...extra });
 
   const show = async () => {
     body.replaceChildren(h('p', { class: 'muted' }, tab === 'new' ? 'Looking…' : 'Loading your YouTube Music feed… this can take a few seconds.'));
@@ -67,13 +33,20 @@ export default async function () {
         if (!r.shelves.length) body.append(h('p', { class: 'muted' }, 'YouTube Music gave no shelves made for you. If the name above is not your account, paste fresh headers in Settings while signed in to the right one.'));
       } else {
         const r = await api.ytmNew();
-        const running = r.status && r.status.running;
-        const refresh = h('button', { class: 'btn' }, running ? `Checking artists… ${r.status.done} of ${r.status.total}` : 'Look for new releases now');
+        const st = r.status || {};
+        const running = st.running;
+        const refresh = h('button', { class: 'btn' }, running ? `Checking artists… ${st.done} of ${st.total}${st.artist ? ' (' + st.artist + ')' : ''}` : 'Look for new releases now');
         refresh.disabled = !!running;
-        refresh.onclick = async () => { await api.ytmNewRefresh(); toast('Looking through the artists you play. This takes a few minutes.'); setTimeout(show, 3000); };
-        body.replaceChildren(h('p', { class: 'muted small' }, 'New songs and albums from this year by the artists you play most, that are not in your library yet.' + (r.status && r.status.error ? ' Last problem: ' + r.status.error : '')), refresh,
-          h('div', { class: 'ygrid' }, ...r.items.map((it) => card({ ...it, dismissable: true }))));
-        if (!r.items.length) body.append(h('p', { class: 'muted' }, running ? 'Still looking…' : 'Nothing found yet. Press the button to check.'));
+        refresh.onclick = async () => { await api.ytmNewRefresh(); toast('Checking all your library artists. This can take a while; you can leave this page.'); setTimeout(show, 3000); };
+        const grid = h('div', { class: 'ygrid' });
+        const drop = (it) => [...grid.children].forEach((c) => { if (c.dataset.artist === it.artist) c.remove(); });
+        grid.append(...r.items.map((it) => { const c = card(it, { onHide: (_, el) => el.remove(), onUnwatch: drop }); c.dataset.artist = it.artist; return c; }));
+        const last = st.finished_at ? ` Last check: ${new Date(st.finished_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.` : (st.checked_any ? '' : ' The first check runs tonight at about 1 AM, or press the button.');
+        const about = h('p', { class: 'muted small' }, `This year's songs, EPs and albums by ${r.watched != null ? 'the ' + r.watched + ' artists' : 'the artists'} in your library that you do not have yet. Checked every night; releases that appear after the first check also show on Home.` + last + (st.error ? ' Last problem: ' + st.error : ''));
+        const miss = (r.unmatched || []).length ? h('details', null, h('summary', { class: 'small muted' }, `${r.unmatched.length} artist${r.unmatched.length === 1 ? '' : 's'} not found on YouTube Music, so not checked`),
+          h('p', { class: 'small muted' }, r.unmatched.join(', '))) : null;
+        body.replaceChildren(about, h('div', { class: 'row' }, refresh), ...(miss ? [miss] : []), grid);
+        if (!r.items.length) body.append(h('p', { class: 'muted' }, running ? 'Still looking…' : 'Nothing found yet.'));
         if (running) setTimeout(() => { if (root.isConnected && tab === 'new') show(); }, 5000);
       }
     } catch (e) { body.replaceChildren(h('p', { class: 'err' }, e.message)); }

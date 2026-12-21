@@ -23,6 +23,14 @@ export default async function ({ params: [id] }) {
   };
   const dupesBtn = h('button', { class: 'btn', 'aria-pressed': 'false', title: 'Songs you have more than once, and albums that do not match their YouTube Music tracklist' }, iconLabel('list', 'Duplicates'));
   const compareBtn = h('button', { class: 'btn', 'aria-pressed': 'false', title: 'Every release this artist has on YouTube Music next to the ones you have' }, iconLabel('discover', 'Compare to YouTube Music'));
+  // Watch for new releases: Prex checks this artist on YouTube Music every night (on unless turned off)
+  const watchBtn = h('button', { class: 'btn', 'aria-pressed': 'false', title: 'Prex checks this artist on YouTube Music every night and shows new releases on Home' }, iconLabel('discover', 'Watch for new releases'));
+  const drawWatch = (on) => { watchBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); watchBtn.classList.toggle('sel', on); watchBtn.replaceChildren(iconLabel('discover', on ? 'Watching for new releases' : 'Not watching for new releases')); };
+  api.ytmWatch(name).then((r) => drawWatch(r.watched)).catch(() => watchBtn.remove());
+  watchBtn.onclick = async () => {
+    const on = watchBtn.getAttribute('aria-pressed') !== 'true';
+    try { await api.ytmSetWatch(name, on); drawWatch(on); toast(on ? `Watching ${name} for new releases` : `Stopped watching ${name}`); } catch (e) { toast(e.message, 'error'); }
+  };
   const albumTile = (a, sub) => tile({ thumb: a.thumb, title: a.title, sub, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y, shared.includes(a) ? id : null, () => location.reload()) });
   root.append(h('h2', null, groupBadge('artist', id), name),
     h('div', { class: 'row wrap', style: { marginBottom: '8px' } },
@@ -31,7 +39,7 @@ export default async function ({ params: [id] }) {
       h('button', { class: 'btn', title: 'Endless radio: about 75% this artist (their songs, features and collaborators), 25% similar artists', onclick: async () => { try { toast('Starting radio…'); await P.startRadio('artist', id); } catch (e) { toast(e.message, 'error'); } } }, iconLabel('radio', 'Radio')),
       h('button', { class: 'btn', onclick: () => go(`#/rename/artist/${id}`) }, 'Rename files…'),
       h('a', { class: 'btn', href: `#/pull/${encodeURIComponent(name)}`, title: 'Find everything this artist has on YouTube Music that you do not have' }, 'Get missing music…'),
-      compareBtn, dupesBtn, selectButton()));
+      compareBtn, dupesBtn, watchBtn, selectButton()));
   const library = h('div');
   library.append(
     ...(() => {

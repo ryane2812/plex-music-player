@@ -67,10 +67,39 @@ def ytm_discover():
     return _ytm_call(lambda: {"shelves": ytm.discover(_library_keys()), **ytm.LAST_DISCOVER})
 
 
+def _new_status(conn=None):
+    from .. import ytm
+    conn = conn or db.connect()
+    st = dict(ytm.NEW)
+    st["last_day"] = db.get_setting(conn, "ytm_new_last_day")
+    st["checked_any"] = ytm.checked_any()
+    return st
+
+
 @router.get("/ytm/new", dependencies=[Depends(auth)])
 def ytm_new():
+    """Discover's full list: this year's releases by your library artists that are not in your library."""
     from .. import ytm
-    return {"items": ytm.new_releases(_library_keys()), "status": ytm.NEW}
+    conn = db.connect()
+    artists = ytm.library_artists(mix_job.all_tracks()) if mix_job.library_loaded() else {}
+    return {"items": ytm.new_releases(_library_keys()), "status": _new_status(conn),
+            "watched": len(ytm.watched(conn, artists)) if artists else None, "unmatched": ytm.unmatched(conn, artists)}
+
+
+@router.get("/ytm/new/home", dependencies=[Depends(auth)])
+def ytm_new_home():
+    """The home page row: releases that newly appeared for your artists since Prex's first check."""
+    from .. import ytm
+    return {"items": ytm.newly_appeared(_library_keys()), "status": _new_status(), "connected": ytm.connected()}
+
+
+def run_new_check():
+    """Check every watched library artist (nightly, or from the button on Discover)."""
+    from .. import ytm
+    tracks = mix_job.all_tracks()
+    conn = db.connect()
+    ytm.refresh_new(ytm.watched(conn, ytm.library_artists(tracks)), ytm.library_keys(tracks))
+    plex._cache.pop(("ytm-library",), None)
 
 
 @router.post("/ytm/new/refresh", dependencies=[Depends(auth)])
@@ -78,13 +107,66 @@ def ytm_new_refresh():
     from .. import ytm
     if not ytm.connected():
         raise HTTPException(400, "connect YouTube Music first")
-
-    def go():
-        tracks = mix_job.all_tracks()
-        names = {t["artist_id"]: t["artist"] for t in tracks if t.get("artist_id")}
-        ytm.refresh_new(ytm.top_artists(db.connect(), names), ytm.library_keys(tracks))
-    threading.Thread(target=go, daemon=True).start()
+    if not ytm.NEW["running"]:
+        threading.Thread(target=run_new_check, daemon=True).start()
     return {"started": True}
+
+
+async def _new_releases_loop():
+    """Every night at about 1 AM local time, check the watched artists for new releases (once a day)."""
+    import asyncio
+    from .. import ytm
+    while True:
+        try:
+            now = mix_job.now_local()
+            conn = db.connect()
+            today = now.date().isoformat()
+            if now.hour == ytm.NEW_HOUR and ytm.connected() and not ytm.NEW["running"] \
+                    and db.get_setting(conn, "ytm_new_last_day") != today:
+                db.set_setting(conn, "ytm_new_last_day", today)   # once a day, even if this run fails part way
+                threading.Thread(target=run_new_check, daemon=True).start()
+        except Exception:  # noqa: BLE001
+            pass
+        await asyncio.sleep(60)
+
+
+async def _start_new_releases():
+    import asyncio
+    asyncio.create_task(_new_releases_loop())
+
+
+@router.get("/ytm/home-shelves", dependencies=[Depends(auth)])
+def ytm_home_shelves(fresh: bool = False):
+    """YouTube Music's own New releases and Albums for you shelves, for the home page. Empty when not connected."""
+    from .. import ytm
+    if not ytm.connected():
+        return {"connected": False, "shelves": []}
+    return _ytm_call(lambda: {"connected": True, "shelves": ytm.home_shelves(_library_keys(), fresh)})
+
+
+class WatchBody(BaseModel):
+    name: str
+    watch: bool
+
+
+@router.get("/ytm/watch", dependencies=[Depends(auth)])
+def ytm_watch_list(name: str | None = None):
+    """Artists not checked for new releases (and, with ?name=, whether that one artist is checked)."""
+    from .. import ytm
+    conn = db.connect()
+    out = {"off": ytm.watch_off(conn)}
+    if name is not None:
+        out["watched"] = ytm.is_watched(conn, name)
+    return out
+
+
+@router.put("/ytm/watch", dependencies=[Depends(auth)])
+def ytm_watch_set(b: WatchBody):
+    from .. import ytm
+    if not b.name.strip():
+        raise HTTPException(400, "artist name is empty")
+    ytm.set_watch(db.connect(), b.name.strip(), b.watch)
+    return {"ok": True, "watched": b.watch}
 
 
 class YtmDismiss(BaseModel):
