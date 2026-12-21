@@ -121,7 +121,6 @@ def artist_ai_status(artist_id: str):
     return tagai.status("artist:" + artist_id)
 
 
-@router.on_event("startup")
 def _resume_checks():
     """If the container restarted in the middle of a scan, carry on (finished files are skipped)."""
     try:

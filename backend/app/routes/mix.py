@@ -11,7 +11,6 @@ from .library import _artist_credits
 router = APIRouter()
 
 
-@router.on_event("startup")
 async def _start_mix_scheduler():
     import asyncio
     asyncio.create_task(mix_job.scheduler())
@@ -333,7 +332,6 @@ def moods_tag_now(limit: int = 100):
     return {"started": moods.start_now(min(max(limit, 10), 1000))}
 
 
-@router.on_event("startup")
 async def _start_mood_scheduler():
     import asyncio
     from .. import moods

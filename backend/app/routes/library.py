@@ -128,13 +128,11 @@ def _start_credits(force=False):
     _credits.start(_credit_artists, _credit_tracks, force=force)
 
 
-@router.on_event("startup")
 def _warm_startup():
     """Read the whole song list once at start, so the first radio, mix or Forgotten favorites does not wait on Plex."""
     mix_job.warm_library()
 
 
-@router.on_event("startup")
 def _credits_startup():
     try:
         _start_credits()

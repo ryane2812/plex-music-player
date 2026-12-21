@@ -51,7 +51,6 @@ def _scan_explicit(force=False):
     EXPL_SCAN["running"] = False
 
 
-@router.on_event("startup")
 def _explicit_startup():
     import threading as _th
     t = _th.Timer(60, _scan_explicit)

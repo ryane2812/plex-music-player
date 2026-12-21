@@ -4,7 +4,9 @@ Each file in app/routes/ holds one feature's endpoints (and the helpers only it 
 share live in app/common.py. To add an endpoint, put it in the matching routes file; a new feature gets a new file
 there and one line in ROUTERS below.
 """
+import inspect
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
@@ -14,7 +16,29 @@ from fastapi.staticfiles import StaticFiles
 from .routes import (audio, cleanup, edit, explicit, files, flags, folders, library, merge, mix, playback, rename,
                      system, tags, ytm)
 
-app = FastAPI(title="Prex backend")
+# Background jobs started when the server starts, in this order (the same order as the old startup hooks).
+STARTUP = (
+    explicit._explicit_startup,          # explicit-tag scan, a minute after start
+    ytm._start_compare_precheck,         # Compare to YouTube Music: background pre-check loop
+    library._warm_startup,               # read the whole song list from Plex once
+    library._credits_startup,            # build the features / shared albums index
+    mix._start_mix_scheduler,            # Daily Mix, 3 to 5 AM
+    mix._start_mood_scheduler,           # mood tagging after the Daily Mix
+    system._start_daily_refresh,         # daily library refresh
+    cleanup._resume_checks,              # carry on a Checks scan the restart interrupted
+)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    for start in STARTUP:
+        result = start()
+        if inspect.isawaitable(result):
+            await result
+    yield
+
+
+app = FastAPI(title="Prex backend", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 ROUTERS = (playback, system, library, ytm, explicit, cleanup, tags, files, mix, flags, audio, edit, rename, folders,

@@ -305,7 +305,6 @@ async def _compare_precheck_loop():
         await asyncio.sleep(300)
 
 
-@router.on_event("startup")
 async def _start_compare_precheck():
     import asyncio
     asyncio.create_task(_compare_precheck_loop())

@@ -142,7 +142,6 @@ async def _daily_refresh():
         await asyncio.sleep(60)
 
 
-@router.on_event("startup")
 async def _start_daily_refresh():
     import asyncio
     asyncio.create_task(_daily_refresh())
