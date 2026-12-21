@@ -588,7 +588,7 @@ HOME_SHELVES = (
     ("new_releases", re.compile(r"new releases?", re.I)),
     ("albums_for_you", re.compile(r"albums? for you|recommended albums|albums you might like|albums? (?:we )?think you", re.I)),
 )
-_home_cache = {"at": 0.0, "data": None}
+_home_cache = {"at": 0.0, "data": None, "refreshing": False}
 HOME_TTL_S = 15 * 60
 
 
@@ -603,17 +603,44 @@ def pick_home_shelves(shelves) -> list:
     return out
 
 
-def home_shelves(library=frozenset(), fresh=False) -> list:
-    if not fresh and _home_cache["data"] is not None and time.time() - _home_cache["at"] < HOME_TTL_S:
-        shelves = _home_cache["data"]
-    else:
-        shelves = pick_home_shelves(normalize_home(client().get_home(limit=10)))
-        _home_cache.update(at=time.time(), data=shelves)
-    for sh in shelves:
-        for it in sh["items"]:
-            it["in_library"] = in_library(library, it["artist"], it["title"] if it["kind"] == "song" else None,
-                                          it["title"] if it["kind"] == "album" else None)
+def _fetch_home_shelves():
+    shelves = pick_home_shelves(normalize_home(client().get_home(limit=10)))
+    _home_cache.update(at=time.time(), data=shelves)
     return shelves
+
+
+def _refresh_home_shelves():
+    try:
+        _fetch_home_shelves()
+    except Exception:  # noqa: BLE001  (keep answering the last copy; try again next time)
+        pass
+    finally:
+        _home_cache["refreshing"] = False
+
+
+def warm_home_shelves():
+    """Fetch the shelves in the background (at start-up), so the first Home visit does not wait on YouTube."""
+    if connected() and _home_cache["data"] is None and not _home_cache["refreshing"]:
+        _home_cache["refreshing"] = True
+        threading.Thread(target=_refresh_home_shelves, daemon=True).start()
+
+
+def home_shelves(library=frozenset(), fresh=False) -> list:
+    """YouTube's shelves for Home. A saved copy is answered at once; once it is 15 minutes old a fresh one is fetched
+    in the background for next time. Only the very first fetch (or fresh=True) waits on YouTube."""
+    if fresh or _home_cache["data"] is None:
+        shelves = _fetch_home_shelves()
+    else:
+        shelves = _home_cache["data"]
+        if time.time() - _home_cache["at"] >= HOME_TTL_S and not _home_cache["refreshing"]:
+            _home_cache["refreshing"] = True
+            threading.Thread(target=_refresh_home_shelves, daemon=True).start()
+    out = []
+    for sh in shelves:
+        items = [dict(it, in_library=in_library(library, it["artist"], it["title"] if it["kind"] == "song" else None,
+                                                it["title"] if it["kind"] == "album" else None)) for it in sh["items"]]
+        out.append(dict(sh, items=items))
+    return out
 
 
 # ---------- downloads ----------

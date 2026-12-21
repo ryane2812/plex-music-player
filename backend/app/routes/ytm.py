@@ -132,7 +132,12 @@ async def _new_releases_loop():
 
 async def _start_new_releases():
     import asyncio
+    from .. import ytm
     asyncio.create_task(_new_releases_loop())
+    try:
+        ytm.warm_home_shelves()   # so the first Home visit after a restart does not wait on YouTube
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @router.get("/ytm/home-shelves", dependencies=[Depends(auth)])

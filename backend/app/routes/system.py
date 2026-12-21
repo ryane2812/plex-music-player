@@ -90,6 +90,44 @@ def reset_emojis():
     return _emojis(conn)
 
 
+# ---- Home layout: the order of the sections on Home, and which are hidden (same on every browser) ----
+
+HOME_SECTIONS = ("tiles", "dailymix", "newartists", "ytnew", "ytalbums", "played", "added")
+
+
+class HomeLayout(BaseModel):
+    order: list[str]
+    hidden: list[str] = []
+
+
+def home_layout(conn) -> dict:
+    """The saved layout, cleaned: unknown sections dropped, sections added in later versions put at the end."""
+    raw = db.get_setting(conn, "home_layout", {}) or {}
+    order = [k for k in dict.fromkeys(raw.get("order") or []) if k in HOME_SECTIONS]
+    order += [k for k in HOME_SECTIONS if k not in order]
+    hidden = [k for k in dict.fromkeys(raw.get("hidden") or []) if k in HOME_SECTIONS]
+    return {"order": order, "hidden": hidden, "default": list(HOME_SECTIONS)}
+
+
+@router.get("/settings/home", dependencies=[Depends(auth)])
+def get_home_layout():
+    return home_layout(db.connect())
+
+
+@router.put("/settings/home", dependencies=[Depends(auth)])
+def put_home_layout(b: HomeLayout):
+    conn = db.connect()
+    db.set_setting(conn, "home_layout", {"order": b.order, "hidden": b.hidden})
+    return home_layout(conn)
+
+
+@router.delete("/settings/home", dependencies=[Depends(auth)])
+def reset_home_layout():
+    conn = db.connect()
+    db.set_setting(conn, "home_layout", {})
+    return home_layout(conn)
+
+
 @router.get("/settings/releases", dependencies=[Depends(auth)])
 def get_release_rules():
     return releases.get(db.connect())

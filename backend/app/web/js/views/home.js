@@ -1,4 +1,4 @@
-import { icon } from '../icons.js';
+import { icon, iconLabel } from '../icons.js';
 import { api } from '../api.js';
 import { h, toast } from '../ui.js';
 import { tile, collage, albumMenu, artImg } from '../components.js';
@@ -10,7 +10,9 @@ let forgotCache = null;   // { t, r } so coming back to Home does not ask the se
 
 export default async function () {
   const root = h('div');
-  root.append(h('h2', null, 'Home'));
+  const customize = h('button', { class: 'btn small', title: 'Change the order of the sections on Home, or hide some' }, iconLabel('edit', 'Customize Home', 18));
+  const editBox = h('div');
+  root.append(h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Home'), customize), editBox);
   let mixBox = h('div', { class: 'grid' });
   const shuf = (tile({ art: h('div', { class: 'ph', style: { display: 'grid', placeItems: 'center' } }, icon('shuffle', 72)), title: 'Shuffle library', sub: 'A random mix of everything', onPlay: async () => { try { P.playQueue(await api.randomTracks(), 0, 'Shuffle library'); } catch (e) { toast(e.message, 'error'); } } })); const recentBox = h('div'); const playedBox = h('div');
   const forgot = tile({ art: h('div', { class: 'ph', style: { display: 'grid', placeItems: 'center' } }, icon('heart', 72)), title: 'Forgotten favorites', sub: 'Songs you loved but have not played in 6+ months',
@@ -45,10 +47,44 @@ export default async function () {
   }
   api.mixSettings().then((st) => { if (st?.style) { mixStyle = st.style; drawMixChips(); } }).catch(() => {});
   drawMixChips();
-  const newBox = h('div', { style: { marginTop: '18px' } }); const ytBox = h('div');
-  root.append(top, mixChips, aiBox, newBox, ytBox, playedBox, recentBox);
-  drawNewReleases(newBox, root);
-  drawYtShelves(ytBox);
+  const newBox = h('div'); const ytNewBox = h('div'); const ytAlbumsBox = h('div');
+  const sec = (...kids) => h('div', { style: { marginBottom: '22px' } }, ...kids);
+  const sections = {
+    tiles: { label: 'Play tiles (Shuffle, Daily Mix, Forgotten favorites, AI playlist)', el: sec(top, aiBox) },
+    dailymix: { label: 'New Daily Mix', el: sec(mixChips) },
+    newartists: { label: 'New from your artists', el: sec(newBox) },
+    ytnew: { label: 'New releases (YouTube Music)', el: sec(ytNewBox) },
+    ytalbums: { label: 'Albums for you (YouTube Music)', el: sec(ytAlbumsBox) },
+    played: { label: 'Recently played', el: sec(playedBox) },
+    added: { label: 'Recently added', el: sec(recentBox) },
+  };
+  const body = h('div');
+  root.append(body);
+
+  // what is on the page loads first; YouTube's shelves start once that is in (or after 2.5 s at most)
+  let mainDone;
+  const mainReady = new Promise((res) => { mainDone = res; setTimeout(res, 2500); });
+  const loaded = new Set();
+  const load = (k) => {
+    if (loaded.has(k)) return;
+    loaded.add(k);
+    if (k === 'newartists') drawNewReleases(newBox);
+    if (k === 'ytnew' || k === 'ytalbums') {
+      loaded.add('ytnew'); loaded.add('ytalbums');
+      const wait = (box, title) => box.replaceChildren(h('h3', null, title), h('p', { class: 'muted small' }, 'Loading from YouTube Music…'));
+      wait(ytNewBox, 'New releases'); wait(ytAlbumsBox, 'Albums for you');
+      mainReady.then(() => drawYtShelves({ new_releases: ytNewBox, albums_for_you: ytAlbumsBox }));
+    }
+  };
+  let layout = cachedLayout();
+  const arrange = () => {
+    const shown = layout.order.filter((k) => sections[k] && !layout.hidden.includes(k));
+    body.replaceChildren(...shown.map((k) => sections[k].el));
+    shown.forEach(load);
+  };
+  arrange();
+  api.homeLayout().then((l) => { if (JSON.stringify(l.order) !== JSON.stringify(layout.order) || JSON.stringify(l.hidden) !== JSON.stringify(layout.hidden)) { layout = l; arrange(); } saveCachedLayout(l); }).catch(() => {});
+  customize.onclick = () => { if (editBox.childElementCount) { editBox.replaceChildren(); return; } editHome(editBox, sections, () => layout, (l) => { layout = l; saveCachedLayout(l); arrange(); }); };
   aiPanel(true).then((p) => { aiBox.append(p); if (p.dataset.open) aiBox.style.display = 'block'; }).catch(() => {});
 
   // covers on the Forgotten favorites tile
@@ -84,9 +120,11 @@ export default async function () {
     playedBox.append(h('h3', null, 'Recently played'), h('div', { class: 'grid' },
       P.state.recent.slice(0, 12).map((t, i) => tile({ thumb: t.thumb, title: t.title, sub: t.artist, onPlay: () => P.playQueue(P.state.recent, i, 'Recently played') }))));
   }
-  const albums = await api.recentAlbums();
-  recentBox.append(h('h3', null, 'Recently added'), h('div', { class: 'grid' },
-    albums.map((a) => tile({ thumb: a.thumb, title: a.title, sub: a.artist, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y) }))));
+  // Recently added fills in when it arrives; the page does not wait for it
+  api.recentAlbums().then((albums) => {
+    recentBox.append(h('h3', null, 'Recently added'), h('div', { class: 'grid' },
+      albums.map((a) => tile({ thumb: a.thumb, title: a.title, sub: a.artist, href: `#/album/${a.id}`, onMenu: (x, y) => albumMenu(a, x, y) }))));
+  }).catch((e) => recentBox.append(h('p', { class: 'muted small' }, `Recently added could not load: ${e.message}`))).finally(mainDone);
   return root;
 }
 
@@ -141,12 +179,79 @@ async function drawNewReleases(box) {
   draw();
 }
 
-async function drawYtShelves(box) {
+async function drawYtShelves(boxes) {
   let r;
-  try { r = await api.ytmHomeShelves(); } catch { return; }   // YouTube trouble never breaks Home
-  for (const sh of r.shelves || []) {
-    const part = h('div', null, h('h3', null, sh.title));
-    box.append(part);
-    cappedGrid(part, sh.items, (it) => ytCard(it));
+  try { r = await api.ytmHomeShelves(); } catch { r = { shelves: [] }; }   // YouTube trouble never breaks Home
+  for (const [key, box] of Object.entries(boxes)) {
+    const sh = (r.shelves || []).find((x) => x.key === key);
+    box.replaceChildren();
+    if (!sh) continue;                       // not connected, or YouTube did not send this shelf today
+    box.append(h('h3', null, sh.title));
+    cappedGrid(box, sh.items, (it) => ytCard(it));
   }
+}
+
+// ---- Customize Home: the order of the sections and which are shown, saved on the server ----
+
+const DEFAULT_LAYOUT = { order: ['tiles', 'dailymix', 'newartists', 'ytnew', 'ytalbums', 'played', 'added'], hidden: [] };
+function cachedLayout() {
+  try {
+    const l = JSON.parse(localStorage.getItem('pmp_home_layout') || 'null');
+    if (l && Array.isArray(l.order) && Array.isArray(l.hidden)) return { order: [...l.order, ...DEFAULT_LAYOUT.order.filter((k) => !l.order.includes(k))], hidden: l.hidden };
+  } catch { /* fall through */ }
+  return { ...DEFAULT_LAYOUT };
+}
+const saveCachedLayout = (l) => { try { localStorage.setItem('pmp_home_layout', JSON.stringify({ order: l.order, hidden: l.hidden })); } catch { /* private mode */ } };
+
+function editHome(box, sections, getLayout, apply) {
+  let drag = -1, saveTimer = null;
+  const save = (l) => {
+    apply(l);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => api.setHomeLayout(l.order, l.hidden).catch((e) => toast(e.message, 'error')), 400);
+  };
+  const move = (from, to) => {
+    const l = getLayout(), order = [...l.order];
+    if (to < 0 || to >= order.length || from === to) return;
+    const [k] = order.splice(from, 1); order.splice(to, 0, k);
+    save({ ...l, order }); draw();
+  };
+  const draw = () => {
+    const l = getLayout();
+    const list = h('div', { class: 'stack', style: { gap: '2px' } }, ...l.order.map((k, i) => {
+      const shown = !l.hidden.includes(k);
+      const row = h('div', { class: 'qitem', draggable: 'true', title: 'Drag to move',
+        ondragstart: (e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); drag = i; e.currentTarget.classList.add('dragging'); },
+        ondragend: () => { drag = -1; list.querySelectorAll('.dragging,.dropabove,.dropbelow').forEach((x) => x.classList.remove('dragging', 'dropabove', 'dropbelow')); },
+        ondragover: (e) => {
+          if (drag < 0) return;
+          e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+          const r = e.currentTarget.getBoundingClientRect(), below = e.clientY > r.top + r.height / 2;
+          list.querySelectorAll('.dropabove,.dropbelow').forEach((x) => x.classList.remove('dropabove', 'dropbelow'));
+          e.currentTarget.classList.add(below ? 'dropbelow' : 'dropabove');
+        },
+        ondrop: (e) => {
+          e.preventDefault();
+          const r = e.currentTarget.getBoundingClientRect(), below = e.clientY > r.top + r.height / 2;
+          let to = i + (below ? 1 : 0);
+          if (drag < to) to--;
+          const from = drag; drag = -1;
+          move(from, to);
+        } },
+      icon('list', 22),
+      h('span', { class: 'grow', style: { opacity: shown ? '1' : '.5' } }, sections[k].label),
+      h('label', { class: 'row small', style: { gap: '6px', cursor: 'pointer' }, title: shown ? 'Untick to hide this section' : 'Tick to show this section' },
+        h('input', { type: 'checkbox', checked: shown, onchange: (e) => { const hidden = e.target.checked ? l.hidden.filter((x) => x !== k) : [...l.hidden, k]; save({ ...l, hidden }); draw(); } }), 'Show'),
+      h('button', { class: 'btn small', disabled: i === 0, onclick: () => move(i, i - 1) }, 'Up'),
+      h('button', { class: 'btn small', disabled: i === l.order.length - 1, onclick: () => move(i, i + 1) }, 'Down'));
+      return row;
+    }));
+    box.replaceChildren(h('div', { class: 'card stack', style: { marginBottom: '18px' } },
+      h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Customize Home'), h('span', { class: 'muted small' }, 'Drag a section, or use Up and Down. Untick Show to hide it. Saved for every browser.')),
+      list,
+      h('div', { class: 'row' },
+        h('button', { class: 'btn', onclick: async () => { try { const d = await api.resetHomeLayout(); apply(d); draw(); toast('Home is back to the original order'); } catch (e) { toast(e.message, 'error'); } } }, 'Reset to original'),
+        h('button', { class: 'btn primary', onclick: () => box.replaceChildren() }, 'Done'))));
+  };
+  draw();
 }

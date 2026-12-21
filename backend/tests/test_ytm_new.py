@@ -101,3 +101,29 @@ def test_pick_home_shelves():
     out = ytm.pick_home_shelves(shelves)
     assert [(s["key"], s["title"]) for s in out] == [("new_releases", "New releases"), ("albums_for_you", "Albums for you")]
     assert ytm.pick_home_shelves([{"title": "Listen again", "items": [1]}]) == []
+
+
+def test_home_shelves_answer_the_saved_copy_and_refresh_in_the_background(monkeypatch):
+    calls = []
+
+    class Yt:
+        def get_home(self, limit=10):
+            calls.append(1)
+            return [{"title": "New releases", "contents": [{"title": f"Album {len(calls)}", "browseId": "MPRE1", "artists": [{"name": "SZA"}], "year": "2026"}]}]
+
+    started = []
+    monkeypatch.setattr(ytm, "client", lambda: Yt())
+    monkeypatch.setattr(ytm.threading, "Thread", lambda target, daemon=True: type("T", (), {"start": lambda self: (started.append(1), target())})())
+    ytm._home_cache.update(at=0.0, data=None, refreshing=False)
+    clock = [1000.0]
+    monkeypatch.setattr(ytm.time, "time", lambda: clock[0])
+    first = ytm.home_shelves()
+    assert [s["items"][0]["title"] for s in first] == ["Album 1"] and len(calls) == 1
+    clock[0] += 60                                    # fresh copy: no YouTube call
+    assert ytm.home_shelves()[0]["items"][0]["title"] == "Album 1" and len(calls) == 1
+    clock[0] += ytm.HOME_TTL_S                        # stale: answered at once, refreshed in the background
+    assert ytm.home_shelves()[0]["items"][0]["title"] == "Album 1" and started == [1] and len(calls) == 2
+    assert ytm.home_shelves()[0]["items"][0]["title"] == "Album 2"
+    lib = ytm.library_keys([{"artist": "SZA", "album": "Album 2", "title": "x"}])
+    assert ytm.home_shelves(lib)[0]["items"][0]["in_library"] is True
+    assert ytm._home_cache["data"][0]["items"][0].get("in_library") is None   # the saved copy is not changed
